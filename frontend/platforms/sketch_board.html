@@ -21,10 +21,23 @@
       background-size: 20px 20px;
     }
     .tool-btn { transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease; }
+    .tool-btn svg { width: 18px; height: 18px; display: block; }
+    #tool-bar {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 8px 24px rgba(15, 23, 42, 0.08);
+    }
+    #offline-style-panel {
+      background: color-mix(in srgb, var(--card) 96%, transparent);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 8px 24px rgba(15, 23, 42, 0.08);
+    }
     .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
     .scrollbar-thin::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
-    #sb-sidebar, #excal-history { transition: width 180ms ease; }
-    #sb-sidebar.sf-collapsed, #excal-history.sf-collapsed { width: 0 !important; min-width: 0 !important; border-right-width: 0 !important; overflow: hidden !important; opacity: 0; pointer-events: none; }
+    #excal-history { transition: width 180ms ease; }
+    #excal-history.sf-collapsed { width: 0 !important; min-width: 0 !important; border-right-width: 0 !important; overflow: hidden !important; opacity: 0; pointer-events: none; }
   </style>
   <style id="sf-theme-vars">
     :root[data-sf-theme="light"] {
@@ -100,30 +113,19 @@
     </div>
 
     <!-- Offline Mode Controls (hidden by default) -->
-    <div id="offline-controls" class="hidden flex-1 flex flex-wrap items-center justify-between gap-2">
+    <div id="offline-controls" class="hidden flex-1 flex flex-wrap items-center justify-end gap-2">
       <button id="btn-toggle-excal-history-offline" type="button" title="收合／展開以往畫布紀錄" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">☰ 紀錄</button>
-      <button id="btn-toggle-sb" title="收合／展開畫布清單" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">☰ 畫布</button>
-      <div id="tool-bar" class="flex items-center gap-1 p-1 rounded-xl border border-[var(--border)] bg-[var(--content)] overflow-x-auto">
-        <button data-tool="select" title="選取／框選／拖曳已選物件 (V)" class="tool-btn px-2.5 py-1.5 rounded-lg font-medium">↖ 選取</button>
-        <button data-tool="hand" title="抓手平移畫布空間 (H 或按住空白鍵)" class="tool-btn px-2.5 py-1.5 rounded-lg font-medium">✋ 平移</button>
-        <button data-tool="pencil" title="自由手繪筆 (P)" class="tool-btn px-2.5 py-1.5 rounded-lg font-medium">✎ 畫筆</button>
-        <button data-tool="rect" title="矩形 (R)" class="tool-btn px-2.5 py-1.5 rounded-lg font-medium">▭ 矩形</button>
-        <button data-tool="ellipse" title="橢圓／潛在變項 (O)" class="tool-btn px-2.5 py-1.5 rounded-lg font-medium">◯ 橢圓</button>
-        <button data-tool="diamond" title="菱形 (D)" class="tool-btn px-2.5 py-1.5 rounded-lg font-medium">◇ 菱形</button>
-        <button data-tool="arrow" title="箭頭 (A)" class="tool-btn px-2.5 py-1.5 rounded-lg font-medium">→ 箭頭</button>
-        <button data-tool="line" title="直線 (L)" class="tool-btn px-2.5 py-1.5 rounded-lg font-medium">╱ 線段</button>
-        <button data-tool="text" title="文字 (T)" class="tool-btn px-2.5 py-1.5 rounded-lg font-medium">T 文字</button>
-        <button data-tool="eraser" title="橡皮擦 (E)" class="tool-btn px-2.5 py-1.5 rounded-lg font-medium">⌫ 擦除</button>
-      </div>
-      <div class="flex items-center gap-1.5">
-        <button id="btn-offline-save" type="button" class="px-2.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">保存目前畫布</button>
-        <button id="btn-offline-new" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">新空白畫布</button>
-        <button id="btn-undo" title="復原 (Ctrl+Z)" class="px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">↶</button>
-        <button id="btn-redo" title="重做 (Ctrl+Y)" class="px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">↷</button>
-        <button id="btn-exp-png" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">PNG</button>
-        <button id="btn-exp-svg" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">SVG</button>
-        <button id="btn-exp-excal" title="匯出相容官方 Excalidraw 的 .excalidraw 檔案" class="px-2.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">.excalidraw</button>
-      </div>
+      <button id="btn-offline-save" type="button" class="px-2.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">保存目前畫布</button>
+      <button id="btn-offline-new" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">新空白畫布</button>
+      <button id="btn-undo" title="復原 (Ctrl+Z)" class="px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">↶</button>
+      <button id="btn-redo" title="重做 (Ctrl+Y)" class="px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">↷</button>
+      <button id="btn-exp-png" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">PNG</button>
+      <button id="btn-exp-svg" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">SVG</button>
+      <button id="btn-exp-excal" title="匯出相容官方 Excalidraw 的 .excalidraw 檔案" class="px-2.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">.excalidraw</button>
+      <label class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] cursor-pointer">
+        匯入
+        <input id="inp-import-excal" type="file" accept=".excalidraw,.json" class="hidden" />
+      </label>
     </div>
   </header>
 
@@ -168,65 +170,58 @@
 
   <!-- Offline Fallback Whiteboard Workspace (Hidden by default) -->
   <div id="offline-stage" class="hidden flex-1 flex min-h-0 min-w-0 relative">
-    <!-- Left Collapsible Boards + Style Sidebar -->
-    <aside id="sb-sidebar" class="w-60 shrink-0 bg-[var(--sidebar)] border-r border-[var(--border)] flex flex-col overflow-hidden text-xs">
-      <!-- Style Controls -->
-      <div class="p-3 border-b border-[var(--border)] space-y-2.5">
-        <div class="font-bold">畫筆樣式</div>
-        <div class="flex items-center gap-1.5" id="color-swatches"></div>
+    <!-- Infinite-feel Interactive Canvas -->
+    <div id="canvas-wrap" class="flex-1 relative overflow-hidden bg-[var(--background)] dot-grid select-none">
+      <canvas id="draw-canvas" class="block w-full h-full touch-none"></canvas>
+
+      <div id="tool-bar" class="absolute top-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-0.5 p-1 overflow-x-auto max-w-[calc(100%-1.5rem)]" role="toolbar" aria-label="離線繪圖工具">
+        <button data-tool="select" type="button" title="選取 (V)" aria-label="選取" class="tool-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4l6.5 15 2.2-6.3L20 10.5 5 4z"/></svg></button>
+        <button data-tool="hand" type="button" title="平移 (H)" aria-label="平移" class="tool-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 11V6.5a1.5 1.5 0 0 1 3 0V11"/><path d="M11 10.5V5.5a1.5 1.5 0 0 1 3 0V11"/><path d="M14 10.5V7a1.5 1.5 0 0 1 3 0v6.5"/><path d="M8 12.5V10a1.5 1.5 0 0 0-3 0v4.2c0 3.4 2.4 6.3 6.2 6.3h.8c3.3 0 6-2.4 6-5.6V12"/></svg></button>
+        <button data-tool="pencil" type="button" title="畫筆 (P)" aria-label="畫筆" class="tool-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4.2-1.1L19 8.1a2 2 0 0 0 0-2.8L17.7 4a2 2 0 0 0-2.8 0L4 14.8V20z"/><path d="M13.5 5.5l5 5"/></svg></button>
+        <button data-tool="rect" type="button" title="矩形 (R)" aria-label="矩形" class="tool-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="6" width="16" height="12" rx="1.5"/></svg></button>
+        <button data-tool="ellipse" type="button" title="橢圓 (O)" aria-label="橢圓" class="tool-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="12" rx="8" ry="6"/></svg></button>
+        <button data-tool="diamond" type="button" title="菱形 (D)" aria-label="菱形" class="tool-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.5L20.5 12 12 20.5 3.5 12 12 3.5z"/></svg></button>
+        <button data-tool="arrow" type="button" title="箭頭 (A)" aria-label="箭頭" class="tool-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h12"/><path d="M13 7l5 5-5 5"/></svg></button>
+        <button data-tool="line" type="button" title="直線 (L)" aria-label="直線" class="tool-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 19L19 5"/></svg></button>
+        <button data-tool="text" type="button" title="文字 (T)" aria-label="文字" class="tool-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 6h14"/><path d="M12 6v13"/><path d="M9 19h6"/></svg></button>
+        <button data-tool="eraser" type="button" title="橡皮擦 (E)" aria-label="橡皮擦" class="tool-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 5.5l3 3a2 2 0 0 1 0 2.8l-7.2 7.2H6.2L4 16.4a2 2 0 0 1 0-2.8L12.7 5.5a2 2 0 0 1 2.8 0z"/><path d="M8 20h12"/></svg></button>
+      </div>
+
+      <aside id="offline-style-panel" class="absolute top-16 left-3 z-20 w-44 p-2.5 space-y-2 text-[11px]">
+        <div class="font-semibold">畫筆樣式</div>
+        <div class="flex flex-wrap items-center gap-1.5" id="color-swatches"></div>
         <div class="grid grid-cols-2 gap-1.5">
-          <select id="st-width" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)]">
+          <select id="st-width" class="px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--card)]">
             <option value="1.8">細線</option>
             <option value="2.8" selected>中等線寬</option>
             <option value="4.5">粗線</option>
           </select>
-          <select id="st-dash" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)]">
+          <select id="st-dash" class="px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--card)]">
             <option value="solid" selected>實線</option>
             <option value="dashed">虛線</option>
           </select>
         </div>
         <div class="grid grid-cols-2 gap-1.5">
-          <select id="st-fill" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)]">
+          <select id="st-fill" class="px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--card)]">
             <option value="none" selected>無填色</option>
             <option value="tint">淡彩填色</option>
           </select>
-          <select id="st-rough" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)]">
-            <option value="1" selected>手繪草圖風</option>
-            <option value="0">俐落幾何風</option>
+          <select id="st-rough" class="px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--card)]">
+            <option value="1" selected>手繪</option>
+            <option value="0">幾何</option>
           </select>
         </div>
-        <div class="flex items-center justify-between pt-1">
-          <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="chk-grid" type="checkbox" checked class="accent-[var(--primary)]" /><span>顯示點陣格線</span></label>
-          <button id="btn-clear-board" class="text-[var(--destructive)] hover:underline">清空</button>
+        <div class="flex items-center justify-between pt-0.5">
+          <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chk-grid" type="checkbox" checked class="accent-[var(--primary)]" /><span>格線</span></label>
+          <button id="btn-clear-board" type="button" class="text-[var(--destructive)] hover:underline">清空</button>
         </div>
-      </div>
-
-      <!-- Saved Boards -->
-      <div class="p-3 border-b border-[var(--border)] flex items-center justify-between">
-        <span class="font-bold">我的白板畫布</span>
-        <button id="btn-new-board" class="px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">+ 新畫布</button>
-      </div>
-      <div id="board-list" class="flex-1 overflow-y-auto scrollbar-thin p-2.5 space-y-1.5"></div>
-
-      <!-- Import / Official Excalidraw link -->
-      <div class="p-2.5 border-t border-[var(--border)] space-y-1.5 text-[11px]">
-        <label class="block w-full text-center py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] cursor-pointer">
-          匯入 .excalidraw 檔案
-          <input id="inp-import-excal" type="file" accept=".excalidraw,.json" class="hidden" />
-        </label>
-        <a href="https://excalidraw.com" target="_blank" rel="noopener noreferrer" class="block w-full text-center py-1 text-[var(--link)] hover:underline">開啟官方 Excalidraw.com ↗</a>
-      </div>
-    </aside>
-
-    <!-- Infinite-feel Interactive Canvas -->
-    <div id="canvas-wrap" class="flex-1 relative overflow-hidden bg-[var(--background)] dot-grid select-none">
-      <canvas id="draw-canvas" class="block w-full h-full touch-none"></canvas>
+      </aside>
 
       <!-- Floating Text Input Overlay -->
       <textarea id="text-overlay" rows="1" placeholder="輸入文字後按 Enter 或點擊空白處…" class="hidden absolute z-20 px-2 py-1 rounded border border-[var(--primary)] bg-[var(--card)] text-[var(--foreground)] shadow-lg resize-none text-sm leading-snug"></textarea>
 
       <!-- Floating Selected Object Action Bar (Only visible when 1+ elements are selected) -->
-      <div id="sel-action-bar" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-20 max-w-[96%] flex flex-col gap-1.5 px-2.5 py-1.5 rounded-xl bg-[var(--card)]/95 border border-[var(--primary)]/50 shadow-lg text-xs">
+      <div id="sel-action-bar" class="hidden absolute top-16 left-1/2 -translate-x-1/2 z-20 max-w-[min(96%,calc(100%-12.5rem))] flex flex-col gap-1.5 px-2.5 py-1.5 rounded-xl bg-[var(--card)]/95 border border-[var(--primary)]/50 shadow-lg text-xs">
         <div class="flex flex-wrap items-center justify-center gap-1">
           <span id="sel-meta" class="px-1.5 text-[11px] font-semibold text-[var(--muted-foreground)] mono-num">已選取</span>
           <span class="text-[var(--border)]">|</span>
@@ -270,8 +265,8 @@
       </div>
 
       <!-- Bottom-Left Quick Tip -->
-      <div class="hidden sm:flex absolute bottom-3 left-3 z-20 items-center gap-2 px-3 py-1.5 rounded-xl bg-[var(--card)]/90 border border-[var(--border)] text-[11px] text-[var(--muted-foreground)]">
-        <span>先點選或空白處框選物件再拖曳移動 · <code>Shift</code>加選 · <code>Ctrl+G</code>無限組合 / <code>Ctrl+Shift+G</code>解組 · <code>H</code>或<code>Space</code>平移畫布</span>
+      <div class="hidden lg:flex absolute bottom-3 left-3 z-20 items-center gap-2 px-3 py-1.5 rounded-xl bg-[var(--card)]/90 border border-[var(--border)] text-[11px] text-[var(--muted-foreground)]">
+        <span>先點選或空白處框選物件再拖曳移動 · <code>Shift</code>加選 · <code>Ctrl+G</code>組合 · <code>H</code>或<code>Space</code>平移</span>
       </div>
     </div>
   </div>
@@ -1843,7 +1838,7 @@
     function syncToolbar() {
       document.querySelectorAll('[data-tool]').forEach(b => {
         const active = b.getAttribute('data-tool') === ui.tool;
-        b.className = `tool-btn px-2.5 py-1.5 rounded-lg font-medium shrink-0 ${active ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--foreground)] hover:bg-[var(--card)]'}`;
+        b.className = `tool-btn w-9 h-9 inline-flex items-center justify-center rounded-md shrink-0 ${active ? 'bg-[color-mix(in_srgb,var(--primary)_16%,var(--card))] text-[var(--primary)]' : 'text-[var(--foreground)] hover:bg-[var(--content)]'}`;
       });
       canvas.style.cursor = ui.tool === 'hand' ? 'grab' : ui.tool === 'select' ? 'default' : ui.tool === 'text' ? 'text' : 'crosshair';
     }
@@ -1851,6 +1846,7 @@
 
     function renderSwatches() {
       const el = document.getElementById('color-swatches');
+      if (!el) return;
       el.innerHTML = PALETTE.map(c => {
         const active = ui.stroke === c.hex;
         const bg = c.hex === 'auto' ? 'var(--foreground)' : c.hex;
@@ -1892,6 +1888,7 @@
 
     function renderBoards() {
       const list = document.getElementById('board-list');
+      if (!list) return;
       list.innerHTML = state.boards.map(b => {
         const active = b.id === ui.activeBoardId;
         return `
@@ -1921,7 +1918,7 @@
       }));
     }
 
-    document.getElementById('btn-new-board').addEventListener('click', () => {
+    document.getElementById('btn-new-board')?.addEventListener('click', () => {
       const nb = { id: uid('brd'), name: `自由草圖畫布 ${state.boards.length + 1}`, updatedAt: Date.now(), elements: [] };
       state.boards.unshift(nb);
       ui.activeBoardId = nb.id; clearSelection();
@@ -2022,10 +2019,11 @@
 
     function applySidebar() {
       const sb = document.getElementById('sb-sidebar');
+      if (!sb) return;
       sb.classList.toggle('sf-collapsed', ui.sbCollapsed);
       setTimeout(resizeCanvas, 200);
     }
-    document.getElementById('btn-toggle-sb').addEventListener('click', () => {
+    document.getElementById('btn-toggle-sb')?.addEventListener('click', () => {
       ui.sbCollapsed = !ui.sbCollapsed;
       try { localStorage.setItem(SB_KEY, ui.sbCollapsed ? '1' : '0'); } catch {}
       applySidebar();
@@ -2241,7 +2239,7 @@
     }
 
     function recordKindLabel(rec) {
-      return recordKind(rec) === 'offline' ? '離線' : '官方';
+      return recordKind(rec) === 'offline' ? '離線' : 'Excalidraw';
     }
 
     function recordObjectCount(rec) {
@@ -2420,6 +2418,27 @@
         setExcalStatus('正在載入可保存的 Excalidraw 畫布…');
         fr.src = next;
       }
+    }
+
+    function waitForOfficialCanvas(timeoutMs) {
+      return new Promise(resolve => {
+        const start = Date.now();
+        const tick = () => {
+          const frame = document.getElementById('excalidraw-frame');
+          let canvas = null;
+          try { canvas = frame && frame.contentDocument && frame.contentDocument.querySelector('canvas.excalidraw__canvas.interactive'); } catch {}
+          if (frame && frame.clientWidth > 80 && frame.clientHeight > 80 && canvas && canvas.clientWidth > 80 && canvas.clientHeight > 80) {
+            resolve(true);
+            return;
+          }
+          if (Date.now() - start > (timeoutMs || 4000)) {
+            resolve(false);
+            return;
+          }
+          setTimeout(tick, 40);
+        };
+        tick();
+      });
     }
 
     function waitForExcalHost(timeoutMs, options) {
@@ -2629,6 +2648,7 @@
       if (ui.boardMode !== 'official') setBoardMode('official', true);
       const api = await waitForExcalHost();
       if (!api) { toast('畫布尚未載入完成', 'error'); return; }
+      await waitForOfficialCanvas();
       api.loadScene(rec.scene || { elements: [] });
       ui.activeExcalRecordId = rec.id;
       ui.excalSavedFingerprint = fingerprintLiveExcalScene(api, rec.scene || { elements: [] });

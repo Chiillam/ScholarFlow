@@ -85,10 +85,34 @@
       if (files.length && typeof api.addFiles === "function") api.addFiles(files);
       if (api.history && typeof api.history.clear === "function") api.history.clear();
       const visible = elements.filter((el) => el && !el.isDeleted);
-      if (visible.length && typeof api.scrollToContent === "function") {
-        try { api.scrollToContent(visible, { fitToContent: true, animate: false }); } catch (err) {}
-      }
+      fitSceneContent(visible);
       return true;
+    }
+
+    function canvasViewportSize() {
+      const canvas = document.querySelector("canvas.excalidraw__canvas.interactive");
+      return {
+        width: canvas ? canvas.clientWidth : 0,
+        height: canvas ? canvas.clientHeight : 0
+      };
+    }
+
+    function fitSceneContent(visible, attempt) {
+      if (!visible.length || !api || typeof api.scrollToContent !== "function") return;
+      const size = canvasViewportSize();
+      const tries = attempt || 0;
+      // A hidden iframe reports a near-zero canvas, and fit-to-content then
+      // collapses zoom to the 10% floor so the reopened drawing is off screen.
+      if ((size.width < 80 || size.height < 80) && tries < 12) {
+        setTimeout(() => fitSceneContent(visible, tries + 1), 50);
+        return;
+      }
+      try { api.scrollToContent(visible, { fitToContent: true, animate: false }); } catch (err) {}
+      const zoom = api.getAppState && api.getAppState().zoom && api.getAppState().zoom.value;
+      if (zoom && zoom < 0.25 && tries < 12) {
+        api.updateScene({ appState: { zoom: { value: 1 }, scrollX: 0, scrollY: 0 } });
+        setTimeout(() => fitSceneContent(visible, tries + 1), 50);
+      }
     }
 
     function renderEditor() {
