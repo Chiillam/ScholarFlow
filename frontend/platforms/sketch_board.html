@@ -29,10 +29,20 @@
       box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 8px 24px rgba(15, 23, 42, 0.08);
     }
     #offline-style-panel {
+      z-index: 40;
       background: color-mix(in srgb, var(--card) 96%, transparent);
       border: 1px solid var(--border);
       border-radius: 8px;
       box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 8px 24px rgba(15, 23, 42, 0.08);
+    }
+    #sel-action-bar {
+      left: 12.75rem;
+      right: 0.75rem;
+      width: max-content;
+      max-width: calc(100% - 13.5rem);
+      margin-left: auto;
+      margin-right: auto;
+      transform: none;
     }
     .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
     .scrollbar-thin::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
@@ -187,7 +197,7 @@
         <button data-tool="eraser" type="button" title="橡皮擦 (E)" aria-label="橡皮擦" class="tool-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 5.5l3 3a2 2 0 0 1 0 2.8l-7.2 7.2H6.2L4 16.4a2 2 0 0 1 0-2.8L12.7 5.5a2 2 0 0 1 2.8 0z"/><path d="M8 20h12"/></svg></button>
       </div>
 
-      <aside id="offline-style-panel" class="absolute top-16 left-3 z-20 w-44 p-2.5 space-y-2 text-[11px]">
+      <aside id="offline-style-panel" class="absolute top-16 left-3 w-44 p-2.5 space-y-2 text-[11px]">
         <div class="font-semibold">畫筆樣式</div>
         <div class="flex flex-wrap items-center gap-1.5" id="color-swatches"></div>
         <div class="grid grid-cols-2 gap-1.5">
@@ -221,7 +231,7 @@
       <textarea id="text-overlay" rows="1" placeholder="輸入文字後按 Enter 或點擊空白處…" class="hidden absolute z-20 px-2 py-1 rounded border border-[var(--primary)] bg-[var(--card)] text-[var(--foreground)] shadow-lg resize-none text-sm leading-snug"></textarea>
 
       <!-- Floating Selected Object Action Bar (Only visible when 1+ elements are selected) -->
-      <div id="sel-action-bar" class="hidden absolute top-16 left-1/2 -translate-x-1/2 z-20 max-w-[min(96%,calc(100%-12.5rem))] flex flex-col gap-1.5 px-2.5 py-1.5 rounded-xl bg-[var(--card)]/95 border border-[var(--primary)]/50 shadow-lg text-xs">
+      <div id="sel-action-bar" class="hidden absolute top-16 z-20 flex flex-col gap-1.5 px-2.5 py-1.5 rounded-xl bg-[var(--card)]/95 border border-[var(--primary)]/50 shadow-lg text-xs">
         <div class="flex flex-wrap items-center justify-center gap-1">
           <span id="sel-meta" class="px-1.5 text-[11px] font-semibold text-[var(--muted-foreground)] mono-num">已選取</span>
           <span class="text-[var(--border)]">|</span>
@@ -389,6 +399,24 @@
     }
 
     let state = loadState();
+    function keepReachableOfflineBoard() {
+      if (!Array.isArray(state.boards) || !state.boards.length) {
+        state.boards = [createStarterBoard()];
+      }
+      if (state.boards.length === 1) return state.boards[0];
+      // The board list is gone. Keep the canvas the page would already show,
+      // and if that one is empty, keep the newest drawing so it stays reachable.
+      const current = state.boards[0];
+      const newestDrawing = state.boards
+        .filter(b => (b.elements || []).length)
+        .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+      const keep = ((current.elements || []).length ? current : newestDrawing) || current;
+      state.boards = [keep];
+      return keep;
+    }
+    const boardsBeforePrune = state.boards.length;
+    keepReachableOfflineBoard();
+    if (state.boards.length !== boardsBeforePrune) saveState();
     let ui = {
       activeBoardId: state.boards[0].id,
       tool: 'select',
@@ -1919,10 +1947,11 @@
     }
 
     document.getElementById('btn-new-board')?.addEventListener('click', () => {
-      const nb = { id: uid('brd'), name: `自由草圖畫布 ${state.boards.length + 1}`, updatedAt: Date.now(), elements: [] };
-      state.boards.unshift(nb);
+      const nb = { id: uid('brd'), name: '自由草圖畫布', updatedAt: Date.now(), elements: [] };
+      state.boards = [nb];
       ui.activeBoardId = nb.id; clearSelection();
-      detachOfflineHistoryRecord();
+      ui.activeExcalRecordId = '';
+      ui.offlineSavedFingerprint = boardFingerprint(nb);
       saveState(); renderBoards(); drawAll(); renderExcalHistory(); toast('已建立空白畫布', 'success');
     });
 
@@ -2007,11 +2036,20 @@
             const t = x.type === 'rectangle' ? 'rect' : (x.type === 'ellipse' || x.type === 'diamond' ? x.type : 'rect');
             return { id: x.id || uid('el'), type: t, x: x.x, y: x.y, w: x.width || 100, h: x.height || 60, stroke: x.strokeColor || 'auto', fill: (x.backgroundColor && x.backgroundColor !== 'transparent') ? 'tint' : 'none', strokeWidth: x.strokeWidth || 2.5, dash: x.strokeStyle || 'solid', rough: x.roughness ? 1 : 0, seed: x.seed || 1, groupIds: gids };
           });
-          const nb = { id: uid('brd'), name: f.name.replace(/\.(excalidraw|json)$/i, ''), updatedAt: Date.now(), elements: imported };
-          state.boards.unshift(nb); ui.activeBoardId = nb.id; clearSelection();
-          detachOfflineHistoryRecord();
-          saveState(); renderBoards(); drawAll(); renderExcalHistory();
-          toast(`已匯入 ${imported.length} 個 Excalidraw 物件`, 'success');
+          const applyImport = () => {
+            const nb = { id: uid('brd'), name: f.name.replace(/\.(excalidraw|json)$/i, ''), updatedAt: Date.now(), elements: imported };
+            state.boards = [nb];
+            ui.activeBoardId = nb.id;
+            clearSelection();
+            ui.activeExcalRecordId = '';
+            ui.offlineSavedFingerprint = '';
+            saveState(); renderBoards(); drawAll(); renderExcalHistory();
+            toast(`已匯入 ${imported.length} 個 Excalidraw 物件`, 'success');
+          };
+          if (offlineLooksDirty()) {
+            if (!window.confirm('目前畫布尚未保存，仍要離開這張畫布嗎？')) return;
+          }
+          applyImport();
         } catch { toast('無法解析 .excalidraw 檔案', 'error'); }
       };
       r.readAsText(f);
@@ -2498,27 +2536,15 @@
     function applyOfflineRecord(rec) {
       const snapshot = (rec && rec.board) || {};
       const elements = JSON.parse(JSON.stringify(snapshot.elements || []));
-      const wantedId = snapshot.id || '';
-      const savedPrint = boardFingerprint({ elements });
-      let board = wantedId ? state.boards.find(b => b.id === wantedId) : null;
-      if (board && board.id !== ui.activeBoardId && boardFingerprint(board) !== savedPrint) {
-        board = null;
-      }
-      // Keep this record on its own board. Do not reuse another board just because
-      // the drawing looks the same.
-      if (!board) {
-        board = {
-          id: wantedId && !state.boards.some(b => b.id === wantedId) ? wantedId : uid('brd'),
-          name: (rec && rec.name) || snapshot.name || '未命名畫布',
-          updatedAt: Date.now(),
-          elements
-        };
-        state.boards.unshift(board);
-      } else {
-        board.elements = elements;
-        board.name = (rec && rec.name) || board.name;
-        board.updatedAt = Date.now();
-      }
+      // Shared history is the way back to a saved canvas. Keep one working
+      // board so leaving the current drawing does not stash an unreachable copy.
+      const board = {
+        id: snapshot.id || uid('brd'),
+        name: (rec && rec.name) || snapshot.name || '未命名畫布',
+        updatedAt: Date.now(),
+        elements
+      };
+      state.boards = [board];
       if (rec) {
         if (!rec.board || typeof rec.board !== 'object') rec.board = cloneBoardSnapshot(board);
         else rec.board.id = board.id;
@@ -2673,8 +2699,8 @@
 
     async function startBlankOfflineCanvas() {
       if (!(await confirmDiscardIfDirty())) return;
-      const nb = { id: uid('brd'), name: `自由草圖畫布 ${state.boards.length + 1}`, updatedAt: Date.now(), elements: [] };
-      state.boards.unshift(nb);
+      const nb = { id: uid('brd'), name: '自由草圖畫布', updatedAt: Date.now(), elements: [] };
+      state.boards = [nb];
       ui.activeBoardId = nb.id;
       clearSelection();
       history.undo = [];
@@ -2873,6 +2899,8 @@
     window.addEventListener('storage', e => {
       if (e.key === STORAGE_KEY) {
         state = loadState();
+        keepReachableOfflineBoard();
+        ui.activeBoardId = state.boards[0].id;
         renderBoards();
         renderExcalHistory();
         drawAll();
