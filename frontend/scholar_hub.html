@@ -36,6 +36,8 @@
     /* Modern Collapsible Sidebar Shell */
     #sf-sidebar { width: 220px; transition: width 180ms cubic-bezier(.2,.8,.2,1), transform 180ms ease; }
     body.sf-sb-collapsed #sf-sidebar { width: 58px; }
+    body.sf-sb-collapsed #sf-sb-header { justify-content: center; padding-left: 0; padding-right: 0; gap: 0; }
+    body.sf-sb-collapsed #sf-sb-brand { display: none !important; }
     body.sf-sb-collapsed #sf-sidebar .sf-sb-label,
     body.sf-sb-collapsed #sf-sidebar .sf-sb-section,
     body.sf-sb-collapsed #sf-sidebar .sf-sb-footer-extra { display: none !important; }
@@ -13529,19 +13531,19 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
     function computeStats(ms) {
       let totalWords = 0, totalParas = 0, doneParas = 0, todos = [];
       const secStats = ms.sections.map((sec, idx) => {
-        let w = 0;
+        let w = 0, secDone = 0;
         sec.paragraphs.forEach(p => {
           const pw = countWords(p.text || '');
           w += pw;
           totalParas++;
-          if (p.status === '已定稿') doneParas++;
+          if (p.status === '已定稿') { doneParas++; secDone++; }
           if ((p.todoNote || '').trim()) {
             todos.push({ secNum: idx + 1, secTitle: sec.title, paraId: p.id, paraTitle: p.title, note: p.todoNote.trim() });
           }
         });
         totalWords += w;
         const target = Math.max(100, Number(sec.targetWords) || 1000);
-        return { id: sec.id, num: idx + 1, title: sec.title, words: w, target, pct: Math.min(100, Math.round((w / target) * 100)), paraCount: sec.paragraphs.length };
+        return { id: sec.id, num: idx + 1, title: sec.title, words: w, target, pct: Math.min(100, Math.round((w / target) * 100)), paraCount: sec.paragraphs.length, totalParas: sec.paragraphs.length, doneParas: secDone };
       });
       const targetTotal = Math.max(500, Number(ms.targetWords) || 6000);
       const pct = Math.min(100, Math.round((totalWords / targetTotal) * 100));
@@ -14739,6 +14741,98 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       if (cSel) cSel.value = ms.citeStyle || 'apa7';
     }
 
+    const SEC_STAGE_COLORS = [
+      { id: '--chart-1', label: '學院藍' },
+      { id: '--chart-4', label: '靛青' },
+      { id: '--chart-5', label: '青碧' },
+      { id: '--chart-2', label: '森綠' },
+      { id: '--chart-3', label: '琥珀' },
+      { id: '--chart-6', label: '岩灰' }
+    ];
+    const DEFAULT_EDGE_LABELS = ['界定缺口 → 文獻支撐', '理論建構 → 方法設計', '研究設計 → 實證結果', '結果發現 → 深度討論', '核心貢獻 → 結論收束'];
+
+    function openEditSectionRoadmapModal(ms, secId, focusField = 'title') {
+      const si = ms.sections.findIndex(x => x.id === secId);
+      const sec = ms.sections[si];
+      if (!sec) return;
+      const curCol = sec.colorVar || SEC_STAGE_COLORS[si % SEC_STAGE_COLORS.length].id;
+      const defaultEdge = DEFAULT_EDGE_LABELS[si] || '邏輯銜接下一步';
+
+      openModal(`自訂章節路線圖節點（第 ${si + 1} 階段）`, `
+        <div class="space-y-3 text-xs">
+          <div>
+            <label class="block font-semibold mb-1">章節節點名稱</label>
+            <input id="sec-rm-title" type="text" value="${esc(sec.title)}" class="w-full px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] font-medium" />
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div class="sm:col-span-2">
+              <label class="block font-semibold mb-1">階段定位副標</label>
+              <input id="sec-rm-sub" type="text" value="${esc(sec.subtitle || '')}" placeholder="例：界定研究問題與核心貢獻" class="w-full px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]" />
+            </div>
+            <div>
+              <label class="block font-semibold mb-1">目標字數</label>
+              <input id="sec-rm-target" type="number" min="100" step="100" value="${Number(sec.targetWords) || 1000}" class="w-full px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] mono-num" />
+            </div>
+          </div>
+          <div>
+            <label class="block font-semibold mb-1">銜接下一章節之箭頭標籤</label>
+            <input id="sec-rm-edge" type="text" value="${esc(sec.edgeLabel ?? '')}" placeholder="${esc(defaultEdge)}" class="w-full px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]" />
+            <p class="text-[11px] text-[var(--muted-foreground)] mt-1">顯示於此節點連往下一章的垂直箭頭旁，標記章節間的論證推進邏輯。</p>
+          </div>
+          <div>
+            <label class="block font-semibold mb-1.5">節點配色</label>
+            <div id="sec-rm-colors" class="flex flex-wrap items-center gap-2">
+              ${SEC_STAGE_COLORS.map(c => `
+                <button type="button" data-rm-col="${c.id}" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] cursor-pointer transition-colors ${curCol === c.id ? 'border-[var(--primary)] bg-[var(--content)] font-semibold' : 'border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)]/50'}">
+                  <span class="w-2.5 h-2.5 rounded-full" style="background:var(${c.id})"></span>
+                  <span>${c.label}</span>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `, `
+        ${ms.sections.length > 1 ? `<button id="sec-rm-del" type="button" class="mr-auto px-3 py-1.5 rounded-lg border border-[var(--error)]/40 text-[var(--error)] hover:bg-[var(--error)]/10 text-xs cursor-pointer">刪除此章節</button>` : ''}
+        <button id="sec-rm-cancel" type="button" class="px-3 py-1.5 rounded-lg border border-[var(--border)] text-xs cursor-pointer">取消</button>
+        <button id="sec-rm-save" type="button" class="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold cursor-pointer">儲存路線節點</button>
+      `);
+
+      let pickedCol = curCol;
+      document.querySelectorAll('#sec-rm-colors [data-rm-col]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          pickedCol = btn.getAttribute('data-rm-col');
+          document.querySelectorAll('#sec-rm-colors [data-rm-col]').forEach(b => {
+            const on = b.getAttribute('data-rm-col') === pickedCol;
+            b.className = `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] cursor-pointer transition-colors ${on ? 'border-[var(--primary)] bg-[var(--content)] font-semibold' : 'border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)]/50'}`;
+          });
+        });
+      });
+
+      document.getElementById('sec-rm-cancel')?.addEventListener('click', closeModal);
+      document.getElementById('sec-rm-del')?.addEventListener('click', () => {
+        if (ms.sections.length <= 1) return;
+        ms.sections.splice(si, 1);
+        if (ui.selectedSectionId === sec.id) ui.selectedSectionId = 'all';
+        persist(); closeModal(); render();
+        toast('已移除章節節點', 'info');
+      });
+      document.getElementById('sec-rm-save')?.addEventListener('click', () => {
+        const t = (document.getElementById('sec-rm-title')?.value || '').trim();
+        if (t) sec.title = t;
+        sec.subtitle = (document.getElementById('sec-rm-sub')?.value || '').trim();
+        sec.targetWords = Math.max(100, Number(document.getElementById('sec-rm-target')?.value) || 1000);
+        sec.edgeLabel = (document.getElementById('sec-rm-edge')?.value || '').trim();
+        sec.colorVar = pickedCol;
+        persist(); closeModal(); render();
+        toast('已更新章節路線圖節點', 'success');
+      });
+      setTimeout(() => {
+        const targetInp = document.getElementById(focusField === 'edge' ? 'sec-rm-edge' : 'sec-rm-title');
+        targetInp?.focus();
+        targetInp?.select?.();
+      }, 30);
+    }
+
     function renderLeftOutline(ms, stats, audit) {
       const el = document.getElementById('da-left');
       el.classList.toggle('hidden', ui.leftCollapsed);
@@ -14746,9 +14840,12 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
 
       el.innerHTML = `
         <div class="p-3 border-b border-[var(--border)] space-y-2.5 shrink-0">
-          <div class="flex items-center justify-between text-xs">
-            <span class="font-bold">📑 章節架構大綱 (${ms.sections.length})</span>
-            <button id="da-add-sec" type="button" class="px-2 py-0.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-[11px] font-medium">+ 章節</button>
+          <div class="flex items-center justify-between gap-2 text-xs">
+            <div class="min-w-0">
+              <div class="font-bold text-sm tracking-tight">章節架構路線圖</div>
+              <p class="text-[11px] text-[var(--muted-foreground)]">點擊節點篩選，點擊 ✎ 或箭頭標籤自訂流程</p>
+            </div>
+            <button id="da-add-sec" type="button" class="px-2.5 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-[11px] font-medium shrink-0 cursor-pointer">+ 章節</button>
           </div>
           <div class="p-2.5 rounded-xl border border-[var(--border)] bg-[var(--card)] space-y-1.5 text-[11px]">
             <div class="flex items-center justify-between">
@@ -14763,72 +14860,134 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
               <span>引用 ${audit.usedEntries.filter(e => e.paper).length} 篇 · 圖表 ${ms.figuresTables.length}</span>
             </div>
           </div>
-          <button id="da-sec-all" type="button" class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center justify-between transition-colors ${ui.selectedSectionId === 'all' ? 'bg-[var(--primary)]/12 text-[var(--link)] border border-[var(--primary)]/40' : 'hover:bg-[var(--card)] text-[var(--muted-foreground)]'}">
-            <span>🗺️ 顯示全部章節骨架</span>
+          <button id="da-sec-all" type="button" class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center justify-between transition-colors cursor-pointer ${ui.selectedSectionId === 'all' ? 'bg-[var(--primary)]/12 text-[var(--link)] border border-[var(--primary)]/40' : 'hover:bg-[var(--card)] text-[var(--muted-foreground)] border border-transparent'}">
+            <span>顯示全部章節路線 (${ms.sections.length} 階段)</span>
             <span class="mono-num text-[11px]">${stats.totalParas} 段</span>
           </button>
         </div>
 
-        <div class="flex-1 overflow-y-auto scrollbar-thin p-2.5 space-y-1.5">
-          ${ms.sections.map((sec, si) => {
-            const ss = stats.secStats[si];
-            const activeSec = ui.selectedSectionId === sec.id;
-            const barColor = ss.words > ss.target * 1.15 ? '--warning' : ss.pct >= 80 ? '--success' : '--primary';
-            return `
-              <div class="rounded-xl border transition-colors ${activeSec ? 'border-[var(--primary)] bg-[var(--card)]' : 'border-[var(--border)] bg-[var(--card)]/70 hover:border-[var(--primary)]/50'}">
-                <div class="px-2.5 py-2 flex items-center gap-1.5">
-                  <button type="button" data-sec-toggle="${esc(sec.id)}" class="text-[10px] text-[var(--muted-foreground)] hover:text-[var(--foreground)] w-4 shrink-0">${sec.collapsed ? '▸' : '▾'}</button>
-                  <button type="button" data-sec-select="${esc(sec.id)}" class="flex-1 min-w-0 text-left">
-                    <div class="text-xs font-bold truncate">${si + 1}. ${esc(sec.title)}</div>
-                    <div class="flex items-center gap-1.5 mt-1">
-                      <div class="flex-1 h-1 rounded-full bg-[var(--content)] overflow-hidden">
-                        <div class="h-full rounded-full" style="width:${ss.pct}%;background:var(${barColor})"></div>
+        <\!-- Vertical Customizable Stage Roadmap (Graph Nodes + Directed Edges) --\>
+        <div class="flex-1 overflow-y-auto scrollbar-thin px-3 py-3">
+          <div class="flex flex-col">
+            ${ms.sections.map((sec, si) => {
+              const ss = stats.secStats[si];
+              const activeSec = ui.selectedSectionId === sec.id;
+              const isDone = ss.totalParas > 0 && (ss.doneParas === ss.totalParas || ss.pct >= 100);
+              const col = sec.colorVar || SEC_STAGE_COLORS[si % SEC_STAGE_COLORS.length].id;
+              const barColor = ss.words > ss.target * 1.15 ? '--warning' : isDone ? '--success' : col;
+              const edgeStroke = isDone ? 'var(--success)' : activeSec ? 'var(--primary)' : 'var(--border)';
+              const arrowFill = isDone ? 'var(--success)' : activeSec ? 'var(--primary)' : 'var(--muted-foreground)';
+              const arrowOpacity = isDone || activeSec ? '1' : '0.6';
+              const edgeLabel = (sec.edgeLabel && sec.edgeLabel.trim()) ? sec.edgeLabel.trim() : (DEFAULT_EDGE_LABELS[si] || '銜接下一章節');
+              const statusTxt = activeSec ? '目前檢視中' : isDone ? '已完成階段' : ss.words > 0 ? '撰寫推進中' : '大綱規劃中';
+              const statusCls = activeSec ? 'text-[var(--primary)] font-semibold' : isDone ? 'text-[var(--success)] font-medium' : 'text-[var(--muted-foreground)]';
+
+              return `
+                <\!-- Roadmap Stage Node --\>
+                <div class="group rounded-xl border transition-all ${activeSec
+                  ? 'border-[var(--primary)] bg-[var(--content)] shadow-sm'
+                  : isDone
+                    ? 'border-[var(--success)]/55 bg-[var(--card)] hover:border-[var(--primary)]'
+                    : 'border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]/60'}">
+                  <div class="p-2.5 flex items-center gap-2.5">
+                    <\!-- Circular Stage Number Badge --\>
+                    <button type="button" data-sec-select="${esc(sec.id)}" title="檢視此章節階段" class="w-8 h-8 rounded-full flex items-center justify-center shrink-0 font-bold text-xs mono-num transition-transform group-hover:scale-105 cursor-pointer" style="${activeSec
+                      ? `background:var(--primary);color:var(--primary-foreground);box-shadow:0 0 0 3px color-mix(in srgb, var(--primary) 24%, transparent);`
+                      : isDone
+                        ? `background:var(--success);color:var(--primary-foreground);`
+                        : `background:color-mix(in srgb, var(${col}) 14%, transparent);color:var(${col});border:1.5px solid color-mix(in srgb, var(${col}) 42%, transparent);`}">
+                      ${isDone ? '✓' : si + 1}
+                    </button>
+
+                    <\!-- Stage Title, Status & Progress --\>
+                    <button type="button" data-sec-select="${esc(sec.id)}" class="min-w-0 flex-1 text-left cursor-pointer">
+                      <div class="flex items-center justify-between gap-1.5">
+                        <span class="font-bold text-xs truncate text-[var(--foreground)]">${esc(sec.title)}</span>
+                        <span class="mono-num text-[10px] text-[var(--muted-foreground)] shrink-0">${ss.doneParas}/${ss.totalParas}</span>
                       </div>
-                      <span class="mono-num text-[10px] text-[var(--muted-foreground)] shrink-0">${ss.words}/${ss.target}</span>
+                      <div class="mt-0.5 flex items-center justify-between gap-1.5 text-[10px]">
+                        <span class="${statusCls} truncate">${statusTxt}</span>
+                        <span class="mono-num text-[var(--muted-foreground)] shrink-0">${ss.words}/${ss.target} 字</span>
+                      </div>
+                      <div class="mt-1.5 h-1 rounded-full bg-[var(--content)] overflow-hidden">
+                        <div class="h-full rounded-full transition-all" style="width:${Math.min(100, ss.pct)}%;background:var(${barColor})"></div>
+                      </div>
+                    </button>
+
+                    <\!-- Compact Node Actions --\>
+                    <div class="flex flex-col items-center gap-0.5 shrink-0">
+                      <div class="flex items-center gap-0.5">
+                        <button type="button" data-sec-edit="${esc(sec.id)}" title="自訂章節節點、配色與箭頭標籤" class="w-5 h-5 rounded flex items-center justify-center text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--background)] cursor-pointer">✎</button>
+                        <button type="button" data-sec-toggle="${esc(sec.id)}" title="${sec.collapsed ? '展開段落清單' : '收合段落清單'}" class="w-5 h-5 rounded flex items-center justify-center text-[10px] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--background)] cursor-pointer">${sec.collapsed ? '▸' : '▾'}</button>
+                      </div>
+                      <div class="flex items-center gap-0.5 opacity-60 group-hover:opacity-100 transition-opacity">
+                        <button type="button" data-sec-up="${si}" title="上移階段" ${si === 0 ? 'disabled' : ''} class="w-5 h-4 rounded flex items-center justify-center text-[9px] hover:bg-[var(--background)] ${si === 0 ? 'opacity-25 cursor-not-allowed' : 'cursor-pointer'}">▲</button>
+                        <button type="button" data-sec-down="${si}" title="下移階段" ${si === ms.sections.length - 1 ? 'disabled' : ''} class="w-5 h-4 rounded flex items-center justify-center text-[9px] hover:bg-[var(--background)] ${si === ms.sections.length - 1 ? 'opacity-25 cursor-not-allowed' : 'cursor-pointer'}">▼</button>
+                      </div>
                     </div>
-                  </button>
-                  <div class="flex flex-col gap-0.5 shrink-0">
-                    <button type="button" data-sec-up="${si}" title="章節上移" ${si === 0 ? 'disabled' : ''} class="text-[10px] leading-none px-1 rounded hover:bg-[var(--content)] ${si === 0 ? 'opacity-25' : ''}">▲</button>
-                    <button type="button" data-sec-down="${si}" title="章節下移" ${si === ms.sections.length - 1 ? 'disabled' : ''} class="text-[10px] leading-none px-1 rounded hover:bg-[var(--content)] ${si === ms.sections.length - 1 ? 'opacity-25' : ''}">▼</button>
                   </div>
+
+                  ${!sec.collapsed ? `
+                    <div class="ml-6 pl-3 pr-2 pb-2 pt-1 border-l border-dashed border-[var(--border)] space-y-0.5">
+                      ${sec.paragraphs.map(p => {
+                        const isSel = ui.selectedParaId === p.id;
+                        const dotCol = STATUS_COLORS[p.status] || '--muted-foreground';
+                        return `
+                          <button type="button" data-jump-para="${esc(p.id)}" data-jump-sec="${esc(sec.id)}" class="w-full text-left px-2 py-1 rounded-lg text-[11px] flex items-center gap-1.5 transition-colors cursor-pointer ${isSel ? 'bg-[var(--primary)]/14 text-[var(--foreground)] font-semibold' : 'text-[var(--muted-foreground)] hover:bg-[var(--background)] hover:text-[var(--foreground)]'}">
+                            <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:var(${dotCol})" title="${esc(p.status)}"></span>
+                            <span class="truncate flex-1">${esc(p.title)}</span>
+                            <span class="mono-num text-[10px] shrink-0">${countWords(p.text)}</span>
+                          </button>
+                        `;
+                      }).join('')}
+                      <button type="button" data-add-para-sec="${esc(sec.id)}" class="w-full text-left px-2 py-1 rounded-lg text-[11px] text-[var(--link)] hover:bg-[var(--background)] cursor-pointer">+ 新增段落</button>
+                    </div>
+                  ` : ''}
                 </div>
-                ${!sec.collapsed ? `
-                  <div class="px-2 pb-2 space-y-1 border-t border-[var(--border)]/60 pt-1.5">
-                    ${sec.paragraphs.map((p, pi) => {
-                      const isSel = ui.selectedParaId === p.id;
-                      const dotCol = STATUS_COLORS[p.status] || '--muted-foreground';
-                      return `
-                        <button type="button" data-jump-para="${esc(p.id)}" data-jump-sec="${esc(sec.id)}" class="w-full text-left px-2 py-1 rounded-lg text-[11px] flex items-center gap-1.5 transition-colors ${isSel ? 'bg-[var(--primary)]/15 text-[var(--foreground)] font-semibold' : 'text-[var(--muted-foreground)] hover:bg-[var(--content)] hover:text-[var(--foreground)]'}">
-                          <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:var(${dotCol})" title="${esc(p.status)}"></span>
-                          <span class="truncate flex-1">${esc(p.title)}</span>
-                          <span class="mono-num text-[10px] shrink-0">${countWords(p.text)}</span>
-                        </button>
-                      `;
-                    }).join('')}
-                    <button type="button" data-add-para-sec="${esc(sec.id)}" class="w-full text-left px-2 py-1 rounded-lg text-[11px] text-[var(--link)] hover:bg-[var(--content)]">+ 新增段落</button>
+
+                ${si < ms.sections.length - 1 ? `
+                  <\!-- Vertical Directed Edge between Stage Nodes --\>
+                  <div class="group/edge flex items-center gap-2.5 pl-2.5 py-0.5 select-none">
+                    <div class="w-8 flex justify-center shrink-0" aria-hidden="true">
+                      <svg width="16" height="26" viewBox="0 0 16 26" fill="none" class="overflow-visible">
+                        <line x1="8" y1="0" x2="8" y2="18" stroke="${edgeStroke}" stroke-width="${isDone || activeSec ? '2' : '1.5'}" ${activeSec ? 'stroke-dasharray="4 3"' : ''} stroke-linecap="round" />
+                        <polygon points="3.5,16.5 12.5,16.5 8,24.5" fill="${arrowFill}" opacity="${arrowOpacity}" />
+                      </svg>
+                    </div>
+                    <button type="button" data-sec-edge="${esc(sec.id)}" title="點擊自訂此段銜接標籤" class="flex-1 min-w-0 text-left text-[11px] truncate hover:underline cursor-pointer ${isDone ? 'text-[var(--success)] font-medium' : activeSec ? 'text-[var(--primary)] font-medium' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}">${esc(edgeLabel)}</button>
+                    <button type="button" data-sec-insert-after="${si}" title="在此兩章之間插入自訂階段" class="opacity-0 group-hover/edge:opacity-100 focus:opacity-100 px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] text-[10px] text-[var(--link)] transition-opacity cursor-pointer shrink-0">+ 插入</button>
                   </div>
                 ` : ''}
-              </div>
-            `;
-          }).join('')}
+              `;
+            }).join('')}
+          </div>
         </div>
       `;
 
-      el.querySelector('#da-add-sec')?.addEventListener('click', () => {
+      const createSectionAt = (insertIdx) => {
+        const idx = typeof insertIdx === 'number' ? insertIdx : ms.sections.length;
         const newSec = {
           id: uid('sec'),
-          title: `New Section ${ms.sections.length + 1}`,
+          title: `自訂章節 ${idx + 1}`,
           subtitle: '章節定位與核心論述',
           targetWords: 1000,
           collapsed: false,
           notes: '',
+          colorVar: SEC_STAGE_COLORS[idx % SEC_STAGE_COLORS.length].id,
+          edgeLabel: '邏輯銜接下一章',
           paragraphs: []
         };
-        ms.sections.push(newSec);
+        ms.sections.splice(idx, 0, newSec);
         ui.selectedSectionId = newSec.id;
         persist(); render();
-        toast('已新增章節', 'success');
-      });
+        openEditSectionRoadmapModal(ms, newSec.id, 'title');
+      };
+
+      el.querySelector('#da-add-sec')?.addEventListener('click', () => createSectionAt(ms.sections.length));
+      el.querySelectorAll('[data-sec-insert-after]').forEach(b => b.addEventListener('click', () => {
+        const idx = Number(b.getAttribute('data-sec-insert-after'));
+        createSectionAt(idx + 1);
+      }));
       el.querySelector('#da-sec-all')?.addEventListener('click', () => { ui.selectedSectionId = 'all'; ui.viewMode = 'outline'; render(); });
       el.querySelectorAll('[data-sec-toggle]').forEach(b => b.addEventListener('click', () => {
         const s = ms.sections.find(x => x.id === b.getAttribute('data-sec-toggle'));
@@ -14838,6 +14997,12 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         ui.selectedSectionId = b.getAttribute('data-sec-select');
         ui.viewMode = 'outline';
         render();
+      }));
+      el.querySelectorAll('[data-sec-edit]').forEach(b => b.addEventListener('click', () => {
+        openEditSectionRoadmapModal(ms, b.getAttribute('data-sec-edit'), 'title');
+      }));
+      el.querySelectorAll('[data-sec-edge]').forEach(b => b.addEventListener('click', () => {
+        openEditSectionRoadmapModal(ms, b.getAttribute('data-sec-edge'), 'edge');
       }));
       el.querySelectorAll('[data-sec-up]').forEach(b => b.addEventListener('click', () => {
         const idx = Number(b.getAttribute('data-sec-up'));
@@ -18233,8 +18398,8 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
   },
   "analytics_studio.html": {
     bodyClass: "bg-[var(--background)] text-[var(--foreground)] h-screen flex flex-col overflow-hidden",
-    styles: "\n    * { box-sizing: border-box; }\n    html, body { margin: 0; padding: 0; height: 100%; }\n    body {\n      font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang TC\", \"Noto Sans TC\", \"Microsoft JhengHei\", sans-serif;\n      font-size: 14px;\n      line-height: 1.55;\n      -webkit-font-smoothing: antialiased;\n    }\n    .mono-num { font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }\n    .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }\n    .scrollbar-thin::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }\n    .sf-card {\n      background: var(--card);\n      border: 1px solid var(--border);\n      border-radius: 16px;\n      transition: border-color 150ms ease;\n    }\n    .sf-card:hover { border-color: color-mix(in srgb, var(--primary) 40%, var(--border)); }\n    .hm-cell { transition: opacity 120ms ease, transform 120ms ease; cursor: pointer; }\n    .hm-cell:hover { opacity: 0.85; stroke: var(--foreground); stroke-width: 1.2; }\n  ",
-    bodyHtml: "<\!-- Top Header --\>\n  <header class=\"shrink-0 z-30 bg-[var(--card)] border-b border-[var(--border)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs\">\n    <div class=\"flex items-center gap-2.5 min-w-0\">\n      <div class=\"w-8 h-8 rounded-xl bg-[var(--content)] border border-[var(--border)] flex items-center justify-center shrink-0 text-[var(--primary)]\">\n        <svg class=\"w-4 h-4\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 3v18h18\"/><path d=\"M18 17V9\"/><path d=\"M13 17V5\"/><path d=\"M8 17v-3\"/><\/svg>\n      <\/div>\n      <div class=\"min-w-0\">\n        <div class=\"flex items-center gap-2\">\n          <h1 class=\"font-bold text-sm truncate\">研究數據與能力統計台<\/h1>\n          <span id=\"as-stage-badge\" class=\"px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--content)] text-[var(--primary)] border border-[var(--border)]\">自我檢核中<\/span>\n        <\/div>\n        <p class=\"text-[11px] text-[var(--muted-foreground)] truncate\">自動彙整全平台研究次數、寫作次數、習慣熱力與六維學術能力診斷<\/p>\n      <\/div>\n    <\/div>\n\n    <div class=\"flex flex-wrap items-center gap-2\">\n      <\!-- Time Range Filter --\>\n      <div id=\"as-range-bar\" class=\"inline-flex p-0.5 rounded-xl border border-[var(--border)] bg-[var(--content)]\">\n        <button data-range=\"7\" type=\"button\" class=\"px-2.5 py-1 rounded-lg font-medium\">近 7 天<\/button>\n        <button data-range=\"30\" type=\"button\" class=\"px-2.5 py-1 rounded-lg font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]\">近 30 天<\/button>\n        <button data-range=\"90\" type=\"button\" class=\"px-2.5 py-1 rounded-lg font-medium\">近 90 天<\/button>\n        <button data-range=\"all\" type=\"button\" class=\"px-2.5 py-1 rounded-lg font-medium\">全部<\/button>\n      <\/div>\n\n      <\!-- Topic Filter --\>\n      <select id=\"as-topic-filter\" title=\"篩選特定研究專案\" class=\"px-2.5 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--content)] text-xs max-w-[180px] truncate\">\n        <option value=\"all\">全部研究專案<\/option>\n      <\/select>\n\n      <button id=\"as-btn-log\" type=\"button\" class=\"px-3 py-1.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold hover:opacity-90\">+ 記錄研究／寫作<\/button>\n      <button id=\"as-btn-export\" type=\"button\" class=\"px-2.5 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] font-medium\">↓ 匯出檢核報告<\/button>\n    <\/div>\n  <\/header>\n\n  <\!-- Main Scrollable Analytics Dashboard --\>\n  <main id=\"as-main\" class=\"flex-1 overflow-y-auto scrollbar-thin p-4 md:p-6\">\n    <div class=\"max-w-7xl mx-auto space-y-5\">\n\n      <\!-- 1. KPI Summary Strip --\>\n      <section id=\"as-kpi-grid\" class=\"grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3\"><\/section>\n\n      <\!-- 2. Capability Radar + Diagnostic Prescription --\>\n      <section class=\"grid grid-cols-1 lg:grid-cols-12 gap-4\">\n        <div class=\"sf-card p-4 lg:col-span-5 flex flex-col\">\n          <div class=\"flex items-center justify-between gap-2 mb-2\">\n            <div>\n              <h2 class=\"font-bold text-sm\">六維博士研究能力雷達圖<\/h2>\n              <p class=\"text-[11px] text-[var(--muted-foreground)]\">根據全平台實際產出與習慣自動評分（0–100）<\/p>\n            <\/div>\n            <div class=\"text-right\">\n              <div id=\"as-overall-score\" class=\"text-2xl font-extrabold mono-num text-[var(--primary)]\">0<\/div>\n              <div class=\"text-[10px] text-[var(--muted-foreground)]\">綜合能力指數<\/div>\n            <\/div>\n          <\/div>\n          <div id=\"as-radar-wrap\" class=\"flex-1 flex items-center justify-center min-h-[260px]\"><\/div>\n        <\/div>\n\n        <div class=\"sf-card p-4 lg:col-span-7 flex flex-col justify-between gap-3\">\n          <div>\n            <div class=\"flex items-center justify-between gap-2 mb-3\">\n              <div>\n                <h2 class=\"font-bold text-sm\">能力維度明細與自我檢核處方<\/h2>\n                <p class=\"text-[11px] text-[var(--muted-foreground)]\">即時檢視強項與短板，點擊改善按鈕可直接前往對應平台推進<\/p>\n              <\/div>\n              <span id=\"as-balance-pill\" class=\"px-2.5 py-1 rounded-full text-[11px] font-semibold border border-[var(--border)] bg-[var(--content)]\">平衡評估中<\/span>\n            <\/div>\n            <div id=\"as-dim-bars\" class=\"space-y-2.5\"><\/div>\n          <\/div>\n          <div id=\"as-prescriptions\" class=\"p-3 rounded-xl bg-[var(--content)] border border-[var(--border)] space-y-2\"><\/div>\n        <\/div>\n      <\/section>\n\n      <\!-- 3. 12-Week Habit Heatmap --\>\n      <section class=\"sf-card p-4 space-y-3\">\n        <div class=\"flex flex-wrap items-center justify-between gap-2\">\n          <div>\n            <h2 class=\"font-bold text-sm\">近 12 週（84 天）研究與寫作習慣熱力圖<\/h2>\n            <p id=\"as-heatmap-detail\" class=\"text-[11px] text-[var(--muted-foreground)]\">滑過或點擊任一天方格，檢視當日研究次數、寫作次數與專注分鐘<\/p>\n          <\/div>\n          <div class=\"flex items-center gap-1.5 text-[11px] text-[var(--muted-foreground)]\">\n            <span>少<\/span>\n            <span class=\"w-3 h-3 rounded-sm inline-block border border-[var(--border)]\" style=\"background:var(--content)\"><\/span>\n            <span class=\"w-3 h-3 rounded-sm inline-block\" style=\"background:color-mix(in srgb, var(--chart-1) 30%, var(--content))\"><\/span>\n            <span class=\"w-3 h-3 rounded-sm inline-block\" style=\"background:color-mix(in srgb, var(--chart-1) 55%, var(--content))\"><\/span>\n            <span class=\"w-3 h-3 rounded-sm inline-block\" style=\"background:color-mix(in srgb, var(--chart-1) 80%, var(--content))\"><\/span>\n            <span class=\"w-3 h-3 rounded-sm inline-block\" style=\"background:var(--chart-1)\"><\/span>\n            <span>多<\/span>\n          <\/div>\n        <\/div>\n        <div id=\"as-heatmap-wrap\" class=\"overflow-x-auto scrollbar-thin pb-1\"><\/div>\n      <\/section>\n\n      <\!-- 4. Weekly Research vs Writing Trend + Platform Effort Donut --\>\n      <section class=\"grid grid-cols-1 lg:grid-cols-12 gap-4\">\n        <div class=\"sf-card p-4 lg:col-span-7 space-y-3\">\n          <div class=\"flex flex-wrap items-center justify-between gap-2\">\n            <div>\n              <h2 class=\"font-bold text-sm\">近 8 週「研究次數 vs 寫作次數」趨勢對比<\/h2>\n              <p class=\"text-[11px] text-[var(--muted-foreground)]\">觀察輸入（閱讀／實驗／方法）與輸出（初稿／段落／審稿）的節奏是否均衡<\/p>\n            <\/div>\n            <div class=\"flex items-center gap-3 text-[11px]\">\n              <span class=\"inline-flex items-center gap-1\"><span class=\"w-2.5 h-2.5 rounded-full inline-block\" style=\"background:var(--chart-1)\"><\/span>研究次數<\/span>\n              <span class=\"inline-flex items-center gap-1\"><span class=\"w-2.5 h-2.5 rounded-full inline-block\" style=\"background:var(--chart-2)\"><\/span>寫作次數<\/span>\n            <\/div>\n          <\/div>\n          <div id=\"as-trend-wrap\" class=\"w-full overflow-x-auto\"><\/div>\n        <\/div>\n\n        <div class=\"sf-card p-4 lg:col-span-5 space-y-3\">\n          <div>\n            <h2 class=\"font-bold text-sm\">各平台投入與產出占比<\/h2>\n            <p class=\"text-[11px] text-[var(--muted-foreground)]\">綜合工作紀錄與知識資產分布，辨識過度集中或被忽略的環節<\/p>\n          <\/div>\n          <div id=\"as-donut-wrap\" class=\"flex flex-col sm:flex-row items-center gap-4\"><\/div>\n        <\/div>\n      <\/section>\n\n      <\!-- 5. Golden Focus Hours + Weekday Habit Rhythm --\>\n      <section class=\"grid grid-cols-1 lg:grid-cols-12 gap-4\">\n        <div class=\"sf-card p-4 lg:col-span-7 space-y-3\">\n          <div class=\"flex flex-wrap items-center justify-between gap-2\">\n            <div>\n              <h2 class=\"font-bold text-sm\">24 小時黃金專注時段分布<\/h2>\n              <p class=\"text-[11px] text-[var(--muted-foreground)]\">找出一天中你最常推進研究與寫作的生理黃金時段<\/p>\n            <\/div>\n            <span id=\"as-peak-hour\" class=\"px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[var(--content)] text-[var(--chart-3)] border border-[var(--border)]\">分析中…<\/span>\n          <\/div>\n          <div id=\"as-hours-wrap\" class=\"w-full overflow-x-auto\"><\/div>\n        <\/div>\n\n        <div class=\"sf-card p-4 lg:col-span-5 space-y-3\">\n          <div class=\"flex flex-wrap items-center justify-between gap-2\">\n            <div>\n              <h2 class=\"font-bold text-sm\">每週星期習慣分布<\/h2>\n              <p class=\"text-[11px] text-[var(--muted-foreground)]\">檢視一週七天的穩定度與週末補進度慣性<\/p>\n            <\/div>\n            <span id=\"as-peak-day\" class=\"px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[var(--content)] text-[var(--chart-4)] border border-[var(--border)]\">分析中…<\/span>\n          <\/div>\n          <div id=\"as-weekday-wrap\" class=\"w-full\"><\/div>\n        <\/div>\n      <\/section>\n\n      <\!-- 6. Project Health Comparison + Recent Check-ins / Activity Log --\>\n      <section class=\"grid grid-cols-1 lg:grid-cols-12 gap-4\">\n        <div class=\"sf-card p-4 lg:col-span-6 space-y-3\">\n          <div class=\"flex items-center justify-between gap-2\">\n            <div>\n              <h2 class=\"font-bold text-sm\">跨研究專案健康度與進度對比<\/h2>\n              <p class=\"text-[11px] text-[var(--muted-foreground)]\">依里程碑完成率、文獻、實驗與初稿字數綜合計算<\/p>\n            <\/div>\n            <a href=\"./project_manager.html\" class=\"text-[11px] text-[var(--link)] hover:underline\">前往專案平台 →<\/a>\n          <\/div>\n          <div id=\"as-projects-wrap\" class=\"space-y-2.5\"><\/div>\n        <\/div>\n\n        <div class=\"sf-card p-4 lg:col-span-6 space-y-3\">\n          <div class=\"flex items-center justify-between gap-2\">\n            <div>\n              <h2 class=\"font-bold text-sm\">最近研究與寫作紀錄（自動同步＋手動打卡）<\/h2>\n              <p class=\"text-[11px] text-[var(--muted-foreground)]\">線下閱讀論文、寫程式碼或紙筆推導也可點擊右上角手動補記<\/p>\n            <\/div>\n            <button id=\"as-btn-log-inline\" type=\"button\" class=\"text-[11px] px-2.5 py-1 rounded-lg border border-[var(--primary)] text-[var(--link)] hover:bg-[var(--content)] font-medium\">+ 補記一筆<\/button>\n          <\/div>\n          <div id=\"as-recent-wrap\" class=\"space-y-1.5 max-h-[290px] overflow-y-auto scrollbar-thin pr-1\"><\/div>\n        <\/div>\n      <\/section>\n    <\/div>\n  <\/main>\n\n  <\!-- Manual Check-in Modal --\>\n  <div id=\"as-modal-backdrop\" class=\"hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4\">\n    <div class=\"w-full max-w-md rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-2xl overflow-hidden text-xs\">\n      <div class=\"px-4 py-3 border-b border-[var(--border)] flex items-center justify-between\">\n        <h3 class=\"font-bold text-sm\">+ 記錄一次研究／寫作習慣<\/h3>\n        <button id=\"as-modal-close\" type=\"button\" class=\"px-2 py-0.5 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)]\">✕<\/button>\n      <\/div>\n      <form id=\"as-log-form\" class=\"p-4 space-y-3\">\n        <div class=\"grid grid-cols-2 gap-2.5\">\n          <label class=\"space-y-1 block\">\n            <span class=\"font-semibold text-[var(--muted-foreground)]\">活動類型<\/span>\n            <select id=\"log-kind\" class=\"w-full px-2.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--content)]\">\n              <option value=\"research\">🔬 文獻閱讀與研究<\/option>\n              <option value=\"analysis\">📊 實驗／資料分析<\/option>\n              <option value=\"writing\">✍️ 論文撰寫與初稿<\/option>\n              <option value=\"revision\">💬 潤飾與審稿回覆<\/option>\n            <\/select>\n          <\/label>\n          <label class=\"space-y-1 block\">\n            <span class=\"font-semibold text-[var(--muted-foreground)]\">投入時長（分鐘）<\/span>\n            <input id=\"log-mins\" type=\"number\" min=\"5\" max=\"600\" value=\"45\" required class=\"w-full px-2.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--content)] mono-num\" />\n          <\/label>\n        <\/div>\n        <div class=\"grid grid-cols-2 gap-2.5\">\n          <label class=\"space-y-1 block\">\n            <span class=\"font-semibold text-[var(--muted-foreground)]\">產出字數（選填）<\/span>\n            <input id=\"log-words\" type=\"number\" min=\"0\" max=\"50000\" value=\"0\" class=\"w-full px-2.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--content)] mono-num\" />\n          <\/label>\n          <label class=\"space-y-1 block\">\n            <span class=\"font-semibold text-[var(--muted-foreground)]\">日期<\/span>\n            <input id=\"log-date\" type=\"date\" required class=\"w-full px-2.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--content)] mono-num\" />\n          <\/label>\n        <\/div>\n        <label class=\"space-y-1 block\">\n          <span class=\"font-semibold text-[var(--muted-foreground)]\">關聯研究專案<\/span>\n          <select id=\"log-topic\" class=\"w-full px-2.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--content)]\">\n            <option value=\"\">（不指定專案）<\/option>\n          <\/select>\n        <\/label>\n        <label class=\"space-y-1 block\">\n          <span class=\"font-semibold text-[var(--muted-foreground)]\">簡短紀錄／心得（選填）<\/span>\n          <input id=\"log-note\" type=\"text\" placeholder=\"例：精讀 2 篇 IRT 公平性論文並整理缺口 / 完成 Method 2.2 段落\" class=\"w-full px-2.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--content)]\" />\n        <\/label>\n        <div class=\"pt-1 flex justify-end gap-2\">\n          <button id=\"as-modal-cancel\" type=\"button\" class=\"px-3 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--content)]\">取消<\/button>\n          <button type=\"submit\" class=\"px-4 py-1.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold\">儲存紀錄<\/button>\n        <\/div>\n      <\/form>\n    <\/div>\n  <\/div>\n\n  <div id=\"toast-root\" class=\"fixed bottom-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none\"><\/div>",
+    styles: "\n    * { box-sizing: border-box; }\n    html, body { margin: 0; padding: 0; height: 100%; }\n    body {\n      font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang TC\", \"Noto Sans TC\", \"Microsoft JhengHei\", sans-serif;\n      font-size: 14px;\n      line-height: 1.55;\n      -webkit-font-smoothing: antialiased;\n    }\n    .mono-num { font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }\n    .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }\n    .scrollbar-thin::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }\n    .sf-card {\n      background: var(--card);\n      border: 1px solid var(--border);\n      border-radius: 16px;\n      transition: border-color 150ms ease;\n    }\n    .sf-card:hover { border-color: color-mix(in srgb, var(--primary) 40%, var(--border)); }\n    .hm-cell { transition: opacity 140ms ease, stroke-width 140ms ease, filter 140ms ease; cursor: pointer; }\n    .hm-cell:hover, .hm-cell.is-active { stroke: var(--primary) !important; stroke-width: 1.8 !important; filter: brightness(1.08); }\n    .as-radar-dot { transition: r 150ms ease, fill-opacity 150ms ease, stroke-width 150ms ease; cursor: pointer; }\n    .as-radar-label { transition: fill 140ms ease, font-weight 140ms ease; cursor: pointer; }\n    .as-dim-row { transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease; border: 1px solid transparent; border-radius: 10px; padding: 6px 8px; margin: 0 -8px; cursor: pointer; }\n    .as-dim-row:hover, .as-dim-row.is-active { background: var(--content); border-color: color-mix(in srgb, var(--primary) 40%, var(--border)); }\n    .as-bar-el { transition: opacity 160ms ease, filter 160ms ease, y 200ms ease, height 200ms ease; cursor: pointer; }\n    .as-bar-el:hover, .as-bar-el.is-active { filter: brightness(1.12); opacity: 1 !important; }\n    .as-donut-seg { transition: stroke-width 180ms ease, opacity 180ms ease; cursor: pointer; }\n    .as-donut-row { transition: background-color 140ms ease, opacity 140ms ease; border-radius: 8px; padding: 4px 6px; margin: 0 -6px; cursor: pointer; }\n    .as-donut-row:hover, .as-donut-row.is-active { background: var(--content); }\n    .as-weekday-row { transition: background-color 140ms ease; border-radius: 8px; padding: 4px 6px; margin: 0 -6px; cursor: pointer; }\n    .as-weekday-row:hover, .as-weekday-row.is-active { background: var(--content); }\n    #as-chart-tooltip {\n      position: fixed;\n      z-index: 95;\n      pointer-events: none;\n      max-width: 260px;\n      padding: 8px 11px;\n      border-radius: 10px;\n      background: color-mix(in srgb, var(--card) 96%, transparent);\n      border: 1px solid var(--border);\n      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14);\n      backdrop-filter: blur(8px);\n      font-size: 11px;\n      line-height: 1.45;\n      color: var(--foreground);\n      opacity: 0;\n      transform: translateY(4px);\n      transition: opacity 110ms ease, transform 110ms ease;\n    }\n    #as-chart-tooltip.visible { opacity: 1; transform: translateY(0); }\n  ",
+    bodyHtml: "<\!-- Top Header --\>\n  <header class=\"shrink-0 z-30 bg-[var(--card)] border-b border-[var(--border)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs\">\n    <div class=\"flex items-center gap-2.5 min-w-0\">\n      <div class=\"w-8 h-8 rounded-xl bg-[var(--content)] border border-[var(--border)] flex items-center justify-center shrink-0 text-[var(--primary)]\">\n        <svg class=\"w-4 h-4\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 3v18h18\"/><path d=\"M18 17V9\"/><path d=\"M13 17V5\"/><path d=\"M8 17v-3\"/><\/svg>\n      <\/div>\n      <div class=\"min-w-0\">\n        <div class=\"flex items-center gap-2\">\n          <h1 class=\"font-bold text-sm truncate\">研究數據與能力統計台<\/h1>\n          <span id=\"as-stage-badge\" class=\"px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--content)] text-[var(--primary)] border border-[var(--border)]\">自我檢核中<\/span>\n        <\/div>\n        <p class=\"text-[11px] text-[var(--muted-foreground)] truncate\">自動彙整全平台研究次數、寫作次數、習慣熱力與六維學術能力診斷<\/p>\n      <\/div>\n    <\/div>\n\n    <div class=\"flex flex-wrap items-center gap-2\">\n      <\!-- Time Range Filter --\>\n      <div id=\"as-range-bar\" class=\"inline-flex p-0.5 rounded-xl border border-[var(--border)] bg-[var(--content)]\">\n        <button data-range=\"7\" type=\"button\" class=\"px-2.5 py-1 rounded-lg font-medium\">近 7 天<\/button>\n        <button data-range=\"30\" type=\"button\" class=\"px-2.5 py-1 rounded-lg font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]\">近 30 天<\/button>\n        <button data-range=\"90\" type=\"button\" class=\"px-2.5 py-1 rounded-lg font-medium\">近 90 天<\/button>\n        <button data-range=\"all\" type=\"button\" class=\"px-2.5 py-1 rounded-lg font-medium\">全部<\/button>\n      <\/div>\n\n      <\!-- Topic Filter --\>\n      <select id=\"as-topic-filter\" title=\"篩選特定研究專案\" class=\"px-2.5 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--content)] text-xs max-w-[180px] truncate\">\n        <option value=\"all\">全部研究專案<\/option>\n      <\/select>\n\n      <button id=\"as-btn-log\" type=\"button\" class=\"px-3 py-1.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold hover:opacity-90\">+ 記錄研究／寫作<\/button>\n      <button id=\"as-btn-export\" type=\"button\" class=\"px-2.5 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] font-medium\">↓ 匯出檢核報告<\/button>\n    <\/div>\n  <\/header>\n\n  <\!-- Main Scrollable Analytics Dashboard --\>\n  <main id=\"as-main\" class=\"flex-1 overflow-y-auto scrollbar-thin p-4 md:p-6\">\n    <div class=\"max-w-7xl mx-auto space-y-5\">\n\n      <\!-- 1. KPI Summary Strip --\>\n      <section id=\"as-kpi-grid\" class=\"grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3\"><\/section>\n\n      <\!-- 2. Capability Radar + Diagnostic Prescription --\>\n      <section class=\"grid grid-cols-1 lg:grid-cols-12 gap-4\">\n        <div class=\"sf-card p-4 lg:col-span-5 flex flex-col\">\n          <div class=\"flex items-center justify-between gap-2 mb-2\">\n            <div>\n              <h2 class=\"font-bold text-sm\">六維博士研究能力雷達圖<\/h2>\n              <p class=\"text-[11px] text-[var(--muted-foreground)]\">根據全平台實際產出與習慣自動評分（0–100）<\/p>\n            <\/div>\n            <div class=\"text-right\">\n              <div id=\"as-overall-score\" class=\"text-2xl font-extrabold mono-num text-[var(--primary)]\">0<\/div>\n              <div class=\"text-[10px] text-[var(--muted-foreground)]\">綜合能力指數<\/div>\n            <\/div>\n          <\/div>\n          <div id=\"as-radar-wrap\" class=\"flex-1 flex items-center justify-center min-h-[260px]\"><\/div>\n        <\/div>\n\n        <div class=\"sf-card p-4 lg:col-span-7 flex flex-col justify-between gap-3\">\n          <div>\n            <div class=\"flex items-center justify-between gap-2 mb-3\">\n              <div>\n                <h2 class=\"font-bold text-sm\">能力維度明細與自我檢核處方<\/h2>\n                <p class=\"text-[11px] text-[var(--muted-foreground)]\">即時檢視強項與短板，點擊改善按鈕可直接前往對應平台推進<\/p>\n              <\/div>\n              <span id=\"as-balance-pill\" class=\"px-2.5 py-1 rounded-full text-[11px] font-semibold border border-[var(--border)] bg-[var(--content)]\">平衡評估中<\/span>\n            <\/div>\n            <div id=\"as-dim-bars\" class=\"space-y-2.5\"><\/div>\n          <\/div>\n          <div id=\"as-prescriptions\" class=\"p-3 rounded-xl bg-[var(--content)] border border-[var(--border)] space-y-2\"><\/div>\n        <\/div>\n      <\/section>\n\n      <\!-- 3. 12-Week Habit Heatmap --\>\n      <section class=\"sf-card p-4 space-y-3\">\n        <div class=\"flex flex-wrap items-center justify-between gap-2\">\n          <div>\n            <h2 class=\"font-bold text-sm\">近 12 週（84 天）研究與寫作習慣熱力圖<\/h2>\n            <p id=\"as-heatmap-detail\" class=\"text-[11px] text-[var(--muted-foreground)]\">滑過或點擊任一天方格，檢視當日研究次數、寫作次數與專注分鐘<\/p>\n          <\/div>\n          <div class=\"flex items-center gap-1.5 text-[11px] text-[var(--muted-foreground)]\">\n            <span>少<\/span>\n            <span class=\"w-3 h-3 rounded-sm inline-block border border-[var(--border)]\" style=\"background:var(--content)\"><\/span>\n            <span class=\"w-3 h-3 rounded-sm inline-block\" style=\"background:color-mix(in srgb, var(--chart-1) 30%, var(--content))\"><\/span>\n            <span class=\"w-3 h-3 rounded-sm inline-block\" style=\"background:color-mix(in srgb, var(--chart-1) 55%, var(--content))\"><\/span>\n            <span class=\"w-3 h-3 rounded-sm inline-block\" style=\"background:color-mix(in srgb, var(--chart-1) 80%, var(--content))\"><\/span>\n            <span class=\"w-3 h-3 rounded-sm inline-block\" style=\"background:var(--chart-1)\"><\/span>\n            <span>多<\/span>\n          <\/div>\n        <\/div>\n        <div id=\"as-heatmap-wrap\" class=\"overflow-x-auto scrollbar-thin pb-1\"><\/div>\n      <\/section>\n\n      <\!-- 4. Weekly Research vs Writing Trend + Platform Effort Donut --\>\n      <section class=\"grid grid-cols-1 lg:grid-cols-12 gap-4\">\n        <div class=\"sf-card p-4 lg:col-span-7 space-y-3\">\n          <div class=\"flex flex-wrap items-center justify-between gap-2\">\n            <div>\n              <h2 class=\"font-bold text-sm\">近 8 週「研究次數 vs 寫作次數」趨勢對比<\/h2>\n              <p class=\"text-[11px] text-[var(--muted-foreground)]\">觀察輸入（閱讀／實驗／方法）與輸出（初稿／段落／審稿）的節奏是否均衡<\/p>\n            <\/div>\n            <div class=\"flex flex-wrap items-center gap-2 text-[11px]\">\n              <button id=\"as-leg-research\" type=\"button\" class=\"inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] cursor-pointer transition-opacity\">\n                <span class=\"w-2.5 h-2.5 rounded-full inline-block\" style=\"background:var(--chart-1)\"><\/span>研究次數\n              <\/button>\n              <button id=\"as-leg-writing\" type=\"button\" class=\"inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] cursor-pointer transition-opacity\">\n                <span class=\"w-2.5 h-2.5 rounded-full inline-block\" style=\"background:var(--chart-2)\"><\/span>寫作次數\n              <\/button>\n              <div class=\"inline-flex rounded-lg border border-[var(--border)] bg-[var(--content)] p-0.5\" role=\"group\" aria-label=\"圖表樣式\">\n                <button id=\"as-trend-mode-bar\" type=\"button\" class=\"px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[var(--card)] text-[var(--foreground)] shadow-sm cursor-pointer\">柱狀<\/button>\n                <button id=\"as-trend-mode-line\" type=\"button\" class=\"px-2 py-0.5 rounded-md text-[10px] font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer\">折線<\/button>\n              <\/div>\n            <\/div>\n          <\/div>\n          <div id=\"as-trend-wrap\" class=\"w-full overflow-x-auto\"><\/div>\n        <\/div>\n\n        <div class=\"sf-card p-4 lg:col-span-5 space-y-3\">\n          <div>\n            <h2 class=\"font-bold text-sm\">各平台投入與產出占比<\/h2>\n            <p class=\"text-[11px] text-[var(--muted-foreground)]\">滑過或點擊環形區塊與圖例，即時檢視各平台投入佔比<\/p>\n          <\/div>\n          <div id=\"as-donut-wrap\" class=\"flex flex-col sm:flex-row items-center gap-4\"><\/div>\n        <\/div>\n      <\/section>\n\n      <\!-- 5. Golden Focus Hours + Weekday Habit Rhythm --\>\n      <section class=\"grid grid-cols-1 lg:grid-cols-12 gap-4\">\n        <div class=\"sf-card p-4 lg:col-span-7 space-y-3\">\n          <div class=\"flex flex-wrap items-center justify-between gap-2\">\n            <div>\n              <h2 class=\"font-bold text-sm\">24 小時黃金專注時段分布<\/h2>\n              <p class=\"text-[11px] text-[var(--muted-foreground)]\">找出一天中你最常推進研究與寫作的生理黃金時段<\/p>\n            <\/div>\n            <span id=\"as-peak-hour\" class=\"px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[var(--content)] text-[var(--chart-3)] border border-[var(--border)]\">分析中…<\/span>\n          <\/div>\n          <div id=\"as-hours-wrap\" class=\"w-full overflow-x-auto\"><\/div>\n        <\/div>\n\n        <div class=\"sf-card p-4 lg:col-span-5 space-y-3\">\n          <div class=\"flex flex-wrap items-center justify-between gap-2\">\n            <div>\n              <h2 class=\"font-bold text-sm\">每週星期習慣分布<\/h2>\n              <p class=\"text-[11px] text-[var(--muted-foreground)]\">檢視一週七天的穩定度與週末補進度慣性<\/p>\n            <\/div>\n            <span id=\"as-peak-day\" class=\"px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[var(--content)] text-[var(--chart-4)] border border-[var(--border)]\">分析中…<\/span>\n          <\/div>\n          <div id=\"as-weekday-wrap\" class=\"w-full\"><\/div>\n        <\/div>\n      <\/section>\n\n      <\!-- 6. Project Health Comparison + Recent Check-ins / Activity Log --\>\n      <section class=\"grid grid-cols-1 lg:grid-cols-12 gap-4\">\n        <div class=\"sf-card p-4 lg:col-span-6 space-y-3\">\n          <div class=\"flex items-center justify-between gap-2\">\n            <div>\n              <h2 class=\"font-bold text-sm\">跨研究專案健康度與進度對比<\/h2>\n              <p class=\"text-[11px] text-[var(--muted-foreground)]\">依里程碑完成率、文獻、實驗與初稿字數綜合計算<\/p>\n            <\/div>\n            <a href=\"./project_manager.html\" class=\"text-[11px] text-[var(--link)] hover:underline\">前往專案平台 →<\/a>\n          <\/div>\n          <div id=\"as-projects-wrap\" class=\"space-y-2.5\"><\/div>\n        <\/div>\n\n        <div class=\"sf-card p-4 lg:col-span-6 space-y-3\">\n          <div class=\"flex items-center justify-between gap-2\">\n            <div>\n              <h2 class=\"font-bold text-sm\">最近研究與寫作紀錄（自動同步＋手動打卡）<\/h2>\n              <p class=\"text-[11px] text-[var(--muted-foreground)]\">線下閱讀論文、寫程式碼或紙筆推導也可點擊右上角手動補記<\/p>\n            <\/div>\n            <button id=\"as-btn-log-inline\" type=\"button\" class=\"text-[11px] px-2.5 py-1 rounded-lg border border-[var(--primary)] text-[var(--link)] hover:bg-[var(--content)] font-medium\">+ 補記一筆<\/button>\n          <\/div>\n          <div id=\"as-recent-wrap\" class=\"space-y-1.5 max-h-[290px] overflow-y-auto scrollbar-thin pr-1\"><\/div>\n        <\/div>\n      <\/section>\n    <\/div>\n  <\/main>\n\n  <\!-- Floating Interactive Chart Tooltip --\>\n  <div id=\"as-chart-tooltip\" role=\"tooltip\" aria-hidden=\"true\"><\/div>\n\n  <\!-- Manual Check-in Modal --\>\n  <div id=\"as-modal-backdrop\" class=\"hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4\">\n    <div class=\"w-full max-w-md rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-2xl overflow-hidden text-xs\">\n      <div class=\"px-4 py-3 border-b border-[var(--border)] flex items-center justify-between\">\n        <h3 class=\"font-bold text-sm\">+ 記錄一次研究／寫作習慣<\/h3>\n        <button id=\"as-modal-close\" type=\"button\" class=\"px-2 py-0.5 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)]\">✕<\/button>\n      <\/div>\n      <form id=\"as-log-form\" class=\"p-4 space-y-3\">\n        <div class=\"grid grid-cols-2 gap-2.5\">\n          <label class=\"space-y-1 block\">\n            <span class=\"font-semibold text-[var(--muted-foreground)]\">活動類型<\/span>\n            <select id=\"log-kind\" class=\"w-full px-2.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--content)]\">\n              <option value=\"research\">🔬 文獻閱讀與研究<\/option>\n              <option value=\"analysis\">📊 實驗／資料分析<\/option>\n              <option value=\"writing\">✍️ 論文撰寫與初稿<\/option>\n              <option value=\"revision\">💬 潤飾與審稿回覆<\/option>\n            <\/select>\n          <\/label>\n          <label class=\"space-y-1 block\">\n            <span class=\"font-semibold text-[var(--muted-foreground)]\">投入時長（分鐘）<\/span>\n            <input id=\"log-mins\" type=\"number\" min=\"5\" max=\"600\" value=\"45\" required class=\"w-full px-2.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--content)] mono-num\" />\n          <\/label>\n        <\/div>\n        <div class=\"grid grid-cols-2 gap-2.5\">\n          <label class=\"space-y-1 block\">\n            <span class=\"font-semibold text-[var(--muted-foreground)]\">產出字數（選填）<\/span>\n            <input id=\"log-words\" type=\"number\" min=\"0\" max=\"50000\" value=\"0\" class=\"w-full px-2.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--content)] mono-num\" />\n          <\/label>\n          <label class=\"space-y-1 block\">\n            <span class=\"font-semibold text-[var(--muted-foreground)]\">日期<\/span>\n            <input id=\"log-date\" type=\"date\" required class=\"w-full px-2.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--content)] mono-num\" />\n          <\/label>\n        <\/div>\n        <label class=\"space-y-1 block\">\n          <span class=\"font-semibold text-[var(--muted-foreground)]\">關聯研究專案<\/span>\n          <select id=\"log-topic\" class=\"w-full px-2.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--content)]\">\n            <option value=\"\">（不指定專案）<\/option>\n          <\/select>\n        <\/label>\n        <label class=\"space-y-1 block\">\n          <span class=\"font-semibold text-[var(--muted-foreground)]\">簡短紀錄／心得（選填）<\/span>\n          <input id=\"log-note\" type=\"text\" placeholder=\"例：精讀 2 篇 IRT 公平性論文並整理缺口 / 完成 Method 2.2 段落\" class=\"w-full px-2.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--content)]\" />\n        <\/label>\n        <div class=\"pt-1 flex justify-end gap-2\">\n          <button id=\"as-modal-cancel\" type=\"button\" class=\"px-3 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--content)]\">取消<\/button>\n          <button type=\"submit\" class=\"px-4 py-1.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold\">儲存紀錄<\/button>\n        <\/div>\n      <\/form>\n    <\/div>\n  <\/div>\n\n  <div id=\"toast-root\" class=\"fixed bottom-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none\"><\/div>",
     mount: function(window, document, localStorage, self, globalThis) {
 
   (function () {
@@ -18724,10 +18889,58 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       `).join('');
     }
 
+    // Interactive Chart State & Floating Tooltip Engine
+    const chartUi = {
+      pinnedDimKey: '',
+      selectedDay: '',
+      trendMode: 'bar', // 'bar' | 'line'
+      showResearch: true,
+      showWriting: true,
+      pinnedDonutId: '',
+      lastData: null
+    };
+
+    function showChartTip(ev, title, lines) {
+      const tip = document.getElementById('as-chart-tooltip');
+      if (!tip) return;
+      const bodyHtml = Array.isArray(lines)
+        ? lines.filter(Boolean).map(l => `<div class="text-[var(--muted-foreground)]">${l}</div>`).join('')
+        : `<div class="text-[var(--muted-foreground)]">${lines || ''}</div>`;
+      tip.innerHTML = `<div class="font-semibold text-[var(--foreground)] mb-0.5">${title}</div>${bodyHtml}`;
+      tip.classList.add('visible');
+      tip.setAttribute('aria-hidden', 'false');
+      moveChartTip(ev);
+    }
+
+    function moveChartTip(ev) {
+      const tip = document.getElementById('as-chart-tooltip');
+      if (!tip || !tip.classList.contains('visible')) return;
+      const cx = (ev && typeof ev.clientX === 'number') ? ev.clientX : 0;
+      const cy = (ev && typeof ev.clientY === 'number') ? ev.clientY : 0;
+      const pad = 14;
+      const rect = tip.getBoundingClientRect();
+      const vw = window.innerWidth || 1280;
+      const vh = window.innerHeight || 720;
+      let left = cx + pad;
+      let top = cy - rect.height - 10;
+      if (left + rect.width > vw - 12) left = Math.max(12, cx - rect.width - pad);
+      if (top < 12) top = Math.min(vh - rect.height - 12, cy + pad);
+      tip.style.left = `${Math.round(left)}px`;
+      tip.style.top = `${Math.round(top)}px`;
+    }
+
+    function hideChartTip() {
+      const tip = document.getElementById('as-chart-tooltip');
+      if (!tip) return;
+      tip.classList.remove('visible');
+      tip.setAttribute('aria-hidden', 'true');
+    }
+
     function renderRadarAndDiagnostics(d) {
+      chartUi.lastData = d;
       document.getElementById('as-overall-score').textContent = `${d.overallScore}`;
 
-      // Pure SVG 6-axis radar chart
+      // Interactive Pure SVG 6-axis radar chart
       const cx = 160, cy = 138, maxR = 94;
       const dims = d.dimensions;
       const n = dims.length;
@@ -18745,22 +18958,24 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         const anchor = Math.abs(lx - cx) < 12 ? 'middle' : lx > cx ? 'start' : 'end';
         return `
           <line x1="${cx}" y1="${cy}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="var(--border)" stroke-width="1" />
-          <text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}" dominant-baseline="middle" fill="var(--foreground)" font-size="11" font-weight="600">${esc(dim.label)}</text>
+          <text class="as-radar-label" data-radar-dim="${esc(dim.key)}" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}" dominant-baseline="middle" fill="var(--foreground)" font-size="11" font-weight="600">${esc(dim.label)}</text>
         `;
       }).join('');
       const dataPts = dims.map((dim, i) => ptAt(i, dim.score / 100));
       const polyStr = dataPts.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
       const dots = dataPts.map((p, i) => `
-        <circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="4.2" fill="var(--primary)" stroke="var(--card)" stroke-width="1.8">
-          <title>${esc(dims[i].label)}：${dims[i].score} 分</title>
-        </circle>
+        <g class="as-radar-node" data-radar-dim="${esc(dims[i].key)}">
+          <circle class="as-radar-halo" cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="10" fill="${dims[i].color}" fill-opacity="0" />
+          <circle class="as-radar-dot" cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="4.6" fill="${dims[i].color}" stroke="var(--card)" stroke-width="2" />
+        </g>
       `).join('');
 
-      document.getElementById('as-radar-wrap').innerHTML = `
+      const radarWrap = document.getElementById('as-radar-wrap');
+      radarWrap.innerHTML = `
         <svg viewBox="0 0 320 276" class="w-full max-w-[340px] h-auto overflow-visible">
           ${rings}
           ${axes}
-          <polygon points="${polyStr}" fill="var(--primary)" fill-opacity="0.22" stroke="var(--primary)" stroke-width="2.2" stroke-linejoin="round" />
+          <polygon points="${polyStr}" fill="var(--primary)" fill-opacity="0.18" stroke="var(--primary)" stroke-width="2.2" stroke-linejoin="round" />
           ${dots}
           <text x="${cx}" y="${cy - maxR * 0.5 - 3}" text-anchor="middle" fill="var(--muted-foreground)" font-size="9">50</text>
           <text x="${cx}" y="${cy - maxR - 4}" text-anchor="middle" fill="var(--muted-foreground)" font-size="9">100</text>
@@ -18783,9 +18998,10 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         }
       }
 
-      // Dimension progress bars
-      document.getElementById('as-dim-bars').innerHTML = dims.map(dim => `
-        <div class="space-y-1">
+      // Interactive Dimension progress bars (synced with Radar)
+      const barsEl = document.getElementById('as-dim-bars');
+      barsEl.innerHTML = dims.map(dim => `
+        <div class="as-dim-row space-y-1" data-dim-key="${esc(dim.key)}">
           <div class="flex items-center justify-between text-xs gap-2">
             <span class="font-semibold">${esc(dim.label)}</span>
             <span class="text-[11px] text-[var(--muted-foreground)] truncate flex-1 text-right">${esc(dim.detail)}</span>
@@ -18796,6 +19012,48 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
           </div>
         </div>
       `).join('');
+
+      const highlightDim = (key) => {
+        const activeKey = key || chartUi.pinnedDimKey;
+        radarWrap.querySelectorAll('.as-radar-node').forEach(node => {
+          const isMatch = node.getAttribute('data-radar-dim') === activeKey;
+          const dot = node.querySelector('.as-radar-dot');
+          const halo = node.querySelector('.as-radar-halo');
+          if (dot) dot.setAttribute('r', isMatch ? '6.8' : '4.6');
+          if (halo) halo.setAttribute('fill-opacity', isMatch ? '0.24' : '0');
+        });
+        radarWrap.querySelectorAll('.as-radar-label').forEach(lbl => {
+          const isMatch = lbl.getAttribute('data-radar-dim') === activeKey;
+          lbl.setAttribute('fill', isMatch ? 'var(--primary)' : 'var(--foreground)');
+          lbl.setAttribute('font-weight', isMatch ? '800' : '600');
+        });
+        barsEl.querySelectorAll('.as-dim-row').forEach(row => {
+          row.classList.toggle('is-active', row.getAttribute('data-dim-key') === activeKey);
+        });
+      };
+
+      const bindDimEvents = (el, dim) => {
+        el.addEventListener('mouseenter', ev => {
+          highlightDim(dim.key);
+          showChartTip(ev, `${esc(dim.label)} · <span class="mono-num" style="color:${dim.color}">${dim.score} / 100</span>`, [
+            esc(dim.detail),
+            `<span class="text-[10px] text-[var(--link)]">點擊固定檢視</span>`
+          ]);
+        });
+        el.addEventListener('mousemove', moveChartTip);
+        el.addEventListener('mouseleave', () => { highlightDim(''); hideChartTip(); });
+        el.addEventListener('click', () => {
+          chartUi.pinnedDimKey = chartUi.pinnedDimKey === dim.key ? '' : dim.key;
+          highlightDim(chartUi.pinnedDimKey);
+        });
+      };
+
+      dims.forEach(dim => {
+        radarWrap.querySelectorAll(`[data-radar-dim="${dim.key}"]`).forEach(el => bindDimEvents(el, dim));
+        const row = barsEl.querySelector(`[data-dim-key="${dim.key}"]`);
+        if (row) bindDimEvents(row, dim);
+      });
+      if (chartUi.pinnedDimKey) highlightDim(chartUi.pinnedDimKey);
 
       // Lowest 2 dimensions prescription
       const weakest = [...dims].sort((a, b) => a.score - b.score).slice(0, 2);
@@ -18860,8 +19118,8 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
           const info = d.dayMap.get(dk) || { research: 0, writing: 0, minutes: 0, total: 0 };
           const x = leftPad + col * (cellSize + gap);
           const y = topPad + row * (cellSize + gap);
-          const tip = `${dk}｜總行動 ${info.total} 次（研究 ${info.research} · 寫作 ${info.writing} · 約 ${info.minutes} 分）`;
-          cellsSvg += `<rect class="hm-cell" data-hm-tip="${esc(tip)}" x="${x}" y="${y}" width="${cellSize}" height="${cellSize}" rx="3" fill="${fillFor(info.total)}" stroke="var(--border)" stroke-width="0.6"><title>${esc(tip)}</title></rect>`;
+          const isSel = chartUi.selectedDay === dk;
+          cellsSvg += `<rect class="hm-cell ${isSel ? 'is-active' : ''}" data-hm-day="${dk}" data-hm-r="${info.research}" data-hm-w="${info.writing}" data-hm-m="${info.minutes}" data-hm-t="${info.total}" x="${x}" y="${y}" width="${cellSize}" height="${cellSize}" rx="3" fill="${fillFor(info.total)}" stroke="var(--border)" stroke-width="0.6" />`;
         }
       }
 
@@ -18871,21 +19129,84 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
 
       const wrap = document.getElementById('as-heatmap-wrap');
       wrap.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="w-full max-w-[660px] h-auto">${monthLabelsSvg}${rowLabels}${cellsSvg}</svg>`;
+
+      const detailEl = document.getElementById('as-heatmap-detail');
+      const updateHeatmapDetail = (dk, r, w, m, t, pinned) => {
+        if (!detailEl) return;
+        if (!dk) {
+          detailEl.textContent = '滑過或點擊任一天方格，檢視當日研究次數、寫作次數與專注分鐘';
+          return;
+        }
+        detailEl.innerHTML = `<span class="font-semibold text-[var(--foreground)] mono-num">${esc(dk)}</span> · 總行動 <strong class="mono-num text-[var(--primary)]">${t}</strong> 次（研究 ${r} · 寫作 ${w} · 約 ${m} 分）${pinned ? ` <button type="button" id="as-hm-log-day" class="ml-2 text-[var(--link)] hover:underline cursor-pointer">+ 補記這天</button> <button type="button" id="as-hm-clear" class="ml-1.5 text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">清除選取</button>` : ''}`;
+        document.getElementById('as-hm-clear')?.addEventListener('click', () => {
+          chartUi.selectedDay = '';
+          renderHeatmap(d);
+          updateHeatmapDetail('');
+        });
+        document.getElementById('as-hm-log-day')?.addEventListener('click', () => {
+          openLogModal();
+          const dateInp = document.getElementById('log-date');
+          if (dateInp) dateInp.value = dk;
+        });
+      };
+
       wrap.querySelectorAll('.hm-cell').forEach(cell => {
-        const show = () => {
-          const el = document.getElementById('as-heatmap-detail');
-          if (el) el.textContent = cell.getAttribute('data-hm-tip') || '';
-        };
-        cell.addEventListener('mouseenter', show);
-        cell.addEventListener('click', show);
+        const dk = cell.getAttribute('data-hm-day');
+        const r = Number(cell.getAttribute('data-hm-r') || 0);
+        const w = Number(cell.getAttribute('data-hm-w') || 0);
+        const m = Number(cell.getAttribute('data-hm-m') || 0);
+        const t = Number(cell.getAttribute('data-hm-t') || 0);
+        cell.addEventListener('mouseenter', ev => {
+          showChartTip(ev, `${dk} · 總行動 ${t} 次`, [
+            `研究行動：<strong class="mono-num text-[var(--foreground)]">${r}</strong> 次`,
+            `寫作推進：<strong class="mono-num text-[var(--foreground)]">${w}</strong> 次`,
+            `專注時長：<strong class="mono-num text-[var(--foreground)]">${m}</strong> 分鐘`
+          ]);
+          if (!chartUi.selectedDay) updateHeatmapDetail(dk, r, w, m, t, false);
+        });
+        cell.addEventListener('mousemove', moveChartTip);
+        cell.addEventListener('mouseleave', () => {
+          hideChartTip();
+          if (!chartUi.selectedDay) updateHeatmapDetail('');
+        });
+        cell.addEventListener('click', () => {
+          chartUi.selectedDay = chartUi.selectedDay === dk ? '' : dk;
+          wrap.querySelectorAll('.hm-cell').forEach(c => c.classList.toggle('is-active', c.getAttribute('data-hm-day') === chartUi.selectedDay));
+          if (chartUi.selectedDay) updateHeatmapDetail(dk, r, w, m, t, true);
+          else updateHeatmapDetail('');
+        });
       });
     }
 
+    function syncTrendControlsUi() {
+      const legR = document.getElementById('as-leg-research');
+      const legW = document.getElementById('as-leg-writing');
+      const btnBar = document.getElementById('as-trend-mode-bar');
+      const btnLine = document.getElementById('as-trend-mode-line');
+      if (legR) legR.style.opacity = chartUi.showResearch ? '1' : '0.4';
+      if (legW) legW.style.opacity = chartUi.showWriting ? '1' : '0.4';
+      if (btnBar && btnLine) {
+        const isBar = chartUi.trendMode === 'bar';
+        btnBar.className = isBar
+          ? 'px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[var(--card)] text-[var(--foreground)] shadow-sm cursor-pointer'
+          : 'px-2 py-0.5 rounded-md text-[10px] font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer';
+        btnLine.className = !isBar
+          ? 'px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[var(--card)] text-[var(--foreground)] shadow-sm cursor-pointer'
+          : 'px-2 py-0.5 rounded-md text-[10px] font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer';
+      }
+    }
+
     function renderTrendChart(d) {
+      syncTrendControlsUi();
       const weeks = d.weeks;
-      const W = 520, H = 200, padL = 34, padR = 16, padT = 18, padB = 30;
+      const W = 520, H = 204, padL = 34, padR = 16, padT = 18, padB = 30;
       const plotW = W - padL - padR, plotH = H - padT - padB;
-      const maxV = Math.max(4, ...weeks.flatMap(w => [w.research, w.writing]));
+      const vals = [];
+      weeks.forEach(w => {
+        if (chartUi.showResearch) vals.push(w.research);
+        if (chartUi.showWriting) vals.push(w.writing);
+      });
+      const maxV = Math.max(4, ...vals);
       const groupW = plotW / weeks.length;
       const barW = Math.min(18, groupW * 0.34);
 
@@ -18898,24 +19219,73 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         `;
       }).join('');
 
-      const bars = weeks.map((w, i) => {
-        const cx = padL + i * groupW + groupW / 2;
-        const rh = (w.research / maxV) * plotH;
-        const wh = (w.writing / maxV) * plotH;
-        const ry = padT + plotH - rh;
-        const wy = padT + plotH - wh;
-        return `
-          <rect x="${(cx - barW - 2).toFixed(1)}" y="${ry.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(2, rh).toFixed(1)}" rx="3" fill="var(--chart-1)">
-            <title>${w.label} 週｜研究次數：${w.research}</title>
-          </rect>
-          <rect x="${(cx + 2).toFixed(1)}" y="${wy.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(2, wh).toFixed(1)}" rx="3" fill="var(--chart-2)">
-            <title>${w.label} 週｜寫作次數：${w.writing}</title>
-          </rect>
-          <text x="${cx.toFixed(1)}" y="${H - 10}" text-anchor="middle" fill="var(--muted-foreground)" font-size="10">${esc(w.label)}</text>
+      let seriesSvg = '';
+      if (chartUi.trendMode === 'bar') {
+        seriesSvg = weeks.map((w, i) => {
+          const cx = padL + i * groupW + groupW / 2;
+          const rh = (w.research / maxV) * plotH;
+          const wh = (w.writing / maxV) * plotH;
+          const ry = padT + plotH - rh;
+          const wy = padT + plotH - wh;
+          const singleSeries = (chartUi.showResearch ? 1 : 0) + (chartUi.showWriting ? 1 : 0) === 1;
+          const rxPos = singleSeries ? cx - barW / 2 : cx - barW - 2;
+          const wxPos = singleSeries ? cx - barW / 2 : cx + 2;
+          return `
+            <g class="as-trend-col" data-wk-idx="${i}">
+              <rect class="as-trend-band" x="${(padL + i * groupW + 2).toFixed(1)}" y="${padT}" width="${(groupW - 4).toFixed(1)}" height="${plotH}" rx="6" fill="var(--primary)" fill-opacity="0" />
+              ${chartUi.showResearch ? `<rect class="as-bar-el" x="${rxPos.toFixed(1)}" y="${ry.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(2, rh).toFixed(1)}" rx="3" fill="var(--chart-1)" />` : ''}
+              ${chartUi.showWriting ? `<rect class="as-bar-el" x="${wxPos.toFixed(1)}" y="${wy.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(2, wh).toFixed(1)}" rx="3" fill="var(--chart-2)" />` : ''}
+              <text x="${cx.toFixed(1)}" y="${H - 10}" text-anchor="middle" fill="var(--muted-foreground)" font-size="10">${esc(w.label)}</text>
+            </g>
+          `;
+        }).join('');
+      } else {
+        const rPts = weeks.map((w, i) => [padL + i * groupW + groupW / 2, padT + plotH - (w.research / maxV) * plotH]);
+        const wPts = weeks.map((w, i) => [padL + i * groupW + groupW / 2, padT + plotH - (w.writing / maxV) * plotH]);
+        const toPath = pts => pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
+        const toArea = pts => `${toPath(pts)} L${pts[pts.length - 1][0].toFixed(1)},${(padT + plotH).toFixed(1)} L${pts[0][0].toFixed(1)},${(padT + plotH).toFixed(1)} Z`;
+        seriesSvg = `
+          ${chartUi.showResearch ? `<path d="${toArea(rPts)}" fill="var(--chart-1)" fill-opacity="0.10" /><path d="${toPath(rPts)}" fill="none" stroke="var(--chart-1)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />` : ''}
+          ${chartUi.showWriting ? `<path d="${toArea(wPts)}" fill="var(--chart-2)" fill-opacity="0.10" /><path d="${toPath(wPts)}" fill="none" stroke="var(--chart-2)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />` : ''}
+          ${weeks.map((w, i) => {
+            const cx = padL + i * groupW + groupW / 2;
+            return `
+              <g class="as-trend-col" data-wk-idx="${i}">
+                <rect class="as-trend-band" x="${(padL + i * groupW + 2).toFixed(1)}" y="${padT}" width="${(groupW - 4).toFixed(1)}" height="${plotH}" rx="6" fill="var(--primary)" fill-opacity="0" />
+                <line class="as-trend-guide" x1="${cx.toFixed(1)}" y1="${padT}" x2="${cx.toFixed(1)}" y2="${padT + plotH}" stroke="var(--primary)" stroke-width="1" stroke-dasharray="3 3" opacity="0" />
+                ${chartUi.showResearch ? `<circle class="as-bar-el" cx="${rPts[i][0].toFixed(1)}" cy="${rPts[i][1].toFixed(1)}" r="4" fill="var(--chart-1)" stroke="var(--card)" stroke-width="1.8" />` : ''}
+                ${chartUi.showWriting ? `<circle class="as-bar-el" cx="${wPts[i][0].toFixed(1)}" cy="${wPts[i][1].toFixed(1)}" r="4" fill="var(--chart-2)" stroke="var(--card)" stroke-width="1.8" />` : ''}
+                <text x="${cx.toFixed(1)}" y="${H - 10}" text-anchor="middle" fill="var(--muted-foreground)" font-size="10">${esc(w.label)}</text>
+              </g>
+            `;
+          }).join('')}
         `;
-      }).join('');
+      }
 
-      document.getElementById('as-trend-wrap').innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto">${gridLines}${bars}</svg>`;
+      const wrap = document.getElementById('as-trend-wrap');
+      wrap.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto">${gridLines}${seriesSvg}</svg>`;
+      wrap.querySelectorAll('.as-trend-col').forEach(col => {
+        const idx = Number(col.getAttribute('data-wk-idx'));
+        const w = weeks[idx];
+        if (!w) return;
+        col.style.cursor = 'pointer';
+        col.addEventListener('mouseenter', ev => {
+          col.querySelector('.as-trend-band')?.setAttribute('fill-opacity', '0.07');
+          col.querySelector('.as-trend-guide')?.setAttribute('opacity', '0.65');
+          const total = w.research + w.writing;
+          showChartTip(ev, `${esc(w.label)} 週 · 共 ${total} 次行動`, [
+            chartUi.showResearch ? `<span style="color:var(--chart-1)">●</span> 研究次數：<strong class="mono-num text-[var(--foreground)]">${w.research}</strong>` : '',
+            chartUi.showWriting ? `<span style="color:var(--chart-2)">●</span> 寫作次數：<strong class="mono-num text-[var(--foreground)]">${w.writing}</strong>` : '',
+            `輸入／輸出比：<span class="mono-num">${w.writing ? (w.research / w.writing).toFixed(1) : w.research}:1</span>`
+          ]);
+        });
+        col.addEventListener('mousemove', moveChartTip);
+        col.addEventListener('mouseleave', () => {
+          col.querySelector('.as-trend-band')?.setAttribute('fill-opacity', '0');
+          col.querySelector('.as-trend-guide')?.setAttribute('opacity', '0');
+          hideChartTip();
+        });
+      });
     }
 
     function renderDonut(d) {
@@ -18931,23 +19301,23 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       const segs = items.map(it => {
         const pct = it.count / total;
         const len = pct * C;
-        const seg = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${it.color}" stroke-width="20" stroke-dasharray="${len.toFixed(2)} ${(C - len).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 ${cx} ${cy})"><title>${esc(it.label)}：${Math.round(pct * 100)}%</title></circle>`;
+        const seg = `<circle class="as-donut-seg" data-donut-id="${esc(it.id)}" cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${it.color}" stroke-width="20" stroke-dasharray="${len.toFixed(2)} ${(C - len).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 ${cx} ${cy})" />`;
         offset += len;
         return seg;
       }).join('');
 
       wrap.innerHTML = `
-        <svg viewBox="0 0 148 148" class="w-36 h-36 shrink-0">
+        <svg viewBox="0 0 148 148" class="w-36 h-36 shrink-0 overflow-visible">
           <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="var(--content)" stroke-width="20" />
           ${segs}
-          <text x="${cx}" y="${cy - 3}" text-anchor="middle" fill="var(--foreground)" font-size="16" font-weight="800">${total}</text>
-          <text x="${cx}" y="${cy + 13}" text-anchor="middle" fill="var(--muted-foreground)" font-size="10">綜合投入點</text>
+          <text id="as-donut-center-val" x="${cx}" y="${cy - 3}" text-anchor="middle" fill="var(--foreground)" font-size="16" font-weight="800">${total}</text>
+          <text id="as-donut-center-lbl" x="${cx}" y="${cy + 13}" text-anchor="middle" fill="var(--muted-foreground)" font-size="10">綜合投入點</text>
         </svg>
-        <div class="flex-1 w-full space-y-2 text-xs">
-          ${items.sort((a, b) => b.count - a.count).map(it => {
+        <div class="flex-1 w-full space-y-1 text-xs">
+          ${[...items].sort((a, b) => b.count - a.count).map(it => {
             const pct = Math.round((it.count / total) * 100);
             return `
-              <div class="flex items-center justify-between gap-2">
+              <div class="as-donut-row flex items-center justify-between gap-2" data-donut-id="${esc(it.id)}">
                 <span class="inline-flex items-center gap-1.5 min-w-0">
                   <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${it.color}"></span>
                   <span class="truncate">${esc(it.label)}</span>
@@ -18958,6 +19328,50 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
           }).join('')}
         </div>
       `;
+
+      const centerVal = wrap.querySelector('#as-donut-center-val');
+      const centerLbl = wrap.querySelector('#as-donut-center-lbl');
+      const applyDonutFocus = (focusId) => {
+        const activeId = focusId || chartUi.pinnedDonutId;
+        const found = activeId ? items.find(x => x.id === activeId) : null;
+        wrap.querySelectorAll('.as-donut-seg').forEach(seg => {
+          const isMatch = seg.getAttribute('data-donut-id') === activeId;
+          seg.setAttribute('stroke-width', isMatch ? '25' : '20');
+          seg.style.opacity = activeId && !isMatch ? '0.32' : '1';
+        });
+        wrap.querySelectorAll('.as-donut-row').forEach(row => {
+          const isMatch = row.getAttribute('data-donut-id') === activeId;
+          row.classList.toggle('is-active', isMatch);
+          row.style.opacity = activeId && !isMatch ? '0.55' : '1';
+        });
+        if (found && centerVal && centerLbl) {
+          centerVal.textContent = `${Math.round((found.count / total) * 100)}%`;
+          centerLbl.textContent = found.label.slice(0, 6);
+        } else if (centerVal && centerLbl) {
+          centerVal.textContent = `${total}`;
+          centerLbl.textContent = '綜合投入點';
+        }
+      };
+
+      items.forEach(it => {
+        const pct = Math.round((it.count / total) * 100);
+        wrap.querySelectorAll(`[data-donut-id="${it.id}"]`).forEach(el => {
+          el.addEventListener('mouseenter', ev => {
+            applyDonutFocus(it.id);
+            showChartTip(ev, esc(it.label), [
+              `投入占比：<strong class="mono-num text-[var(--foreground)]">${pct}%</strong>`,
+              `綜合投入點：<strong class="mono-num text-[var(--foreground)]">${it.count}</strong> / ${total}`
+            ]);
+          });
+          el.addEventListener('mousemove', moveChartTip);
+          el.addEventListener('mouseleave', () => { applyDonutFocus(''); hideChartTip(); });
+          el.addEventListener('click', () => {
+            chartUi.pinnedDonutId = chartUi.pinnedDonutId === it.id ? '' : it.id;
+            applyDonutFocus(chartUi.pinnedDonutId);
+          });
+        });
+      });
+      if (chartUi.pinnedDonutId) applyDonutFocus(chartUi.pinnedDonutId);
     }
 
     function renderHoursAndWeekdays(d) {
@@ -18965,8 +19379,9 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       const W = 520, H = 160, padL = 26, padR = 10, padT = 14, padB = 26;
       const plotW = W - padL - padR, plotH = H - padT - padB;
       const maxH = Math.max(2, ...d.hours);
+      const totalH = d.hours.reduce((a, b) => a + b, 0);
       const peakIdx = d.hours.reduce((best, v, i, arr) => v > arr[best] ? i : best, 0);
-      const hasHours = d.hours.some(v => v > 0);
+      const hasHours = totalH > 0;
       document.getElementById('as-peak-hour').textContent = hasHours
         ? `黃金時段：${String(peakIdx).padStart(2, '0')}:00–${String((peakIdx + 1) % 24).padStart(2, '0')}:00`
         : '尚待累積時段資料';
@@ -18978,38 +19393,66 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         const y = padT + plotH - bh;
         const isPeak = hasHours && h === peakIdx;
         return `
-          <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(4, bw - 4).toFixed(1)}" height="${Math.max(2, bh).toFixed(1)}" rx="2.5" fill="${isPeak ? 'var(--chart-3)' : 'var(--chart-5)'}" opacity="${v ? (isPeak ? 1 : 0.72) : 0.2}">
-            <title>${String(h).padStart(2, '0')}:00｜${v} 次研究／寫作紀錄</title>
-          </rect>
+          <rect class="as-bar-el as-hour-bar" data-hr="${h}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(4, bw - 4).toFixed(1)}" height="${Math.max(4, bh).toFixed(1)}" rx="2.5" fill="${isPeak ? 'var(--chart-3)' : 'var(--chart-5)'}" opacity="${v ? (isPeak ? 1 : 0.72) : 0.22}" />
           ${h % 3 === 0 ? `<text x="${(x + (bw - 4) / 2).toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="var(--muted-foreground)" font-size="9.5">${String(h).padStart(2, '0')}</text>` : ''}
         `;
       }).join('');
-      document.getElementById('as-hours-wrap').innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto"><line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" stroke="var(--border)" stroke-width="1"/>${hBars}</svg>`;
+      const hWrap = document.getElementById('as-hours-wrap');
+      hWrap.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto"><line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" stroke="var(--border)" stroke-width="1"/>${hBars}</svg>`;
+      hWrap.querySelectorAll('.as-hour-bar').forEach(bar => {
+        const h = Number(bar.getAttribute('data-hr'));
+        const v = d.hours[h] || 0;
+        const share = totalH ? Math.round((v / totalH) * 100) : 0;
+        const hrLabel = `${String(h).padStart(2, '0')}:00–${String((h + 1) % 24).padStart(2, '0')}:00`;
+        bar.addEventListener('mouseenter', ev => {
+          showChartTip(ev, hrLabel, [
+            `研究／寫作紀錄：<strong class="mono-num text-[var(--foreground)]">${v}</strong> 次`,
+            `佔全天比例：<strong class="mono-num text-[var(--foreground)]">${share}%</strong>`
+          ]);
+        });
+        bar.addEventListener('mousemove', moveChartTip);
+        bar.addEventListener('mouseleave', hideChartTip);
+      });
 
-      // Weekday bar chart
+      // Interactive Weekday bar chart
       const wNames = ['週一', '週二', '週三', '週四', '週五', '週六', '週日'];
       const maxW = Math.max(2, ...d.weekdays);
+      const totalW = d.weekdays.reduce((a, b) => a + b, 0);
       const peakW = d.weekdays.reduce((best, v, i, arr) => v > arr[best] ? i : best, 0);
-      const hasW = d.weekdays.some(v => v > 0);
+      const hasW = totalW > 0;
       document.getElementById('as-peak-day').textContent = hasW ? `最強產出日：${wNames[peakW]}` : '尚待累積星期資料';
 
-      document.getElementById('as-weekday-wrap').innerHTML = `
-        <div class="space-y-2 pt-1">
+      const wWrap = document.getElementById('as-weekday-wrap');
+      wWrap.innerHTML = `
+        <div class="space-y-1 pt-1">
           ${d.weekdays.map((v, i) => {
             const pct = Math.round((v / maxW) * 100);
             const isPeak = hasW && i === peakW;
             return `
-              <div class="flex items-center gap-2.5 text-xs">
+              <div class="as-weekday-row flex items-center gap-2.5 text-xs" data-wd-idx="${i}">
                 <span class="w-8 shrink-0 font-medium ${isPeak ? 'text-[var(--chart-4)] font-bold' : 'text-[var(--muted-foreground)]'}">${wNames[i]}</span>
                 <div class="flex-1 h-3 rounded-full bg-[var(--content)] overflow-hidden">
-                  <div class="h-full rounded-full transition-all" style="width:${Math.max(v ? 8 : 0, pct)}%; background:${isPeak ? 'var(--chart-4)' : 'var(--chart-1)'}"></div>
+                  <div class="h-full rounded-full transition-all duration-300" style="width:${Math.max(v ? 8 : 0, pct)}%; background:${isPeak ? 'var(--chart-4)' : 'var(--chart-1)'}"></div>
                 </div>
-                <span class="mono-num w-8 text-right text-[11px] font-semibold">${v} 次</span>
+                <span class="mono-num w-10 text-right text-[11px] font-semibold">${v} 次</span>
               </div>
             `;
           }).join('')}
         </div>
       `;
+      wWrap.querySelectorAll('.as-weekday-row').forEach(row => {
+        const i = Number(row.getAttribute('data-wd-idx'));
+        const v = d.weekdays[i] || 0;
+        const share = totalW ? Math.round((v / totalW) * 100) : 0;
+        row.addEventListener('mouseenter', ev => {
+          showChartTip(ev, `${wNames[i]} 習慣統計`, [
+            `累計推進：<strong class="mono-num text-[var(--foreground)]">${v}</strong> 次`,
+            `佔一週總量：<strong class="mono-num text-[var(--foreground)]">${share}%</strong>`
+          ]);
+        });
+        row.addEventListener('mousemove', moveChartTip);
+        row.addEventListener('mouseleave', hideChartTip);
+      });
     }
 
     function renderProjectsAndRecent(d) {
@@ -19163,6 +19606,26 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
     document.getElementById('as-topic-filter').addEventListener('change', e => {
       ui.topicId = e.target.value || 'all';
       renderAll();
+    });
+
+    // Interactive Trend Chart legend & mode toggles
+    document.getElementById('as-leg-research')?.addEventListener('click', () => {
+      if (chartUi.showResearch && !chartUi.showWriting) return;
+      chartUi.showResearch = !chartUi.showResearch;
+      if (chartUi.lastData) renderTrendChart(chartUi.lastData);
+    });
+    document.getElementById('as-leg-writing')?.addEventListener('click', () => {
+      if (chartUi.showWriting && !chartUi.showResearch) return;
+      chartUi.showWriting = !chartUi.showWriting;
+      if (chartUi.lastData) renderTrendChart(chartUi.lastData);
+    });
+    document.getElementById('as-trend-mode-bar')?.addEventListener('click', () => {
+      chartUi.trendMode = 'bar';
+      if (chartUi.lastData) renderTrendChart(chartUi.lastData);
+    });
+    document.getElementById('as-trend-mode-line')?.addEventListener('click', () => {
+      chartUi.trendMode = 'line';
+      if (chartUi.lastData) renderTrendChart(chartUi.lastData);
     });
 
     // Cross-platform nav, keyboard forwarding & live sync
@@ -25842,12 +26305,12 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
           : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--content)] border border-transparent');
 
       sb.innerHTML = `
-        <div class="h-12 px-3 flex items-center justify-between gap-2 border-b border-[var(--border)] shrink-0">
+        <div id="sf-sb-header" class="h-12 px-3 flex items-center justify-between gap-2 border-b border-[var(--border)] shrink-0">
           <button id="sf-sb-brand" type="button" title="返回整合首頁" class="flex items-center gap-2 min-w-0 cursor-pointer">
             <span class="w-6 h-6 rounded-md bg-[var(--foreground)] text-[var(--background)] inline-flex items-center justify-center font-serif-academic font-bold text-xs shrink-0">S</span>
             <span class="sf-sb-label font-semibold text-[13px] tracking-tight text-[var(--foreground)] truncate">ScholarFlow</span>
           </button>
-          <button id="sf-sb-collapse-btn" type="button" title="展開／收合側邊欄" class="hidden lg:inline-flex p-1 rounded-md text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--content)] cursor-pointer">${sfSvg('panel', 15)}</button>
+          <button id="sf-sb-collapse-btn" type="button" title="展開／收合側邊欄" class="hidden lg:inline-flex items-center justify-center w-8 h-8 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--content)] transition-colors cursor-pointer shrink-0">${sfSvg('panel', 16)}</button>
         </div>
 
         <div class="flex-1 overflow-y-auto scrollbar-thin px-2 py-3 space-y-4">
