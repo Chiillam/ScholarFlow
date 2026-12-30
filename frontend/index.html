@@ -22395,8 +22395,24 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         const yearM = text.match(/\b(19\d{2}|20\d{2})\b/);
         const stripDoi = (line) => String(line || '').replace(doiM ? doiM[0] : '', '').trim();
         const stripPaperLabel = (line) => stripDoi(line).replace(/^(讀|看|文獻|論文|paper)[：:\s]*/i, '').trim();
+        const isUnrelatedPaperBodyLine = (line) => {
+          const s = String(line || '').trim();
+          if (!s) return true;
+          if (/^(讀|看|文獻|論文|paper)$/i.test(s)) return true;
+          if (/^\(?(19|20)\d{2}\)?$/.test(s)) return true;
+          if (/^(19|20)\d{2}[-/.年]\d{1,2}([-/.月]\d{1,2}日?)?$/.test(s)) return true;
+          if (/^https?:\/\//i.test(s) || /^(www\.)?doi\.org\//i.test(s) || /^arxiv:/i.test(s)) return true;
+          if (/^10\.\d{4,9}\/\S+$/.test(s)) return true;
+          if (/^(待讀|待看|已讀|精讀|精讀中|閱讀中|已精讀|inbox|reading|read|cited|todo|筆記|備註|note|notes|status)$/i.test(s)) return true;
+          if (/^(note|notes|備註|筆記|status|狀態)[:：]/i.test(s)) return true;
+          if (/\bet\s+al\.?\b/i.test(s)) return true;
+          if (/^[A-ZÀ-ÖØ-Þ][\w'`.-]+,\s*[A-Z]\./.test(s)) return true;
+          if (/^[A-Z][A-Za-z'`.-]+(?:\s+[A-Z]\.){1,3}(?:,\s*(?:and\s+)?[A-Z][A-Za-z'`.-]+(?:\s+[A-Z]\.){0,3})+$/.test(s)) return true;
+          if (/^[\u4e00-\u9fff]{2,4}(?:[、,，]\s*[\u4e00-\u9fff]{2,4})+(?:\s*等)?$/.test(s)) return true;
+          return false;
+        };
         const titleFromFirstLine = stripPaperLabel(title);
-        const titleFromBody = body.split(/\r?\n/).map(line => line.trim()).filter(Boolean).map(stripDoi).find(line => line && !/^(讀|看|文獻|論文|paper)$/i.test(line)) || '';
+        const titleFromBody = body.split(/\r?\n/).map(line => stripDoi(line.trim())).find(line => line && !isUnrelatedPaperBodyLine(line)) || '';
         const cleanTitle = titleFromFirstLine || titleFromBody || (doiM ? `DOI: ${doiM[1]}` : title || text);
         return {
           targetLabel: '文獻工作台（待讀文獻）',
