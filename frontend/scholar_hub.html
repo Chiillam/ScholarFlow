@@ -22408,44 +22408,50 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       return /^(?:van|der|den|ter|ten|von|vom|de|da|das|dos|do|di|del|della|du|la|le|el|bin|ibn|al)$/i.test(word);
     }
 
-    function looksLikeCitationAuthorStart(line) {
-      const stripped = String(line || '').replace(/^(?:(?:van|der|den|ter|ten|von|vom|de|da|das|dos|do|di|del|della|du|la|le|el|bin|ibn|al)\s+)+/i, '');
-      return /^[A-ZÀ-ÖØ-Þ][\w'`.-]+,\s*[A-Z]\./.test(stripped);
+    function isCitationAuthorListLine(line) {
+      const s = String(line || '').trim().replace(/\s+/g, ' ');
+      if (!s) return false;
+      const particle = '(?:[Vv]an|[Dd]er|[Dd]en|[Tt]er|[Tt]en|[Vv]on|[Vv]om|[Dd]e|[Dd]a|[Dd]as|[Dd]os|[Dd]o|[Dd]i|[Dd]el|[Dd]ella|[Dd]u|[Ll]a|[Ll]e|[Ee]l|[Bb]in|[Ii]bn|[Aa]l)';
+      const person = '(?:(?:' + particle + '\\s+)*[A-ZÀ-ÖØ-Þ][\\w\'`.-]+,\\s*[A-Z]\\.(?:\\s*[A-Z]\\.){0,3})';
+      const re = new RegExp(
+        '^' + person +
+        '(?:(?:,\\s*(?:and\\s+)?|\\s+and\\s+)' + person + ')*' +
+        '(?:,?\\s+et\\s+al\\.?)?' +
+        '(?:,?\\s*\\(?(?:19|20)\\d{2}\\)?)?' +
+        '$'
+      );
+      return re.test(s);
     }
 
     function looksLikeEtAlAuthorLine(line) {
       const s = String(line || '').trim();
-      if (!/\bet\s+al\.?\b/i.test(s) || s.length > 120) return false;
+      if (!/\bet\s+al\.?\b/i.test(s) || s.length > 80) return false;
+      if (/[\u4e00-\u9fff]/.test(s)) return false;
       const suffixRe = /\bet\s+al\.?\s*(?:[,;]?\s*\(?(?:19|20)\d{2}\)?)?\s*\.?$/i;
-      if (suffixRe.test(s)) {
-        const rest = s
-          .replace(suffixRe, ' ')
-          .replace(/\b[A-Z]\./g, ' ')
-          .replace(/[()]/g, ' ');
-        const tokens = rest.split(/[\s,;、&]+/).map(tok => tok.replace(/\.+$/g, '')).filter(Boolean);
-        const nameLike = !tokens.length || tokens.every(tok =>
-          /^(?:and|et|al)$/i.test(tok)
-          || isPaperNameParticle(tok)
-          || /^[A-ZÀ-ÖØ-Þ][\w'`.-]*$/.test(tok)
-          || /^[A-Z]\.?$/.test(tok)
-        );
-        if (nameLike) return true;
-      }
-      const contentWords = s.replace(/\bet\s+al\.?/ig, ' ').split(/\s+/).filter(word => /[A-Za-z\u4e00-\u9fff]{4,}/.test(word));
-      return contentWords.length <= 1 && s.length <= 80;
+      if (!suffixRe.test(s)) return false;
+      const rest = s
+        .replace(suffixRe, ' ')
+        .replace(/\b[A-Z]\./g, ' ')
+        .replace(/[()]/g, ' ');
+      const tokens = rest.split(/[\s,;、&]+/).map(tok => tok.replace(/\.+$/g, '')).filter(Boolean);
+      if (!tokens.length) return true;
+      const nameLike = tokens.every(tok =>
+        /^(?:and|et|al)$/i.test(tok)
+        || isPaperNameParticle(tok)
+        || /^[A-ZÀ-ÖØ-Þ][\w'`.-]*$/.test(tok)
+        || /^[A-Z]\.?$/.test(tok)
+      );
+      if (!nameLike) return false;
+      const nameTokens = tokens.filter(tok => !/^(?:and|et|al)$/i.test(tok) && !isPaperNameParticle(tok));
+      if (!nameTokens.length || nameTokens.length > 3) return false;
+      if (nameTokens.length === 3 && !/,/.test(rest) && !/\band\b/i.test(rest)) return false;
+      return true;
     }
 
     function looksLikeAuthorListLine(line, opts = {}) {
       const s = String(line || '').trim();
       if (!s) return false;
-      if (looksLikeCitationAuthorStart(s)) {
-        const contentWords = s
-          .replace(/\bet\s+al\.?/ig, ' ')
-          .replace(/\b[A-Z]\./g, ' ')
-          .split(/[\s,;、&]+/)
-          .filter(word => /^[a-z]{3,}$/.test(word) && !/^(and|et|al)$/i.test(word) && !isPaperNameParticle(word));
-        return contentWords.length === 0;
-      }
+      if (isCitationAuthorListLine(s)) return true;
       if (looksLikeEtAlAuthorLine(s)) return true;
       if (/^[A-Z][A-Za-z'`.-]+(?:\s+[A-Z]\.){1,3}(?:,\s*(?:and\s+)?[A-Z][A-Za-z'`.-]+(?:\s+[A-Z]\.){0,3})+$/.test(s)) return true;
       if (opts.allowChineseList !== false && /^[\u4e00-\u9fff]{2,4}(?:[、,，]\s*[\u4e00-\u9fff]{2,4})+(?:\s*等)?$/.test(s)) return true;
