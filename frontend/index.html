@@ -12946,8 +12946,11 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       return sceneFingerprint(scene) !== ui.excalSavedFingerprint;
     }
 
-    async function confirmDiscardIfDirty() {
-      if (ui.boardMode === 'offline') {
+    async function confirmDiscardIfDirty(kind) {
+      // Opening a record replaces that record's canvas, even when the page
+      // reloaded into the other mode. Check the drawing that will be replaced.
+      const checkOffline = kind ? kind === 'offline' : ui.boardMode === 'offline';
+      if (checkOffline) {
         if (!offlineLooksDirty()) return true;
         return window.confirm('目前畫布尚未保存，仍要離開這張畫布嗎？');
       }
@@ -13084,11 +13087,11 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
     async function openCanvasRecord(id) {
       const rec = (state.excalidrawRecords || []).find(r => r.id === id);
       if (!rec) return;
-      // After reload the saved record is marked active again, but the canvas may
-      // still hold edits made after that save. Confirm whenever the drawing is dirty,
-      // including when the clicked record is the one already marked active.
-      if (!(await confirmDiscardIfDirty())) return;
       const kind = recordKind(rec);
+      // After reload the saved record is marked active again, but the canvas may
+      // still hold edits made after that save. Confirm against the canvas this
+      // record will replace, including when the page reopened in the other mode.
+      if (!(await confirmDiscardIfDirty(kind))) return;
       if (kind === 'offline') {
         if (ui.boardMode !== 'offline') setBoardMode('offline', true);
         applyOfflineRecord(rec);
@@ -13112,7 +13115,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
     }
 
     async function startBlankExcalCanvas() {
-      if (!(await confirmDiscardIfDirty())) return;
+      if (!(await confirmDiscardIfDirty('official'))) return;
       const api = await waitForExcalHost();
       if (!api) { toast('畫布尚未載入完成', 'error'); return; }
       api.loadScene({ elements: [], appState: { viewBackgroundColor: '#ffffff' }, files: {} });
@@ -13123,7 +13126,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
     }
 
     async function startBlankOfflineCanvas() {
-      if (!(await confirmDiscardIfDirty())) return;
+      if (!(await confirmDiscardIfDirty('offline'))) return;
       const nb = { id: uid('brd'), name: '自由草圖畫布', updatedAt: Date.now(), elements: [] };
       state.boards = [nb];
       ui.activeBoardId = nb.id;
