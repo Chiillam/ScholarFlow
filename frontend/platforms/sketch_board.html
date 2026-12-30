@@ -85,7 +85,8 @@
         <button id="mode-official" type="button" class="px-3 py-1 rounded-lg font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">官方 Excalidraw</button>
         <button id="mode-offline" type="button" class="px-3 py-1 rounded-lg font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]">離線手繪備援</button>
       </div>
-      <span id="official-hint" class="text-[var(--muted-foreground)]">官方 Excalidraw 畫布可保存名稱、標籤與對應專案；載入失敗時可改開新分頁或切換離線備援</span>
+      <span id="official-hint" class="text-[var(--muted-foreground)]">官方與離線畫布都可保存名稱、標籤與對應專案，並出現在同一欄以往紀錄</span>
+      <span id="offline-hint" class="hidden text-[var(--muted-foreground)]">離線畫布可保存名稱、標籤與對應專案；以往紀錄與官方 Excalidraw 放在同一欄</span>
     </div>
 
     <!-- Official Excalidraw Quick Actions -->
@@ -100,6 +101,7 @@
 
     <!-- Offline Mode Controls (hidden by default) -->
     <div id="offline-controls" class="hidden flex-1 flex flex-wrap items-center justify-between gap-2">
+      <button id="btn-toggle-excal-history-offline" type="button" title="收合／展開以往畫布紀錄" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">☰ 紀錄</button>
       <button id="btn-toggle-sb" title="收合／展開畫布清單" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">☰ 畫布</button>
       <div id="tool-bar" class="flex items-center gap-1 p-1 rounded-xl border border-[var(--border)] bg-[var(--content)] overflow-x-auto">
         <button data-tool="select" title="選取／框選／拖曳已選物件 (V)" class="tool-btn px-2.5 py-1.5 rounded-lg font-medium">↖ 選取</button>
@@ -114,6 +116,8 @@
         <button data-tool="eraser" title="橡皮擦 (E)" class="tool-btn px-2.5 py-1.5 rounded-lg font-medium">⌫ 擦除</button>
       </div>
       <div class="flex items-center gap-1.5">
+        <button id="btn-offline-save" type="button" class="px-2.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">保存目前畫布</button>
+        <button id="btn-offline-new" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">新空白畫布</button>
         <button id="btn-undo" title="復原 (Ctrl+Z)" class="px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">↶</button>
         <button id="btn-redo" title="重做 (Ctrl+Y)" class="px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">↷</button>
         <button id="btn-exp-png" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">PNG</button>
@@ -123,8 +127,7 @@
     </div>
   </header>
 
-  <!-- Official Excalidraw Embed View (Default) -->
-  <section id="official-stage" class="flex-1 min-h-0 w-full flex bg-[var(--background)]">
+  <div id="board-workspace" class="flex-1 min-h-0 w-full flex bg-[var(--background)]">
     <aside id="excal-history" class="w-64 shrink-0 bg-[var(--sidebar)] border-r border-[var(--border)] flex flex-col overflow-hidden text-xs">
       <div class="p-3 border-b border-[var(--border)] space-y-2">
         <div class="flex items-center justify-between gap-2">
@@ -135,11 +138,22 @@
         <select id="excal-history-project" class="w-full px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]">
           <option value="">全部專案</option>
         </select>
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] font-semibold text-[var(--muted-foreground)]">標籤</span>
+            <select id="excal-history-tag" class="max-w-[9.5rem] px-1.5 py-0.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-[11px]">
+              <option value="">全部標籤</option>
+            </select>
+          </div>
+          <div id="excal-history-tags" class="flex flex-wrap gap-1 max-h-20 overflow-y-auto scrollbar-thin"></div>
+        </div>
       </div>
       <div id="excal-history-list" class="flex-1 overflow-y-auto scrollbar-thin p-2.5 space-y-1.5"></div>
       <div id="excal-history-empty" class="hidden"></div>
     </aside>
-    <div class="flex-1 min-w-0 relative">
+
+  <!-- Official Excalidraw Embed View (Default) -->
+  <section id="official-stage" class="flex-1 min-h-0 min-w-0 relative bg-[var(--background)]">
       <iframe
         id="excalidraw-frame"
         title="Excalidraw 官方白板"
@@ -150,11 +164,10 @@
       <div id="excal-host-status" class="hidden absolute inset-0 z-10 flex items-center justify-center p-6 bg-[var(--background)]/90 text-xs text-center text-[var(--muted-foreground)]">
         正在載入可保存的 Excalidraw 畫布…
       </div>
-    </div>
   </section>
 
   <!-- Offline Fallback Whiteboard Workspace (Hidden by default) -->
-  <div id="offline-stage" class="hidden flex-1 flex min-h-0 relative">
+  <div id="offline-stage" class="hidden flex-1 flex min-h-0 min-w-0 relative">
     <!-- Left Collapsible Boards + Style Sidebar -->
     <aside id="sb-sidebar" class="w-60 shrink-0 bg-[var(--sidebar)] border-r border-[var(--border)] flex flex-col overflow-hidden text-xs">
       <!-- Style Controls -->
@@ -262,6 +275,7 @@
       </div>
     </div>
   </div>
+  </div>
 
   <div id="excal-save-modal" class="hidden fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/40">
     <div class="w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--card)] shadow-xl p-4 space-y-3 text-xs">
@@ -283,7 +297,7 @@
           <option value="">不綁定特定專案</option>
         </select>
       </label>
-      <p id="excal-save-hint" class="text-[11px] text-[var(--muted-foreground)]">保存後會出現在左側以往畫布紀錄，之後可再開啟同一張畫布。</p>
+      <p id="excal-save-hint" class="text-[11px] text-[var(--muted-foreground)]">保存後會出現在左側以往畫布紀錄。官方 Excalidraw 與離線畫布放在同一欄，之後可再開啟同一張畫布。</p>
       <div class="flex items-center justify-end gap-2 pt-1">
         <button id="excal-save-cancel" type="button" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">取消</button>
         <button id="excal-save-confirm" type="button" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">保存</button>
@@ -397,7 +411,10 @@
       excalHistoryCollapsed: (() => { try { return localStorage.getItem('scholarflow_excal_history_collapsed') === '1'; } catch { return false; } })(),
       activeExcalRecordId: '',
       excalSavedFingerprint: '',
-      excalHostReady: false
+      excalHostReady: false,
+      boardMode: 'official',
+      historyTagFilter: '',
+      offlineSavedFingerprint: ''
     };
 
     const history = { undo: [], redo: [] };
@@ -1890,7 +1907,9 @@
       list.querySelectorAll('[data-open-b]').forEach(b => b.addEventListener('click', () => {
         ui.activeBoardId = b.getAttribute('data-open-b');
         clearSelection(); history.undo = []; history.redo = [];
-        renderBoards(); drawAll();
+        ui.activeExcalRecordId = '';
+        ui.offlineSavedFingerprint = currentOfflineFingerprint();
+        renderBoards(); drawAll(); renderExcalHistory();
       }));
       list.querySelectorAll('[data-del-b]').forEach(b => b.addEventListener('click', () => {
         const bid = b.getAttribute('data-del-b');
@@ -2214,6 +2233,108 @@
       if (side) side.classList.toggle('sf-collapsed', !!ui.excalHistoryCollapsed);
     }
 
+    function recordKind(rec) {
+      return rec && rec.kind === 'offline' ? 'offline' : 'official';
+    }
+
+    function recordKindLabel(rec) {
+      return recordKind(rec) === 'offline' ? '離線' : '官方';
+    }
+
+    function recordObjectCount(rec) {
+      if (recordKind(rec) === 'offline') {
+        return ((rec && rec.board && rec.board.elements) || []).length;
+      }
+      return ((rec && rec.scene && rec.scene.elements) || []).filter(el => !el.isDeleted).length;
+    }
+
+    function cloneBoardSnapshot(board) {
+      return {
+        id: board && board.id ? board.id : uid('brd'),
+        name: (board && board.name) || '',
+        updatedAt: Date.now(),
+        elements: JSON.parse(JSON.stringify((board && board.elements) || []))
+      };
+    }
+
+    function boardFingerprint(board) {
+      try {
+        return JSON.stringify(((board && board.elements) || []).map(el => [
+          el.id, el.type, el.x, el.y, el.w, el.h, el.x2, el.y2, el.text || '',
+          el.stroke, el.fill, el.strokeWidth, el.dash, el.rough, (el.points || []).length,
+          (el.groupIds || []).join(',')
+        ]));
+      } catch {
+        return '';
+      }
+    }
+
+    function currentOfflineFingerprint() {
+      return boardFingerprint(getBoard());
+    }
+
+    function offlineLooksDirty() {
+      if (!ui.offlineSavedFingerprint) {
+        return (getBoard().elements || []).length > 0;
+      }
+      return currentOfflineFingerprint() !== ui.offlineSavedFingerprint;
+    }
+
+    function collectHistoryTags(records) {
+      const seen = new Set();
+      const tags = [];
+      (records || []).forEach(rec => {
+        (rec.tags || []).forEach(tag => {
+          const name = String(tag || '').trim();
+          if (!name || seen.has(name)) return;
+          seen.add(name);
+          tags.push(name);
+        });
+      });
+      return tags;
+    }
+
+    function tagChipClass(active) {
+      return active
+        ? 'px-2 py-0.5 rounded-full border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]'
+        : 'px-2 py-0.5 rounded-full border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]';
+    }
+
+    function setHistoryTagFilter(tag) {
+      const next = String(tag || '');
+      ui.historyTagFilter = ui.historyTagFilter === next ? '' : next;
+      const select = document.getElementById('excal-history-tag');
+      if (select) select.value = ui.historyTagFilter;
+      renderExcalHistory();
+    }
+
+    function renderHistoryTagFilters(records) {
+      const wrap = document.getElementById('excal-history-tags');
+      const select = document.getElementById('excal-history-tag');
+      const tags = collectHistoryTags(records);
+      if (ui.historyTagFilter && !tags.includes(ui.historyTagFilter)) ui.historyTagFilter = '';
+      if (select) {
+        const current = ui.historyTagFilter;
+        select.innerHTML = `<option value="">全部標籤</option>` + tags.map(tag => `<option value="${esc(tag)}">#${esc(tag)}</option>`).join('');
+        select.value = current;
+      }
+      if (!wrap) return;
+      if (!tags.length) {
+        wrap.innerHTML = `<span class="text-[11px] text-[var(--muted-foreground)]">尚無標籤</span>`;
+        return;
+      }
+      wrap.innerHTML = `<button type="button" data-hist-tag="" class="${tagChipClass(!ui.historyTagFilter)}">全部</button>` +
+        tags.map(tag => `<button type="button" data-hist-tag="${esc(tag)}" class="${tagChipClass(ui.historyTagFilter === tag)}">#${esc(tag)}</button>`).join('');
+      wrap.querySelectorAll('[data-hist-tag]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const tag = btn.getAttribute('data-hist-tag') || '';
+          ui.historyTagFilter = tag;
+          if (select) select.value = ui.historyTagFilter;
+          renderExcalHistory();
+        });
+      });
+    }
+
     function renderExcalHistory() {
       const list = document.getElementById('excal-history-list');
       const empty = document.getElementById('excal-history-empty');
@@ -2222,17 +2343,20 @@
       const projectFilter = document.getElementById('excal-history-project')?.value || '';
       fillProjectSelect(document.getElementById('excal-history-project'), true);
       const records = (state.excalidrawRecords || []).slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      renderHistoryTagFilters(records);
+      const tagFilter = ui.historyTagFilter || document.getElementById('excal-history-tag')?.value || '';
       if (count) count.textContent = String(records.length);
       const shown = records.filter(rec => {
         if (projectFilter === '__unlinked__' && rec.topicId) return false;
         if (projectFilter && projectFilter !== '__unlinked__' && rec.topicId !== projectFilter) return false;
+        if (tagFilter && !(rec.tags || []).includes(tagFilter)) return false;
         if (!search) return true;
-        const hay = [rec.name, topicName(rec.topicId), ...(rec.tags || [])].join(' ').toLowerCase();
+        const hay = [rec.name, topicName(rec.topicId), recordKindLabel(rec), ...(rec.tags || [])].join(' ').toLowerCase();
         return hay.includes(search);
       });
       if (!list || !empty) return;
       if (!records.length) {
-        list.innerHTML = `<div id="excal-history-empty-msg" class="p-2 text-[11px] leading-relaxed text-[var(--muted-foreground)]">尚無已保存的畫布紀錄。畫好後按「保存目前畫布」，可自訂名稱、標籤，並對應到研究專案。</div>`;
+        list.innerHTML = `<div id="excal-history-empty-msg" class="p-2 text-[11px] leading-relaxed text-[var(--muted-foreground)]">尚無已保存的畫布紀錄。畫好後按「保存目前畫布」，可自訂名稱、標籤，並對應到研究專案。官方與離線畫布都會出現在這一欄。</div>`;
         empty.classList.add('hidden');
         return;
       }
@@ -2243,13 +2367,16 @@
       }
       list.innerHTML = shown.map(rec => {
         const active = rec.id === ui.activeExcalRecordId;
-        const tags = (rec.tags || []).map(t => `<span class="px-1.5 py-0.5 rounded bg-[var(--content)] border border-[var(--border)]">${esc(t)}</span>`).join('');
+        const tags = (rec.tags || []).map(t => `<button type="button" data-filter-tag="${esc(t)}" class="${tagChipClass(ui.historyTagFilter === t)}">#${esc(t)}</button>`).join('');
         const proj = topicName(rec.topicId);
-        const n = ((rec.scene && rec.scene.elements) || []).filter(el => !el.isDeleted).length;
+        const n = recordObjectCount(rec);
         return `
           <div class="p-2 rounded-lg border space-y-1.5 ${active ? 'border-[var(--primary)] bg-[var(--content)]' : 'border-[var(--border)] bg-[var(--card)]'}">
             <button type="button" data-open-excal="${esc(rec.id)}" class="w-full text-left min-w-0">
-              <div class="font-semibold truncate">${esc(rec.name || '未命名畫布')}</div>
+              <div class="flex items-center gap-1.5 min-w-0">
+                <div class="font-semibold truncate">${esc(rec.name || '未命名畫布')}</div>
+                <span class="shrink-0 px-1.5 py-0.5 rounded-full border border-[var(--border)] bg-[var(--content)] text-[10px]">${esc(recordKindLabel(rec))}</span>
+              </div>
               <div class="text-[11px] text-[var(--muted-foreground)]">${proj ? esc(proj) : '未對應專案'} · <span class="mono-num">${n}</span> 物件</div>
               <div class="text-[10px] text-[var(--muted-foreground)] mono-num">${esc(formatRecordTime(rec.updatedAt))}</div>
             </button>
@@ -2261,9 +2388,14 @@
           </div>
         `;
       }).join('');
-      list.querySelectorAll('[data-open-excal]').forEach(btn => btn.addEventListener('click', () => openExcalRecord(btn.getAttribute('data-open-excal'))));
+      list.querySelectorAll('[data-open-excal]').forEach(btn => btn.addEventListener('click', () => openCanvasRecord(btn.getAttribute('data-open-excal'))));
       list.querySelectorAll('[data-edit-excal]').forEach(btn => btn.addEventListener('click', () => openExcalSaveModal(btn.getAttribute('data-edit-excal'), true)));
       list.querySelectorAll('[data-del-excal]').forEach(btn => btn.addEventListener('click', () => deleteExcalRecord(btn.getAttribute('data-del-excal'))));
+      list.querySelectorAll('[data-filter-tag]').forEach(btn => btn.addEventListener('click', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        setHistoryTagFilter(btn.getAttribute('data-filter-tag'));
+      }));
     }
 
     function ensureExcalHost(forceReload) {
@@ -2323,9 +2455,28 @@
     }
 
     async function confirmDiscardIfDirty() {
+      if (ui.boardMode === 'offline') {
+        if (!offlineLooksDirty()) return true;
+        return window.confirm('目前畫布尚未保存，仍要離開這張畫布嗎？');
+      }
       const scene = await currentExcalScene();
       if (!scene || !canvasLooksDirty(scene)) return true;
       return window.confirm('目前畫布尚未保存，仍要離開這張畫布嗎？');
+    }
+
+    function applyOfflineRecord(rec) {
+      const board = getBoard();
+      board.elements = JSON.parse(JSON.stringify(((rec && rec.board && rec.board.elements) || [])));
+      board.name = (rec && rec.name) || board.name;
+      board.updatedAt = Date.now();
+      clearSelection();
+      history.undo = [];
+      history.redo = [];
+      saveState();
+      renderBoards();
+      drawAll();
+      ui.activeExcalRecordId = rec ? rec.id : '';
+      ui.offlineSavedFingerprint = currentOfflineFingerprint();
     }
 
     function closeExcalSaveModal() {
@@ -2338,8 +2489,10 @@
       const rec = recordId ? (state.excalidrawRecords || []).find(r => r.id === recordId) : null;
       modal.dataset.recordId = rec ? rec.id : '';
       modal.dataset.metadataOnly = metadataOnly ? '1' : '';
+      modal.dataset.kind = rec ? recordKind(rec) : (ui.boardMode === 'offline' ? 'offline' : 'official');
       document.getElementById('excal-save-title').textContent = metadataOnly ? '編輯畫布資料' : (rec ? '更新這筆畫布紀錄' : '保存目前畫布');
-      document.getElementById('excal-save-name').value = rec ? (rec.name || '') : '';
+      const defaultName = rec ? (rec.name || '') : (ui.boardMode === 'offline' ? (getBoard().name || '') : '');
+      document.getElementById('excal-save-name').value = defaultName;
       document.getElementById('excal-save-tags').value = rec ? (rec.tags || []).join(', ') : '';
       fillProjectSelect(document.getElementById('excal-save-project'), false);
       document.getElementById('excal-save-project').value = rec && rec.topicId ? rec.topicId : '';
@@ -2362,24 +2515,39 @@
       excalSaveInFlight = true;
       if (confirmBtn) confirmBtn.disabled = true;
       try {
+        const kind = modal?.dataset.kind || (ui.boardMode === 'offline' ? 'offline' : 'official');
         let scene = null;
+        let board = null;
         if (!metadataOnly) {
-          scene = await currentExcalScene();
-          if (!scene) { toast('畫布尚未載入完成，請稍後再保存', 'error'); return; }
+          if (kind === 'offline') {
+            const current = getBoard();
+            current.name = name;
+            current.updatedAt = Date.now();
+            board = cloneBoardSnapshot(current);
+          } else {
+            scene = await currentExcalScene();
+            if (!scene) { toast('畫布尚未載入完成，請稍後再保存', 'error'); return; }
+          }
         }
         if (!Array.isArray(state.excalidrawRecords)) state.excalidrawRecords = [];
         const previousRecords = JSON.parse(JSON.stringify(state.excalidrawRecords));
         let rec = recordId ? state.excalidrawRecords.find(r => r.id === recordId) : null;
         const now = Date.now();
         if (!rec) {
-          rec = { id: uid('exr'), name, tags, topicId, scene, createdAt: now, updatedAt: now };
+          rec = { id: uid('exr'), kind, name, tags, topicId, createdAt: now, updatedAt: now };
+          if (kind === 'offline') rec.board = board;
+          else rec.scene = scene;
           state.excalidrawRecords.unshift(rec);
         } else {
+          rec.kind = recordKind(rec);
           rec.name = name;
           rec.tags = tags;
           rec.topicId = topicId;
           rec.updatedAt = now;
-          if (!metadataOnly) rec.scene = scene;
+          if (!metadataOnly) {
+            if (recordKind(rec) === 'offline') rec.board = board;
+            else rec.scene = scene;
+          }
         }
         if (!saveState()) {
           state.excalidrawRecords = previousRecords;
@@ -2388,8 +2556,13 @@
         }
         if (!metadataOnly) {
           ui.activeExcalRecordId = rec.id;
-          const api = getExcalHost();
-          ui.excalSavedFingerprint = fingerprintLiveExcalScene(api, rec.scene);
+          if (recordKind(rec) === 'offline') {
+            ui.offlineSavedFingerprint = currentOfflineFingerprint();
+            renderBoards();
+          } else {
+            const api = getExcalHost();
+            ui.excalSavedFingerprint = fingerprintLiveExcalScene(api, rec.scene);
+          }
         }
         closeExcalSaveModal();
         renderExcalHistory();
@@ -2400,10 +2573,19 @@
       }
     }
 
-    async function openExcalRecord(id) {
+    async function openCanvasRecord(id) {
       const rec = (state.excalidrawRecords || []).find(r => r.id === id);
       if (!rec) return;
-      if (!(await confirmDiscardIfDirty())) return;
+      if (rec.id !== ui.activeExcalRecordId && !(await confirmDiscardIfDirty())) return;
+      const kind = recordKind(rec);
+      if (kind === 'offline') {
+        if (ui.boardMode !== 'offline') setBoardMode('offline', true);
+        applyOfflineRecord(rec);
+        renderExcalHistory();
+        toast(`已開啟「${rec.name}」`, 'success');
+        return;
+      }
+      if (ui.boardMode !== 'official') setBoardMode('official', true);
       const api = await waitForExcalHost();
       if (!api) { toast('畫布尚未載入完成', 'error'); return; }
       api.loadScene(rec.scene || { elements: [] });
@@ -2411,6 +2593,10 @@
       ui.excalSavedFingerprint = fingerprintLiveExcalScene(api, rec.scene || { elements: [] });
       renderExcalHistory();
       toast(`已開啟「${rec.name}」`, 'success');
+    }
+
+    async function openExcalRecord(id) {
+      return openCanvasRecord(id);
     }
 
     async function startBlankExcalCanvas() {
@@ -2424,6 +2610,23 @@
       toast('已開啟空白畫布');
     }
 
+    async function startBlankOfflineCanvas() {
+      if (!(await confirmDiscardIfDirty())) return;
+      const nb = { id: uid('brd'), name: `自由草圖畫布 ${state.boards.length + 1}`, updatedAt: Date.now(), elements: [] };
+      state.boards.unshift(nb);
+      ui.activeBoardId = nb.id;
+      clearSelection();
+      history.undo = [];
+      history.redo = [];
+      ui.activeExcalRecordId = '';
+      ui.offlineSavedFingerprint = boardFingerprint(nb);
+      saveState();
+      renderBoards();
+      drawAll();
+      renderExcalHistory();
+      toast('已開啟空白畫布');
+    }
+
     function deleteExcalRecord(id) {
       const rec = (state.excalidrawRecords || []).find(r => r.id === id);
       if (!rec) return;
@@ -2432,44 +2635,72 @@
       if (ui.activeExcalRecordId === id) {
         ui.activeExcalRecordId = '';
         ui.excalSavedFingerprint = '';
+        ui.offlineSavedFingerprint = currentOfflineFingerprint();
       }
       saveState();
       renderExcalHistory();
       toast('已刪除畫布紀錄');
     }
 
-    function setBoardMode(mode) {
-      const isOff = mode === 'offline';
-      document.getElementById('official-stage').classList.toggle('hidden', isOff);
-      document.getElementById('official-actions').classList.toggle('hidden', isOff);
-      document.getElementById('official-hint').classList.toggle('hidden', isOff);
-      document.getElementById('offline-stage').classList.toggle('hidden', !isOff);
-      document.getElementById('offline-controls').classList.toggle('hidden', !isOff);
-      const bOff = document.getElementById('mode-official');
-      const bLoc = document.getElementById('mode-offline');
-      bOff.className = `px-3 py-1 rounded-lg ${!isOff ? 'font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]' : 'font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}`;
-      bLoc.className = `px-3 py-1 rounded-lg ${isOff ? 'font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]' : 'font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}`;
-      if (isOff) setTimeout(resizeCanvas, 30);
-      else {
-        ensureExcalHost(false);
-        waitForExcalHost();
+    function setBoardMode(mode, skipDirty) {
+      const next = mode === 'offline' ? 'offline' : 'official';
+      const apply = () => {
+        const isOff = next === 'offline';
+        ui.boardMode = next;
+        document.getElementById('official-stage').classList.toggle('hidden', isOff);
+        document.getElementById('official-actions').classList.toggle('hidden', isOff);
+        document.getElementById('official-hint').classList.toggle('hidden', isOff);
+        document.getElementById('offline-hint')?.classList.toggle('hidden', !isOff);
+        document.getElementById('offline-stage').classList.toggle('hidden', !isOff);
+        document.getElementById('offline-controls').classList.toggle('hidden', !isOff);
+        const bOff = document.getElementById('mode-official');
+        const bLoc = document.getElementById('mode-offline');
+        bOff.className = `px-3 py-1 rounded-lg ${!isOff ? 'font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]' : 'font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}`;
+        bLoc.className = `px-3 py-1 rounded-lg ${isOff ? 'font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]' : 'font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}`;
+        if (isOff) {
+          if (!ui.offlineSavedFingerprint) ui.offlineSavedFingerprint = currentOfflineFingerprint();
+          setTimeout(resizeCanvas, 30);
+        } else {
+          ensureExcalHost(false);
+          waitForExcalHost();
+        }
         renderExcalHistory();
+      };
+      if (!skipDirty && ui.boardMode && ui.boardMode !== next) {
+        confirmDiscardIfDirty().then(ok => { if (ok) apply(); });
+        return;
       }
+      apply();
     }
 
     document.getElementById('mode-official').addEventListener('click', () => setBoardMode('official'));
     document.getElementById('mode-offline').addEventListener('click', () => setBoardMode('offline'));
-    document.getElementById('btn-toggle-excal-history').addEventListener('click', () => {
+    function toggleCanvasHistory() {
       ui.excalHistoryCollapsed = !ui.excalHistoryCollapsed;
       try { localStorage.setItem(EXCAL_HISTORY_KEY, ui.excalHistoryCollapsed ? '1' : '0'); } catch {}
       applyExcalHistorySidebar();
-    });
+      if (ui.boardMode === 'offline') setTimeout(resizeCanvas, 200);
+    }
+    document.getElementById('btn-toggle-excal-history').addEventListener('click', toggleCanvasHistory);
+    document.getElementById('btn-toggle-excal-history-offline').addEventListener('click', toggleCanvasHistory);
     document.getElementById('btn-excal-save').addEventListener('click', () => {
-      openExcalSaveModal(ui.activeExcalRecordId || '', false);
+      const rec = (state.excalidrawRecords || []).find(r => r.id === ui.activeExcalRecordId);
+      const id = rec && recordKind(rec) === 'official' ? rec.id : '';
+      openExcalSaveModal(id, false);
+    });
+    document.getElementById('btn-offline-save').addEventListener('click', () => {
+      const rec = (state.excalidrawRecords || []).find(r => r.id === ui.activeExcalRecordId);
+      const id = rec && recordKind(rec) === 'offline' ? rec.id : '';
+      openExcalSaveModal(id, false);
     });
     document.getElementById('btn-excal-new').addEventListener('click', () => { startBlankExcalCanvas(); });
+    document.getElementById('btn-offline-new').addEventListener('click', () => { startBlankOfflineCanvas(); });
     document.getElementById('excal-history-search').addEventListener('input', renderExcalHistory);
     document.getElementById('excal-history-project').addEventListener('change', renderExcalHistory);
+    document.getElementById('excal-history-tag').addEventListener('change', e => {
+      ui.historyTagFilter = e.target.value || '';
+      renderExcalHistory();
+    });
     document.getElementById('excal-save-close').addEventListener('click', closeExcalSaveModal);
     document.getElementById('excal-save-cancel').addEventListener('click', closeExcalSaveModal);
     document.getElementById('excal-save-confirm').addEventListener('click', () => { commitExcalSave(); });
@@ -2549,7 +2780,7 @@
 
     document.getElementById('btn-excal-reload').addEventListener('click', () => { reloadExcalHost(); });
     document.getElementById('btn-excal-full').addEventListener('click', () => {
-      const st = document.getElementById('official-stage');
+      const st = document.getElementById('board-workspace') || document.getElementById('official-stage');
       if (!st) return;
       if (document.fullscreenElement) document.exitFullscreen?.();
       else st.requestFullscreen?.().catch(() => toast('此瀏覽器視窗不支援全螢幕，可點右側新分頁開啟'));
@@ -2588,7 +2819,8 @@
     syncToolbar();
     renderSwatches();
     renderBoards();
-    setBoardMode(window.__SF_DIRECT_MOUNT__ ? 'offline' : 'official');
+    setBoardMode(window.__SF_DIRECT_MOUNT__ ? 'offline' : 'official', true);
+    if (!ui.offlineSavedFingerprint) ui.offlineSavedFingerprint = currentOfflineFingerprint();
   })();
   </script>
   <script id="sf-theme-sync">
