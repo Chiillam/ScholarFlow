@@ -22136,11 +22136,8 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       const text = String(raw || '').trim();
       const lines = text.split(/\r?\n/);
       const firstIdx = lines.findIndex(line => line.trim());
-      const firstLine = firstIdx >= 0 ? lines[firstIdx].trim() : '';
-      const title = firstLine.slice(0, 120);
-      const overflow = firstLine.length > 120 ? firstLine.slice(120).trim() : '';
-      const later = firstIdx >= 0 ? lines.slice(firstIdx + 1).join('\n').trim() : '';
-      const content = [overflow, later].filter(Boolean).join('\n');
+      const title = firstIdx >= 0 ? lines[firstIdx].trim() : '';
+      const content = firstIdx >= 0 ? lines.slice(firstIdx + 1).join('\n').trim() : '';
       return { title, content, text };
     }
 
@@ -22396,7 +22393,11 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
 
       if (hint === 'paper' || doiM || /\b(19|20)\d{2}\b/.test(text) && /(et al|paper|論文|文獻|doi|arxiv|閱讀|精讀)/i.test(text)) {
         const yearM = text.match(/\b(19\d{2}|20\d{2})\b/);
-        const cleanTitle = title.replace(doiM ? doiM[0] : '', '').replace(/^(讀|看|文獻|論文|paper)[：:\s]*/i, '').trim() || (doiM ? `DOI: ${doiM[1]}` : title || text);
+        const stripDoi = (line) => String(line || '').replace(doiM ? doiM[0] : '', '').trim();
+        const stripPaperLabel = (line) => stripDoi(line).replace(/^(讀|看|文獻|論文|paper)[：:\s]*/i, '').trim();
+        const titleFromFirstLine = stripPaperLabel(title);
+        const titleFromBody = body.split(/\r?\n/).map(line => line.trim()).filter(Boolean).map(stripDoi).find(line => line && !/^(讀|看|文獻|論文|paper)$/i.test(line)) || '';
+        const cleanTitle = titleFromFirstLine || titleFromBody || (doiM ? `DOI: ${doiM[1]}` : title || text);
         return {
           targetLabel: '文獻工作台（待讀文獻）',
           confidence: doiM ? '高（偵測到 DOI）' : '高',
