@@ -12957,11 +12957,16 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
     async function settleOfficialCanvas() {
       // Reload keeps unsaved official edits in pendingExcalRestore until the
       // host is ready again. Finish that restore before treating the canvas
-      // as missing.
+      // as missing. A busy host with no pending scene is only still loading.
+      // Starting an empty restore would own the shared promise, and a reload
+      // that begins afterward could join it without applying the captured scene.
       if (excalReloadPromise) {
         try { await excalReloadPromise; } catch {}
-      } else if (pendingExcalRestore || excalHostBusy()) {
+      }
+      if (pendingExcalRestore || excalRestorePromise) {
         try { await applyPendingExcalRestore(); } catch {}
+      } else if (excalHostBusy() && !ui.excalHostLoadFailed) {
+        try { await waitForExcalHost(); } catch {}
       }
     }
 
@@ -13004,7 +13009,9 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       }
       const frame = document.getElementById('excalidraw-frame');
       if (!readExcalHostApi() && (!frame || !frame.getAttribute('src'))) return true;
-      if (!readExcalHostApi() && ui.excalHostLoadFailed && !excalHostBusy()) return true;
+      // A failed load can leave the frame marked busy if the iframe never
+      // finishes. There is no live official drawing to protect in that case.
+      if (ui.excalHostLoadFailed && !pendingOfficialScene()) return true;
       const scene = await currentExcalScene();
       if (!scene) {
         if (ui.excalHostLoadFailed && !pendingOfficialScene()) return true;
@@ -13078,8 +13085,10 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
           scene = pending;
         } else if (!hostStarted) {
           return true;
-        } else if (!readExcalHostApi() && ui.excalHostLoadFailed && !excalHostBusy()) {
+        } else if (ui.excalHostLoadFailed) {
           // The load error already tells the user to switch to offline drawing.
+          // A hung iframe can stay marked busy after that failure, so this
+          // must not wait for the frame to become idle.
           return true;
         } else {
           const api = getExcalHost() || readExcalHostApi() || await waitForExcalHost();
@@ -13407,27 +13416,35 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
     let excalReloadPromise = null;
 
     async function applyPendingExcalRestore() {
-      if (excalRestorePromise) return excalRestorePromise;
+      if (excalRestorePromise) {
+        try { await excalRestorePromise; } catch {}
+        // An earlier wait may have started before this scene was captured.
+        // Apply the scene that is pending now instead of treating that wait
+        // as the finished restore.
+        if (!pendingExcalRestore) return;
+      }
+      if (!pendingExcalRestore) return;
+      if (excalRestorePromise) return applyPendingExcalRestore();
       excalRestorePromise = (async () => {
         const token = pendingExcalRestoreToken;
         const scene = pendingExcalRestore;
         if (!scene) {
           setExcalRestoring(false);
-          await waitForExcalHost();
           return;
         }
         setExcalRestoring(true);
         const api = await waitForExcalHost(60000, { allowRestoring: true });
         if (token !== pendingExcalRestoreToken || pendingExcalRestore !== scene) return;
         if (!api) {
-          pendingExcalRestore = null;
+          // Keep the captured scene so leaving the canvas can still save it.
           setExcalRestoring(false);
+          ui.excalHostLoadFailed = true;
+          setExcalStatus('無法載入 Excalidraw。請確認網路後按「重新載入」，或改用離線手繪備援。', true);
           return;
         }
         try {
           api.loadScene(scene);
         } catch (err) {
-          pendingExcalRestore = null;
           setExcalRestoring(false);
           setExcalStatus('重新載入後無法還原畫布，請再試一次。', true);
           return;
@@ -13452,7 +13469,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         return;
       }
       excalReloadPromise = (async () => {
-        if (pendingExcalRestore || excalHostBusy()) await applyPendingExcalRestore();
+        if (pendingExcalRestore || excalRestorePromise) await applyPendingExcalRestore();
         let liveScene = null;
         try {
           const api = getExcalHost();
