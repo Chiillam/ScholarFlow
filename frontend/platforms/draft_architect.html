@@ -2502,13 +2502,31 @@
       { id: '--chart-3', label: '琥珀' },
       { id: '--chart-6', label: '岩灰' }
     ];
+    const SEC_STAGE_STATUSES = [
+      { id: 'not_started', label: '未開始', short: '未開始' },
+      { id: 'in_progress', label: '進行中', short: '進行中' },
+      { id: 'done', label: '已完成', short: '已完成' }
+    ];
     const DEFAULT_EDGE_LABELS = ['界定缺口 → 文獻支撐', '理論建構 → 方法設計', '研究設計 → 實證結果', '結果發現 → 深度討論', '核心貢獻 → 結論收束'];
+
+    function getSectionStageStatus(sec, ss) {
+      if (sec.stageStatus === 'not_started' || sec.stageStatus === 'in_progress' || sec.stageStatus === 'done') {
+        return sec.stageStatus;
+      }
+      if (ss && ss.totalParas > 0 && (ss.doneParas === ss.totalParas || ss.pct >= 100)) return 'done';
+      if ((ss && (ss.words > 0 || ss.doneParas > 0)) || (sec.paragraphs || []).some(p => p.status === '撰寫中' || p.status === '待潤飾' || p.status === '已定稿')) {
+        return 'in_progress';
+      }
+      return 'not_started';
+    }
 
     function openEditSectionRoadmapModal(ms, secId, focusField = 'title') {
       const si = ms.sections.findIndex(x => x.id === secId);
       const sec = ms.sections[si];
       if (!sec) return;
+      const curStats = computeStats(ms).secStats[si];
       const curCol = sec.colorVar || SEC_STAGE_COLORS[si % SEC_STAGE_COLORS.length].id;
+      const curStatus = getSectionStageStatus(sec, curStats);
       const defaultEdge = DEFAULT_EDGE_LABELS[si] || '邏輯銜接下一步';
 
       openModal(`自訂章節路線圖節點（第 ${si + 1} 階段）`, `
@@ -2516,6 +2534,25 @@
           <div>
             <label class="block font-semibold mb-1">章節節點名稱</label>
             <input id="sec-rm-title" type="text" value="${esc(sec.title)}" class="w-full px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] font-medium" />
+          </div>
+          <div>
+            <label class="block font-semibold mb-1.5">章節階段狀態</label>
+            <div id="sec-rm-statuses" class="grid grid-cols-3 gap-2">
+              ${SEC_STAGE_STATUSES.map(st => {
+                const on = curStatus === st.id;
+                const dotStyle = st.id === 'done'
+                  ? 'background:var(--success)'
+                  : st.id === 'in_progress'
+                    ? 'background:var(--primary)'
+                    : 'border:1.5px dashed var(--muted-foreground)';
+                return `
+                  <button type="button" data-rm-status="${st.id}" class="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] cursor-pointer transition-colors ${on ? 'border-[var(--primary)] bg-[var(--content)] font-semibold text-[var(--foreground)]' : 'border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)] hover:border-[var(--primary)]/50'}">
+                    <span class="w-2 h-2 rounded-full shrink-0" style="${dotStyle}"></span>
+                    <span>${st.label}</span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <div class="sm:col-span-2">
@@ -2551,6 +2588,16 @@
       `);
 
       let pickedCol = curCol;
+      let pickedStatus = curStatus;
+      document.querySelectorAll('#sec-rm-statuses [data-rm-status]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          pickedStatus = btn.getAttribute('data-rm-status');
+          document.querySelectorAll('#sec-rm-statuses [data-rm-status]').forEach(b => {
+            const on = b.getAttribute('data-rm-status') === pickedStatus;
+            b.className = `inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] cursor-pointer transition-colors ${on ? 'border-[var(--primary)] bg-[var(--content)] font-semibold text-[var(--foreground)]' : 'border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)] hover:border-[var(--primary)]/50'}`;
+          });
+        });
+      });
       document.querySelectorAll('#sec-rm-colors [data-rm-col]').forEach(btn => {
         btn.addEventListener('click', () => {
           pickedCol = btn.getAttribute('data-rm-col');
@@ -2576,6 +2623,7 @@
         sec.targetWords = Math.max(100, Number(document.getElementById('sec-rm-target')?.value) || 1000);
         sec.edgeLabel = (document.getElementById('sec-rm-edge')?.value || '').trim();
         sec.colorVar = pickedCol;
+        sec.stageStatus = pickedStatus;
         persist(); closeModal(); render();
         toast('已更新章節路線圖節點', 'success');
       });
@@ -2591,12 +2639,17 @@
       el.classList.toggle('hidden', ui.leftCollapsed);
       if (ui.leftCollapsed) return;
 
+      const stageStatuses = ms.sections.map((sec, si) => getSectionStageStatus(sec, stats.secStats[si]));
+      const cntDone = stageStatuses.filter(s => s === 'done').length;
+      const cntProg = stageStatuses.filter(s => s === 'in_progress').length;
+      const cntTodo = stageStatuses.filter(s => s === 'not_started').length;
+
       el.innerHTML = `
         <div class="p-3 border-b border-[var(--border)] space-y-2.5 shrink-0">
           <div class="flex items-center justify-between gap-2 text-xs">
             <div class="min-w-0">
               <div class="font-bold text-sm tracking-tight">章節架構路線圖</div>
-              <p class="text-[11px] text-[var(--muted-foreground)]">點擊節點篩選，點擊 ✎ 或箭頭標籤自訂流程</p>
+              <p class="text-[11px] text-[var(--muted-foreground)]">點擊狀態標籤可切換「未開始／進行中／已完成」</p>
             </div>
             <button id="da-add-sec" type="button" class="px-2.5 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-[11px] font-medium shrink-0 cursor-pointer">+ 章節</button>
           </div>
@@ -2609,8 +2662,12 @@
               <div class="h-full rounded-full bg-[var(--primary)] transition-all" style="width:${stats.pct}%"></div>
             </div>
             <div class="flex items-center justify-between text-[10px] text-[var(--muted-foreground)] pt-0.5">
-              <span>段落 ${stats.doneParas}/${stats.totalParas} 定稿</span>
-              <span>引用 ${audit.usedEntries.filter(e => e.paper).length} 篇 · 圖表 ${ms.figuresTables.length}</span>
+              <span class="inline-flex items-center gap-2">
+                <span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-[var(--success)]"></span>完成 ${cntDone}</span>
+                <span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-[var(--primary)]"></span>進行 ${cntProg}</span>
+                <span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full border border-dashed border-[var(--muted-foreground)]"></span>未始 ${cntTodo}</span>
+              </span>
+              <span class="mono-num">引用 ${audit.usedEntries.filter(e => e.paper).length}</span>
             </div>
           </div>
           <button id="da-sec-all" type="button" class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center justify-between transition-colors cursor-pointer ${ui.selectedSectionId === 'all' ? 'bg-[var(--primary)]/12 text-[var(--link)] border border-[var(--primary)]/40' : 'hover:bg-[var(--card)] text-[var(--muted-foreground)] border border-transparent'}">
@@ -2625,52 +2682,71 @@
             ${ms.sections.map((sec, si) => {
               const ss = stats.secStats[si];
               const activeSec = ui.selectedSectionId === sec.id;
-              const isDone = ss.totalParas > 0 && (ss.doneParas === ss.totalParas || ss.pct >= 100);
+              const st = stageStatuses[si]; // 'not_started' | 'in_progress' | 'done'
+              const isDone = st === 'done';
+              const isProg = st === 'in_progress';
+              const isNotStarted = st === 'not_started';
               const col = sec.colorVar || SEC_STAGE_COLORS[si % SEC_STAGE_COLORS.length].id;
-              const barColor = ss.words > ss.target * 1.15 ? '--warning' : isDone ? '--success' : col;
-              const edgeStroke = isDone ? 'var(--success)' : activeSec ? 'var(--primary)' : 'var(--border)';
-              const arrowFill = isDone ? 'var(--success)' : activeSec ? 'var(--primary)' : 'var(--muted-foreground)';
-              const arrowOpacity = isDone || activeSec ? '1' : '0.6';
+              const barColor = ss.words > ss.target * 1.15 ? '--warning' : isDone ? '--success' : isProg ? '--primary' : '--muted-foreground';
+
+              // Distinct card, circular badge, status pill, and directed arrow styling per stage status
+              const cardCls = activeSec
+                ? (isDone
+                    ? 'border-[var(--success)] bg-[var(--success)]/[0.06] shadow-sm ring-1 ring-[var(--success)]/30'
+                    : isProg
+                      ? 'border-[var(--primary)] bg-[var(--primary)]/[0.05] shadow-sm ring-1 ring-[var(--primary)]/25'
+                      : 'border-[var(--primary)]/70 bg-[var(--content)] shadow-sm')
+                : (isDone
+                    ? 'border-[var(--success)]/55 bg-[var(--success)]/[0.03] hover:border-[var(--success)]'
+                    : isProg
+                      ? 'border-[var(--primary)]/55 bg-[var(--card)] hover:border-[var(--primary)] shadow-[0_1px_3px_rgba(37,99,235,0.06)]'
+                      : 'border-dashed border-[var(--border)] bg-[var(--background)]/70 hover:border-[var(--muted-foreground)]/60');
+
+              const badgeStyle = isDone
+                ? `background:var(--success);color:var(--primary-foreground);box-shadow:0 0 0 2px color-mix(in srgb, var(--success) 20%, transparent);`
+                : isProg
+                  ? `background:var(--primary);color:var(--primary-foreground);box-shadow:0 0 0 3px color-mix(in srgb, var(--primary) 24%, transparent);`
+                  : `background:var(--background);color:var(--muted-foreground);border:1.5px dashed color-mix(in srgb, var(${col}) 48%, var(--border));`;
+
+              const pillHtml = isDone
+                ? `<button type="button" data-sec-cycle-status="${esc(sec.id)}" title="點擊切換章節狀態（目前：已完成）" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--success)]/14 text-[var(--success)] border border-[var(--success)]/30 hover:bg-[var(--success)]/22 transition-colors cursor-pointer shrink-0"><span>✓</span><span>已完成</span></button>`
+                : isProg
+                  ? `<button type="button" data-sec-cycle-status="${esc(sec.id)}" title="點擊切換章節狀態（目前：進行中）" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--primary)]/12 text-[var(--primary)] border border-[var(--primary)]/30 hover:bg-[var(--primary)]/20 transition-colors cursor-pointer shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-[var(--primary)] animate-pulse"></span><span>進行中</span></button>`
+                  : `<button type="button" data-sec-cycle-status="${esc(sec.id)}" title="點擊切換章節狀態（目前：未開始）" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-[var(--content)] text-[var(--muted-foreground)] border border-[var(--border)] hover:border-[var(--primary)]/50 hover:text-[var(--foreground)] transition-colors cursor-pointer shrink-0"><span class="w-1.5 h-1.5 rounded-full border border-[var(--muted-foreground)]"></span><span>未開始</span></button>`;
+
+              const edgeStroke = isDone ? 'var(--success)' : isProg ? 'var(--primary)' : 'var(--border)';
+              const arrowFill = isDone ? 'var(--success)' : isProg ? 'var(--primary)' : 'var(--muted-foreground)';
+              const arrowOpacity = isDone || isProg ? '1' : '0.45';
               const edgeLabel = (sec.edgeLabel && sec.edgeLabel.trim()) ? sec.edgeLabel.trim() : (DEFAULT_EDGE_LABELS[si] || '銜接下一章節');
-              const statusTxt = activeSec ? '目前檢視中' : isDone ? '已完成階段' : ss.words > 0 ? '撰寫推進中' : '大綱規劃中';
-              const statusCls = activeSec ? 'text-[var(--primary)] font-semibold' : isDone ? 'text-[var(--success)] font-medium' : 'text-[var(--muted-foreground)]';
 
               return `
                 <!-- Roadmap Stage Node -->
-                <div class="group rounded-xl border transition-all ${activeSec
-                  ? 'border-[var(--primary)] bg-[var(--content)] shadow-sm'
-                  : isDone
-                    ? 'border-[var(--success)]/55 bg-[var(--card)] hover:border-[var(--primary)]'
-                    : 'border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]/60'}">
+                <div data-sec-node="${esc(sec.id)}" data-sec-status="${st}" class="group rounded-xl border transition-all ${cardCls}">
                   <div class="p-2.5 flex items-center gap-2.5">
                     <!-- Circular Stage Number Badge -->
-                    <button type="button" data-sec-select="${esc(sec.id)}" title="檢視此章節階段" class="w-8 h-8 rounded-full flex items-center justify-center shrink-0 font-bold text-xs mono-num transition-transform group-hover:scale-105 cursor-pointer" style="${activeSec
-                      ? `background:var(--primary);color:var(--primary-foreground);box-shadow:0 0 0 3px color-mix(in srgb, var(--primary) 24%, transparent);`
-                      : isDone
-                        ? `background:var(--success);color:var(--primary-foreground);`
-                        : `background:color-mix(in srgb, var(${col}) 14%, transparent);color:var(${col});border:1.5px solid color-mix(in srgb, var(${col}) 42%, transparent);`}">
+                    <button type="button" data-sec-select="${esc(sec.id)}" title="檢視此章節階段" class="w-8 h-8 rounded-full flex items-center justify-center shrink-0 font-bold text-xs mono-num transition-transform group-hover:scale-105 cursor-pointer" style="${badgeStyle}">
                       ${isDone ? '✓' : si + 1}
                     </button>
 
-                    <!-- Stage Title, Status & Progress -->
-                    <button type="button" data-sec-select="${esc(sec.id)}" class="min-w-0 flex-1 text-left cursor-pointer">
+                    <!-- Stage Title, Status Pill & Progress -->
+                    <div class="min-w-0 flex-1">
                       <div class="flex items-center justify-between gap-1.5">
-                        <span class="font-bold text-xs truncate text-[var(--foreground)]">${esc(sec.title)}</span>
+                        <button type="button" data-sec-select="${esc(sec.id)}" class="min-w-0 flex-1 text-left font-bold text-xs truncate cursor-pointer ${isNotStarted && !activeSec ? 'text-[var(--muted-foreground)] group-hover:text-[var(--foreground)]' : 'text-[var(--foreground)]'}">${esc(sec.title)}</button>
                         <span class="mono-num text-[10px] text-[var(--muted-foreground)] shrink-0">${ss.doneParas}/${ss.totalParas}</span>
                       </div>
-                      <div class="mt-0.5 flex items-center justify-between gap-1.5 text-[10px]">
-                        <span class="${statusCls} truncate">${statusTxt}</span>
-                        <span class="mono-num text-[var(--muted-foreground)] shrink-0">${ss.words}/${ss.target} 字</span>
+                      <div class="mt-1 flex items-center justify-between gap-1.5">
+                        ${pillHtml}
+                        <span class="mono-num text-[10px] text-[var(--muted-foreground)] shrink-0">${ss.words}/${ss.target} 字</span>
                       </div>
                       <div class="mt-1.5 h-1 rounded-full bg-[var(--content)] overflow-hidden">
-                        <div class="h-full rounded-full transition-all" style="width:${Math.min(100, ss.pct)}%;background:var(${barColor})"></div>
+                        <div class="h-full rounded-full transition-all" style="width:${isDone ? 100 : Math.min(100, ss.pct)}%;background:var(${barColor});opacity:${isNotStarted ? '0.35' : '1'}"></div>
                       </div>
-                    </button>
+                    </div>
 
                     <!-- Compact Node Actions -->
                     <div class="flex flex-col items-center gap-0.5 shrink-0">
                       <div class="flex items-center gap-0.5">
-                        <button type="button" data-sec-edit="${esc(sec.id)}" title="自訂章節節點、配色與箭頭標籤" class="w-5 h-5 rounded flex items-center justify-center text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--background)] cursor-pointer">✎</button>
+                        <button type="button" data-sec-edit="${esc(sec.id)}" title="自訂章節節點、狀態、配色與箭頭標籤" class="w-5 h-5 rounded flex items-center justify-center text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--background)] cursor-pointer">✎</button>
                         <button type="button" data-sec-toggle="${esc(sec.id)}" title="${sec.collapsed ? '展開段落清單' : '收合段落清單'}" class="w-5 h-5 rounded flex items-center justify-center text-[10px] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--background)] cursor-pointer">${sec.collapsed ? '▸' : '▾'}</button>
                       </div>
                       <div class="flex items-center gap-0.5 opacity-60 group-hover:opacity-100 transition-opacity">
@@ -2703,11 +2779,11 @@
                   <div class="group/edge flex items-center gap-2.5 pl-2.5 py-0.5 select-none">
                     <div class="w-8 flex justify-center shrink-0" aria-hidden="true">
                       <svg width="16" height="26" viewBox="0 0 16 26" fill="none" class="overflow-visible">
-                        <line x1="8" y1="0" x2="8" y2="18" stroke="${edgeStroke}" stroke-width="${isDone || activeSec ? '2' : '1.5'}" ${activeSec ? 'stroke-dasharray="4 3"' : ''} stroke-linecap="round" />
+                        <line x1="8" y1="0" x2="8" y2="18" stroke="${edgeStroke}" stroke-width="${isDone || isProg ? '2' : '1.5'}" ${isProg ? 'stroke-dasharray="4 3"' : ''} stroke-linecap="round" />
                         <polygon points="3.5,16.5 12.5,16.5 8,24.5" fill="${arrowFill}" opacity="${arrowOpacity}" />
                       </svg>
                     </div>
-                    <button type="button" data-sec-edge="${esc(sec.id)}" title="點擊自訂此段銜接標籤" class="flex-1 min-w-0 text-left text-[11px] truncate hover:underline cursor-pointer ${isDone ? 'text-[var(--success)] font-medium' : activeSec ? 'text-[var(--primary)] font-medium' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}">${esc(edgeLabel)}</button>
+                    <button type="button" data-sec-edge="${esc(sec.id)}" title="點擊自訂此段銜接標籤" class="flex-1 min-w-0 text-left text-[11px] truncate hover:underline cursor-pointer ${isDone ? 'text-[var(--success)] font-medium' : isProg ? 'text-[var(--primary)] font-medium' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}">${esc(edgeLabel)}</button>
                     <button type="button" data-sec-insert-after="${si}" title="在此兩章之間插入自訂階段" class="opacity-0 group-hover/edge:opacity-100 focus:opacity-100 px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] text-[10px] text-[var(--link)] transition-opacity cursor-pointer shrink-0">+ 插入</button>
                   </div>
                 ` : ''}
@@ -2726,6 +2802,7 @@
           targetWords: 1000,
           collapsed: false,
           notes: '',
+          stageStatus: 'not_started',
           colorVar: SEC_STAGE_COLORS[idx % SEC_STAGE_COLORS.length].id,
           edgeLabel: '邏輯銜接下一章',
           paragraphs: []
@@ -2742,6 +2819,20 @@
         createSectionAt(idx + 1);
       }));
       el.querySelector('#da-sec-all')?.addEventListener('click', () => { ui.selectedSectionId = 'all'; ui.viewMode = 'outline'; render(); });
+      el.querySelectorAll('[data-sec-cycle-status]').forEach(b => b.addEventListener('click', e => {
+        e.stopPropagation();
+        const sid = b.getAttribute('data-sec-cycle-status');
+        const si = ms.sections.findIndex(x => x.id === sid);
+        const sec = ms.sections[si];
+        if (!sec) return;
+        const cur = getSectionStageStatus(sec, stats.secStats[si]);
+        const order = ['not_started', 'in_progress', 'done'];
+        const next = order[(order.indexOf(cur) + 1) % order.length];
+        sec.stageStatus = next;
+        const label = SEC_STAGE_STATUSES.find(x => x.id === next)?.label || next;
+        persist(); render();
+        toast(`「${sec.title}」階段狀態已更新為：${label}`, next === 'done' ? 'success' : 'info');
+      }));
       el.querySelectorAll('[data-sec-toggle]').forEach(b => b.addEventListener('click', () => {
         const s = ms.sections.find(x => x.id === b.getAttribute('data-sec-toggle'));
         if (s) { s.collapsed = !s.collapsed; persist(true); render(); }
