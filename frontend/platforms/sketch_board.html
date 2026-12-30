@@ -2294,7 +2294,7 @@
             return;
           }
           const elapsed = Date.now() - start;
-          const limit = timeoutMs || (excalHostBusy() ? 60000 : 16000);
+          const limit = timeoutMs || 60000;
           if (elapsed > limit) {
             setExcalStatus('無法載入 Excalidraw。請確認網路後按「重新載入」，或改用離線手繪備援。', true);
             resolve(null);
