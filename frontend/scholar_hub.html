@@ -12513,7 +12513,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       return `${file}?theme=${encodeURIComponent(theme)}`;
     }
 
-    function getExcalHost() {
+    function readExcalHostApi() {
       const fr = document.getElementById('excalidraw-frame');
       if (!fr || fr.dataset.awaitingLoad === '1') return null;
       try {
@@ -12522,6 +12522,21 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       } catch {
         return null;
       }
+    }
+
+    function excalHostBusy() {
+      const fr = document.getElementById('excalidraw-frame');
+      return !!(fr && (fr.dataset.awaitingLoad === '1' || fr.dataset.restoring === '1'));
+    }
+
+    function setExcalRestoring(on) {
+      const fr = document.getElementById('excalidraw-frame');
+      if (fr) fr.dataset.restoring = on ? '1' : '0';
+    }
+
+    function getExcalHost() {
+      if (excalHostBusy()) return null;
+      return readExcalHostApi();
     }
 
     function setExcalStatus(msg, isError) {
@@ -12533,11 +12548,18 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       el.classList.toggle('text-[var(--error)]', !!isError);
     }
 
+    function referencedSceneFileIds(scene) {
+      const els = (scene && scene.elements) || [];
+      const used = new Set(els.filter(el => el && el.type === 'image' && el.fileId && !el.isDeleted).map(el => el.fileId));
+      const files = scene && scene.files && typeof scene.files === 'object' ? scene.files : {};
+      return Object.keys(files).filter(id => used.has(id)).sort();
+    }
+
     function sceneFingerprint(scene) {
       try {
         const els = (scene && scene.elements) || [];
         const bg = (scene && scene.appState && scene.appState.viewBackgroundColor) || '#ffffff';
-        const files = scene && scene.files && typeof scene.files === 'object' ? Object.keys(scene.files).sort() : [];
+        const files = referencedSceneFileIds(scene);
         return JSON.stringify({
           bg,
           files,
@@ -12546,6 +12568,14 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       } catch {
         return '';
       }
+    }
+
+    function fingerprintLiveExcalScene(api, fallback) {
+      try {
+        const live = api && typeof api.getScene === 'function' ? api.getScene() : null;
+        if (live) return sceneFingerprint(live);
+      } catch {}
+      return sceneFingerprint(fallback || { elements: [] });
     }
 
     function readTopics() {
@@ -12649,19 +12679,24 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       }
     }
 
-    function waitForExcalHost(timeoutMs) {
+    function waitForExcalHost(timeoutMs, options) {
+      const allowRestoring = !!(options && options.allowRestoring);
       return new Promise(resolve => {
         const start = Date.now();
         const tick = () => {
-          const api = getExcalHost();
+          const api = allowRestoring ? readExcalHostApi() : getExcalHost();
           if (api) {
-            ui.excalHostReady = true;
-            setExcalStatus('');
-            try { api.setTheme(currentThemeName()); } catch {}
+            if (!allowRestoring) {
+              ui.excalHostReady = true;
+              setExcalStatus('');
+              try { api.setTheme(currentThemeName()); } catch {}
+            }
             resolve(api);
             return;
           }
-          if (Date.now() - start > (timeoutMs || 16000)) {
+          const elapsed = Date.now() - start;
+          const limit = timeoutMs || (excalHostBusy() ? 60000 : 16000);
+          if (elapsed > limit) {
             setExcalStatus('無法載入 Excalidraw。請確認網路後按「重新載入」，或改用離線手繪備援。', true);
             resolve(null);
             return;
@@ -12682,7 +12717,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       if (!ui.excalSavedFingerprint) {
         const els = ((scene && scene.elements) || []).filter(el => !el.isDeleted);
         const bg = (scene && scene.appState && scene.appState.viewBackgroundColor) || '#ffffff';
-        const files = scene && scene.files && typeof scene.files === 'object' ? Object.keys(scene.files) : [];
+        const files = referencedSceneFileIds(scene);
         return els.length > 0 || files.length > 0 || (bg && bg !== '#ffffff');
       }
       return sceneFingerprint(scene) !== ui.excalSavedFingerprint;
@@ -12754,7 +12789,8 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         }
         if (!metadataOnly) {
           ui.activeExcalRecordId = rec.id;
-          ui.excalSavedFingerprint = sceneFingerprint(rec.scene);
+          const api = getExcalHost();
+          ui.excalSavedFingerprint = fingerprintLiveExcalScene(api, rec.scene);
         }
         closeExcalSaveModal();
         renderExcalHistory();
@@ -12773,7 +12809,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       if (!api) { toast('畫布尚未載入完成', 'error'); return; }
       api.loadScene(rec.scene || { elements: [] });
       ui.activeExcalRecordId = rec.id;
-      ui.excalSavedFingerprint = sceneFingerprint(rec.scene || { elements: [] });
+      ui.excalSavedFingerprint = fingerprintLiveExcalScene(api, rec.scene || { elements: [] });
       renderExcalHistory();
       toast(`已開啟「${rec.name}」`, 'success');
     }
@@ -12784,7 +12820,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       if (!api) { toast('畫布尚未載入完成', 'error'); return; }
       api.loadScene({ elements: [], appState: { viewBackgroundColor: '#ffffff' }, files: {} });
       ui.activeExcalRecordId = '';
-      ui.excalSavedFingerprint = sceneFingerprint({ elements: [] });
+      ui.excalSavedFingerprint = fingerprintLiveExcalScene(api, { elements: [], appState: { viewBackgroundColor: '#ffffff' }, files: {} });
       renderExcalHistory();
       toast('已開啟空白畫布');
     }
@@ -12843,34 +12879,76 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
     });
     let pendingExcalRestore = null;
     let pendingExcalRestoreToken = 0;
+    let excalRestorePromise = null;
+    let excalReloadPromise = null;
 
     async function applyPendingExcalRestore() {
-      const token = pendingExcalRestoreToken;
-      const scene = pendingExcalRestore;
-      if (!scene) {
-        await waitForExcalHost();
-        return;
+      if (excalRestorePromise) return excalRestorePromise;
+      excalRestorePromise = (async () => {
+        const token = pendingExcalRestoreToken;
+        const scene = pendingExcalRestore;
+        if (!scene) {
+          setExcalRestoring(false);
+          await waitForExcalHost();
+          return;
+        }
+        setExcalRestoring(true);
+        const api = await waitForExcalHost(60000, { allowRestoring: true });
+        if (token !== pendingExcalRestoreToken || pendingExcalRestore !== scene) return;
+        if (!api) {
+          pendingExcalRestore = null;
+          setExcalRestoring(false);
+          return;
+        }
+        try {
+          api.loadScene(scene);
+        } catch (err) {
+          pendingExcalRestore = null;
+          setExcalRestoring(false);
+          setExcalStatus('重新載入後無法還原畫布，請再試一次。', true);
+          return;
+        }
+        pendingExcalRestore = null;
+        setExcalRestoring(false);
+        ui.excalHostReady = true;
+        setExcalStatus('');
+        try { api.setTheme(currentThemeName()); } catch {}
+        toast('已重新載入 Excalidraw');
+      })();
+      try {
+        await excalRestorePromise;
+      } finally {
+        excalRestorePromise = null;
       }
-      const api = await waitForExcalHost(60000);
-      if (!api || token !== pendingExcalRestoreToken || pendingExcalRestore !== scene) return;
-      api.loadScene(scene);
-      pendingExcalRestore = null;
-      setExcalStatus('');
-      toast('已重新載入 Excalidraw');
     }
 
-    document.getElementById('btn-excal-reload').addEventListener('click', async () => {
-      let liveScene = null;
+    async function reloadExcalHost() {
+      if (excalReloadPromise) {
+        await excalReloadPromise;
+        return;
+      }
+      excalReloadPromise = (async () => {
+        if (pendingExcalRestore || excalHostBusy()) await applyPendingExcalRestore();
+        let liveScene = null;
+        try {
+          const api = getExcalHost();
+          if (api) liveScene = api.getScene();
+        } catch {}
+        const rec = (state.excalidrawRecords || []).find(r => r.id === ui.activeExcalRecordId);
+        pendingExcalRestore = liveScene || (rec && rec.scene) || { elements: [], appState: { viewBackgroundColor: '#ffffff' }, files: {} };
+        pendingExcalRestoreToken += 1;
+        setExcalRestoring(true);
+        ensureExcalHost(true);
+        await applyPendingExcalRestore();
+      })();
       try {
-        const api = getExcalHost();
-        if (api) liveScene = api.getScene();
-      } catch {}
-      const rec = (state.excalidrawRecords || []).find(r => r.id === ui.activeExcalRecordId);
-      pendingExcalRestore = liveScene || (rec && rec.scene) || { elements: [], appState: { viewBackgroundColor: '#ffffff' }, files: {} };
-      pendingExcalRestoreToken += 1;
-      ensureExcalHost(true);
-      applyPendingExcalRestore();
-    });
+        await excalReloadPromise;
+      } finally {
+        excalReloadPromise = null;
+      }
+    }
+
+    document.getElementById('btn-excal-reload').addEventListener('click', () => { reloadExcalHost(); });
     document.getElementById('btn-excal-full').addEventListener('click', () => {
       const st = document.getElementById('official-stage');
       if (!st) return;
@@ -12881,7 +12959,10 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       const fr = document.getElementById('excalidraw-frame');
       if (fr) fr.dataset.awaitingLoad = '0';
       if (pendingExcalRestore) applyPendingExcalRestore();
-      else waitForExcalHost();
+      else {
+        setExcalRestoring(false);
+        waitForExcalHost();
+      }
     });
     applyExcalHistorySidebar();
     renderExcalHistory();
