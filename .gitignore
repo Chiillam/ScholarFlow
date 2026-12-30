@@ -2,3 +2,10 @@
 Thumbs.db
 *.log
 scratch/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.env
+backend/data/

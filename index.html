@@ -9757,8 +9757,13 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
           <\!-- Title & Meta Banner --\>
           <div class="p-4 rounded-xl border border-[var(--primary)]/35 bg-[var(--content)] space-y-2.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="px-2 py-0.5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold text-[11px]">✨ AI 精讀整理版</span>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="px-2 py-0.5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold text-[11px]">✨ AI 精讀整理版</span>
+                ${ex.parserEngine === 'pymupdf' ? `<span class="px-2 py-0.5 rounded-full bg-[var(--success)]/15 text-[var(--success)] font-semibold text-[11px]">🐍 PyMuPDF 後端解析 · ${ex.pageCount || 1} 頁${ex.ragChunksIndexed ? ` · 已建 RAG ${ex.ragChunksIndexed} 段` : ''}</span>` : ''}
+                ${ex.journalTier ? `<span class="px-2 py-0.5 rounded-full bg-[var(--chart-4)]/15 text-[var(--chart-4)] font-semibold text-[11px]">🏆 ${esc(ex.journalTier)}</span>` : ''}
+              </div>
               <div class="flex items-center gap-1.5">
+                ${ex.backendPdfUrl ? `<a href="${esc(ex.backendPdfUrl)}" target="_blank" class="px-2.5 py-1 rounded border border-[var(--primary)]/50 bg-[var(--card)] text-[var(--link)] hover:border-[var(--primary)]">📄 檢視原檔 PDF</a>` : ''}
                 <button id="btn-copy-ai-md" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">複製整理版 MD</button>
                 <button id="btn-dl-ai-md" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">下載 .md</button>
               </div>
@@ -9809,6 +9814,29 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
               </div>
             </div>
           </div>
+
+          ${ex.tables?.length ? `
+            <div class="p-3.5 rounded-xl border border-[var(--primary)]/35 bg-[var(--background)] space-y-2.5">
+              <div class="font-bold text-[var(--link)]">📋 後端 PyMuPDF 萃取出之表格（共 ${ex.tables.length} 張）</div>
+              <div class="space-y-2">
+                ${ex.tables.slice(0, 5).map(t => `
+                  <div class="p-2.5 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-1">
+                    <div class="text-[11px] font-semibold text-[var(--muted-foreground)]">第 ${t.page_num} 頁 · 表 ${t.table_index}（${t.rows} 列 × ${t.cols} 欄）</div>
+                    <pre class="overflow-x-auto font-mono text-[11px] leading-snug whitespace-pre">${esc(t.markdown)}</pre>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+
+          ${ex.formulas?.length ? `
+            <div class="p-3.5 rounded-xl border border-[var(--border)] bg-[var(--background)] space-y-2">
+              <div class="font-bold text-[var(--foreground)]">🧮 偵測到之關鍵公式與統計式</div>
+              <div class="flex flex-wrap gap-1.5">
+                ${ex.formulas.slice(0, 10).map(f => `<code class="px-2 py-0.5 rounded bg-[var(--content)] border border-[var(--border)] text-[11px]">${esc(f)}</code>`).join('')}
+              </div>
+            </div>
+          ` : ''}
 
           <\!-- Section-by-Section AI Digest --\>
           ${ex.sectionSummaries?.length ? `
@@ -10042,7 +10070,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         dl(ex.organizedMarkdown, `${ex.title.slice(0, 32).replace(/[^\w\u4e00-\u9fff-]+/g, '_')}_AI精讀版.md`);
       });
 
-      // File Upload → Stage 1 Parse → Stage 2-4 AI Organize & Autofill
+      // File Upload → Stage 1 Parse → Stage 2-4 AI Organize & Autofill (uses Python PyMuPDF Backend when connected!)
       const handleFile = async file => {
         if (!file) return;
         ui.fileName = file.name;
@@ -10050,6 +10078,43 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         ui.aiStatus.stage = 1;
         ui.aiStatus.running = true;
         render();
+
+        const be = window.SFBackend;
+        if (be && be.isConnected()) {
+          try {
+            toast('🐍 正透過 Python PyMuPDF 後端解析雙欄／表格並由 AI 精讀建庫…');
+            ui.aiStatus.stage = 2;
+            render();
+            const res = await be.uploadPdfAndOrganize(file, state.topics || []);
+            if (res && res.ok && res.organized) {
+              const org = res.organized;
+              ui.rawText = (res.parsed && res.parsed.raw_text) || '';
+              org.backendDocId = res.doc_id;
+              org.backendPdfUrl = res.pdf_url ? be.apiUrl(res.pdf_url) : '';
+              org.ragChunksIndexed = res.rag_chunks_indexed || 0;
+              ui.extracted = org;
+              ui.parseNotice = `🐍 後端 PyMuPDF 已解析 ${res.parsed?.page_count || 1} 頁、${res.parsed?.table_count || 0} 表格，並建入全文 RAG（${res.rag_chunks_indexed || 0} 段落）`;
+              ui.aiStatus.stage = 5;
+              ui.aiStatus.running = false;
+              ui.aiStatus.engine = String(org.aiEngineUsed || '').startsWith('backend_llm') ? 'api' : 'local';
+              ui.aiStatus.engineLabel = String(org.aiEngineUsed || '').startsWith('backend_llm')
+                ? `Python 後端 LLM (${org.aiEngineUsed.split(':')[1] || 'API'}) + PyMuPDF`
+                : 'Python PyMuPDF + 後端 AI 精讀引擎（已建 RAG）';
+              ui.aiStatus.fallbackNote = org.aiFallbackNote || (res.parsed && res.parsed.ocr_hint) || '';
+              ui.aiStatus.filledFieldCount = countFilledFields(org);
+              ui.sourceTab = 'ai_organized';
+              render();
+              if (ui.autoCommitOnRead) {
+                commitAiDataToPlatforms({ silentModal: false });
+              } else {
+                toast(`✨ 後端 AI 整理完成，已自動填入 ${ui.aiStatus.filledFieldCount}/13 欄位並索引 ${res.rag_chunks_indexed || 0} RAG 段落！`, 'success');
+              }
+              return;
+            }
+          } catch (err) {
+            toast(`後端解析失敗（${err.message}），自動切換為瀏覽器本地解析`, 'warn');
+          }
+        }
 
         if (/\.pdf$/i.test(file.name)) {
           toast('① 正在讀取 PDF 文字層，接著自動交由 AI 整理…');
@@ -10096,10 +10161,37 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         runAiOrganizeAndAutofill(ui.rawText, ui.fileName, { autoCommit: ui.autoCommitOnRead });
       });
 
-      document.getElementById('btn-apply-paste')?.addEventListener('click', () => {
+      document.getElementById('btn-apply-paste')?.addEventListener('click', async () => {
         const ed = document.getElementById('raw-editor');
         ui.rawText = ed ? ed.value : ui.rawText;
         ui.fileName = '手動貼上論文原文.txt';
+        const be = window.SFBackend;
+        if (be && be.isConnected() && ui.rawText.trim()) {
+          try {
+            ui.aiStatus.stage = 2;
+            ui.aiStatus.running = true;
+            render();
+            const res = await be.organizeText(ui.rawText, ui.fileName, state.topics || []);
+            if (res && res.ok && res.organized) {
+              const org = res.organized;
+              org.backendDocId = res.doc_id;
+              org.ragChunksIndexed = res.rag_chunks_indexed || 0;
+              ui.extracted = org;
+              ui.parseNotice = `🐍 後端 AI 整理完成並建入全文 RAG（${res.rag_chunks_indexed || 0} 段落）`;
+              ui.aiStatus.stage = 5;
+              ui.aiStatus.running = false;
+              ui.aiStatus.engineLabel = String(org.aiEngineUsed || '').startsWith('backend_llm')
+                ? `Python 後端 LLM (${org.aiEngineUsed.split(':')[1] || 'API'})`
+                : 'Python 後端 AI 語意精讀引擎（已建 RAG）';
+              ui.aiStatus.filledFieldCount = countFilledFields(org);
+              ui.sourceTab = 'ai_organized';
+              render();
+              if (ui.autoCommitOnRead) commitAiDataToPlatforms({ silentModal: false });
+              else toast(`✨ 後端 AI 精讀完成並自動填入 ${ui.aiStatus.filledFieldCount}/13 欄位！`, 'success');
+              return;
+            }
+          } catch (_) {}
+        }
         ui.parseNotice = '已由貼上原文送交 AI 整理';
         runAiOrganizeAndAutofill(ui.rawText, ui.fileName, { autoCommit: ui.autoCommitOnRead });
       });
@@ -10124,7 +10216,21 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         btn.textContent = '查詢中…';
         try {
           let meta = null;
-          if (doi) {
+          const be = window.SFBackend;
+          if (be && be.isConnected()) {
+            const r = await be.lookupPaper(doi, title);
+            if (r && r.found) {
+              meta = {
+                title: r.title,
+                authors: r.authors,
+                year: r.year,
+                venue: r.venue,
+                doi: r.doi,
+                journalTier: r.journal_metrics?.estimated_tier || ''
+              };
+            }
+          }
+          if (!meta && doi) {
             const r = await fetch(`https://api.crossref.org/works/${encodeURIComponent(doi)}`);
             if (r.ok) {
               const m = (await r.json()).message;
@@ -10158,9 +10264,10 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
           if (meta.year) ex.year = meta.year;
           if (meta.venue) ex.venue = meta.venue;
           if (meta.doi) ex.doi = meta.doi;
+          if (meta.journalTier) ex.journalTier = meta.journalTier;
           ex.organizedMarkdown = buildOrganizedMarkdown(ex);
           render();
-          toast('已自動補齊文獻元資料！', 'success');
+          toast(meta.journalTier ? `已透過後端補齊元資料（${meta.journalTier}）！` : '已自動補齊文獻元資料！', 'success');
         } catch (err) {
           btn.textContent = 'Crossref / OpenAlex 補齊';
           toast(`自動補齊失敗：${err.message}`, 'warn');
@@ -21746,7 +21853,10 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
               ${jumpHint ? `<button data-cal-jump-y="${jumpHint.year}" data-cal-jump-m="${jumpHint.month}" data-cal-jump-d="${jumpHint.firstDate}" type="button" class="px-2 py-0.5 rounded-lg border border-[var(--primary)]/50 bg-[var(--content)] text-[11px] text-[var(--link)] font-medium hover:border-[var(--primary)]">→ ${jumpHint.ym} (${jumpHint.cnt})</button>` : ''}
               <span class="text-[11px] text-[var(--muted-foreground)] mono-num hidden sm:inline">本月 ${grid.monthEventCount} · 同步 ${allEvents.length}${unscheduled.length ? ` · 未排期 ${unscheduled.length}` : ''}</span>
             </div>
-            <button data-cal-add="${esc(calSelectedDate || todayYmd())}" type="button" class="px-2.5 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-[11px] font-medium hover:opacity-90 shrink-0">+ 新增事件</button>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <a href="${window.SFBackend && window.SFBackend.isConnected() ? esc(window.SFBackend.getIcsUrl()) : '#'}" download="scholarflow_calendar.ics" title="匯出或訂閱至 Apple / Google 日曆" class="sf-ics-link ${window.SFBackend && window.SFBackend.isConnected() ? '' : 'hidden'} px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--content)] text-[11px] text-[var(--link)] hover:border-[var(--primary)]">📅 .ics 日曆</a>
+              <button data-cal-add="${esc(calSelectedDate || todayYmd())}" type="button" class="px-2.5 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-[11px] font-medium hover:opacity-90 shrink-0">+ 新增事件</button>
+            </div>
           </div>
 
           \x3c!-- Compact Tag Filter Strip --\x3e
@@ -24668,6 +24778,9 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
     function safeSet(k, v) {
       window.__SF_MEM__[k] = String(v);
       try { localStorage.setItem(k, String(v)); } catch (e) {}
+      if (window.SFBackend && typeof window.SFBackend.syncKey === 'function') {
+        window.SFBackend.syncKey(k, String(v));
+      }
     }
 
     const THEME_KEY = "scholarflow_theme_v1";
@@ -27205,15 +27318,36 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       let followUps = [];
       let engineTag = '本機讀寫引擎';
 
-      if (cfg.mode === 'api' && cfg.endpoint) {
+      let backendRagHits = [];
+      const sfBe = window.SFBackend;
+      if (sfBe && sfBe.isConnected()) {
         try {
-          const ctxBlock = topItems.map((it, i) => `[${i + 1}] (${it.kind}) ${it.title}: ${it.text}`).join('\n');
+          const ragRes = await sfBe.queryRag(q, 5);
+          backendRagHits = (ragRes && Array.isArray(ragRes.hits)) ? ragRes.hits : [];
+          backendRagHits.slice(0, 4).forEach(h => {
+            replySources.unshift({
+              kind: h.page_num ? `PDF 全文 p.${h.page_num}` : '後端文獻索引',
+              title: `${h.citation_tag} ${h.title}`,
+              href: './pdf_reader.html'
+            });
+          });
+          replySources = replySources.slice(0, 8);
+        } catch (_) {}
+      }
+
+      const beAiMode = sfBe && sfBe.isConnected() ? (sfBe.getHealth()?.capabilities?.ai_mode || 'local') : 'local';
+      const useBackendLlm = !!(sfBe && sfBe.isConnected() && beAiMode === 'api');
+
+      if (useBackendLlm || (cfg.mode === 'api' && cfg.endpoint)) {
+        try {
+          const ctxBlock = topItems.map((it, i) => `[${i + 1}] (${it.kind}) ${it.title}: ${it.text}`).join('\n')
+            + (backendRagHits.length ? '\n\n【後端 PDF 全文 RAG 頁碼段落】\n' + backendRagHits.map((h, i) => `[R${i + 1}] ${h.citation_tag} 《${h.title}》(${h.section}): ${h.snippet}`).join('\n') : '');
           const topicListStr = (corpus.topics || []).map(t => `${t.id}:${t.name}`).join('；') || '（尚無主題）';
           const recDirective = isRecQuery
             ? '\n【主動推薦模式】使用者正在尋求高價值研究話題與學術資訊推薦，請務必結合其現有專案與文獻缺口，具體推薦：1) 2–3 個可投稿的創新研究選題與切入角度；2) 對應的公開教育資料集（如 TIMSS/PISA/ASSISTments/EdNet/NAEP）、R/Python 套件與 SSCI/頂會目標期刊；3) 若適合直接加入平台，請於 :::sf_actions 中提供 add_topic 或 add_venue 建議卡片。'
             : '';
           const sysPrompt = `你是 ScholarFlow 博士研究讀寫與策略推薦助理，服務對象是專攻「教育測量、因果推斷、因果發現、可解釋性 AI–教育測量對齊」的教育學博士生。
-請嚴格依據下方「跨平台即時研究資料」以繁體中文簡潔、結構化回答，涉及文獻時請標註 [@citeKey]，不要捏造不存在的實驗數據。${recDirective}
+請嚴格依據下方「跨平台即時研究資料」以繁體中文簡潔、結構化回答，涉及文獻時請標註 [@citeKey] 或精確頁碼 [@citeKey, p.N]，不要捏造不存在的實驗數據。${recDirective}
 
 【延伸話題推薦協定】
 請在每次回覆最尾端附上 2–3 個對該博士生最有幫助的後續推薦話題或可執行建議（使用 :::sf_suggestions 與 ::: 包夾的 JSON 字串陣列）：
@@ -27249,22 +27383,30 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
 【最相關研究內容】
 ${ctxBlock}`;
           const hist = aiMessages.filter(m => m.role === 'user' || (m.role === 'assistant' && m.engine !== 'ready')).slice(-6).map(m => ({ role: m.role, content: m.text }));
-          const headers = { 'Content-Type': 'application/json' };
-          if (cfg.apiKey) headers['Authorization'] = `Bearer ${cfg.apiKey}`;
-          const resp = await fetch(cfg.endpoint, {
-            method: 'POST', headers,
-            body: JSON.stringify({ model: cfg.model || 'gpt-4o-mini', messages: [{ role: 'system', content: sysPrompt }, ...hist], temperature: isRecQuery ? 0.55 : 0.3 })
-          });
-          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-          const j = await resp.json();
-          const txt = j.choices?.[0]?.message?.content?.trim();
+          let txt = '';
+          let modelLabel = cfg.model || 'API';
+          if (useBackendLlm) {
+            const beRes = await sfBe.chat([{ role: 'system', content: sysPrompt }, ...hist], { useRag: false, temperature: isRecQuery ? 0.55 : 0.3 });
+            txt = String(beRes.reply || '').trim();
+            modelLabel = `後端代理 · ${beRes.model || 'LLM'}`;
+          } else {
+            const headers = { 'Content-Type': 'application/json' };
+            if (cfg.apiKey) headers['Authorization'] = `Bearer ${cfg.apiKey}`;
+            const resp = await fetch(cfg.endpoint, {
+              method: 'POST', headers,
+              body: JSON.stringify({ model: cfg.model || 'gpt-4o-mini', messages: [{ role: 'system', content: sysPrompt }, ...hist], temperature: isRecQuery ? 0.55 : 0.3 })
+            });
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            const j = await resp.json();
+            txt = j.choices?.[0]?.message?.content?.trim();
+          }
           if (!txt) throw new Error('API 回傳空白');
           const extAct = extractLlmActions(txt);
           const extSug = extractLlmSuggestions(extAct.cleanText);
           replyText = extSug.cleanText;
           proposedActions = extAct.actions;
           followUps = extSug.suggestions;
-          engineTag = `外部 LLM · ${cfg.model || 'API'}`;
+          engineTag = useBackendLlm ? `🐍 ${modelLabel}` : `外部 LLM · ${modelLabel}`;
         } catch (err) {
           if (isRecQuery) {
             const rec = generateAiRecommendations(corpus, q.replace(/[✨推薦研究話題與學術資訊換一批]/g, '').trim(), aiRecRotation++);
@@ -27305,8 +27447,15 @@ ${ctxBlock}`;
           } else {
             const local = answerLocallyFromCorpus(q, corpus);
             replyText = local.text;
-            replySources = local.sources;
-            engineTag = '本機知識檢索';
+            if (backendRagHits.length) {
+              replyText += '\n\n---\n### 📄 後端 PDF 全文 RAG 頁碼定位\n'
+                + backendRagHits.slice(0, 4).map((h, i) => `${i + 1}. **${h.citation_tag}**（《${h.title}》· ${h.section}）\n   > ${h.snippet}`).join('\n');
+              replySources = [...replySources.filter(s => String(s.kind || '').startsWith('PDF')), ...(local.sources || [])].slice(0, 8);
+              engineTag = '🐍 後端全文 RAG ＋ 本機檢索';
+            } else {
+              replySources = local.sources;
+              engineTag = '本機知識檢索';
+            }
           }
         }
       }
@@ -27938,8 +28087,13 @@ ${ctxBlock}`;
       }
     });
 
+    window.addEventListener('sf-backend-hydrated', () => {
+      try { render(); } catch (_) {}
+    });
+
     render();
   })();
   </script>
+  <script src="./sf_backend_bridge.js"></script>
 </body>
 </html>

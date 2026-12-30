@@ -1,0 +1,12 @@
+services:
+  scholarflow:
+    build: .
+    container_name: scholarflow-backend
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./backend/data:/app/backend/data
+    restart: unless-stopped
