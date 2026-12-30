@@ -1,0 +1,1908 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ScholarFlow Writer — 獨立 AI 學術段落寫作平台</title>
+  <meta name="description" content="專為博士生設計的獨立 AI 段落寫作平台：可搜尋標籤與主題的段落管理、語法檢查、修改提示、5 維度總體評價與逐句推薦改寫。" />
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      font-size: 14px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+    .font-serif-academic { font-family: Georgia, "Times New Roman", "Noto Serif TC", "Songti TC", serif; }
+    .mono-num { font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .scrollbar-thin::-webkit-scrollbar { width: 7px; height: 7px; }
+    .scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+    textarea:focus, input:focus, select:focus { outline: none; border-color: var(--primary); }
+    .line-clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .mark-high { text-decoration: underline wavy var(--error); text-underline-offset: 4px; background: color-mix(in srgb, var(--error) 12%, transparent); border-radius: 3px; cursor: pointer; padding: 0 2px; }
+    .mark-medium { text-decoration: underline wavy var(--warning); text-underline-offset: 4px; background: color-mix(in srgb, var(--warning) 12%, transparent); border-radius: 3px; cursor: pointer; padding: 0 2px; }
+    .mark-low { text-decoration: underline dotted var(--link); text-underline-offset: 4px; background: color-mix(in srgb, var(--link) 10%, transparent); border-radius: 3px; cursor: pointer; padding: 0 2px; }
+    .mark-ai { text-decoration: underline dashed var(--chart-5); text-underline-offset: 4px; background: color-mix(in srgb, var(--chart-5) 14%, transparent); border-radius: 3px; cursor: pointer; padding: 0 2px; }
+    .fade-in { animation: fadeIn 180ms ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+  </style>
+<style id="sf-theme-vars">
+    :root[data-sf-theme="light"] {
+      color-scheme: light;
+      --background: #f8fafc !important;
+      --content: #f1f5f9 !important;
+      --card: #ffffff !important;
+      --sidebar: #f8fafc !important;
+      --border: #e2e8f0 !important;
+      --foreground: #0f172a !important;
+      --muted-foreground: #475569 !important;
+      --primary: #2563eb !important;
+      --primary-foreground: #ffffff !important;
+      --link: #1d4ed8 !important;
+      --success: #15803d !important;
+      --warning: #b45309 !important;
+      --error: #dc2626 !important;
+      --destructive: #dc2626 !important;
+      --chart-1: #2563eb !important;
+      --chart-2: #16a34a !important;
+      --chart-3: #ea580c !important;
+      --chart-4: #7c3aed !important;
+      --chart-5: #0891b2 !important;
+      --chart-6: #64748b !important;
+    }
+    :root[data-sf-theme="dark"] {
+      color-scheme: dark;
+      --background: #0b1120 !important;
+      --content: #111827 !important;
+      --card: #151e31 !important;
+      --sidebar: #0f172a !important;
+      --border: #263248 !important;
+      --foreground: #f1f5f9 !important;
+      --muted-foreground: #94a3b8 !important;
+      --primary: #60a5fa !important;
+      --primary-foreground: #0b1120 !important;
+      --link: #93c5fd !important;
+      --success: #4ade80 !important;
+      --warning: #fbbf24 !important;
+      --error: #f87171 !important;
+      --destructive: #f87171 !important;
+      --chart-1: #60a5fa !important;
+      --chart-2: #4ade80 !important;
+      --chart-3: #fb923c !important;
+      --chart-4: #a78bfa !important;
+      --chart-5: #22d3ee !important;
+      --chart-6: #94a3b8 !important;
+    }
+    body.sf-focus-mode #sf-switcher,
+    body.sf-focus-mode #app > header,
+    body.sf-focus-mode #studio-root > aside { display: none !important; }
+    body.sf-focus-mode #studio-root { display: flex !important; justify-content: center; padding: 20px 16px 48px; }
+    body.sf-focus-mode #studio-root > main { width: 100%; max-width: 820px; border: 1px solid var(--border); border-radius: 18px; background: var(--card); }
+    body.sf-focus-mode #sf-focus-exit { display: inline-flex !important; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] min-h-screen">
+  <nav id="sf-switcher" data-sf-current="writer" aria-label="跨平台切換列" class="sticky top-0 z-40 bg-[var(--content)] border-b border-[var(--border)] px-3 py-1.5 flex items-center gap-1.5 overflow-x-auto whitespace-nowrap text-xs"></nav>
+  <script>
+  (function(){
+    var bar = document.getElementById('sf-switcher'); if (!bar) return;
+    var cur = bar.getAttribute('data-sf-current');
+    var defs = [
+      { id: 'project_manager', name: '研究專案管理', file: 'project_manager.html', status: 'live' },
+      { id: 'workbench', name: '文獻工作台', file: 'scholar_workbench.html', status: 'live' },
+      { id: 'pdf_reader', name: 'PDF 提取', file: 'pdf_reader.html', status: 'live' },
+      { id: 'sketch_board', name: '自由白板', file: 'sketch_board.html', status: 'live' },
+      { id: 'writer', name: 'AI 寫作台', file: 'ai_writing_studio.html', status: 'live' },
+      { id: 'rebuttal_studio', name: '審稿回覆', file: 'rebuttal_studio.html', status: 'live' }
+    ];
+    try {
+      var raw = localStorage.getItem('scholarflow_platform_registry_v1');
+      if (raw) {
+        var reg = JSON.parse(raw);
+        if (reg && Array.isArray(reg.platforms)) {
+          var live = reg.platforms.filter(function(p){ return p.status === 'live' && p.file; });
+          if (live.length) defs = live.map(function(p){
+            return { id: p.id, name: String(p.name || p.id).replace(/^ScholarFlow\s*/,'').slice(0, 12), file: p.file, status: 'live' };
+          });
+        }
+      }
+    } catch(e){}
+    function mk(id, label, href, isHub) {
+      var a = document.createElement('a');
+      a.href = href; a.textContent = label;
+      a.title = '切換至：' + label;
+      var active = cur === id;
+      a.className = 'px-2.5 py-1 rounded-md shrink-0 transition-colors ' + (active
+        ? 'bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold'
+        : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--card)] border border-transparent hover:border-[var(--border)]');
+      if (isHub) a.className += ' mr-1';
+      return a;
+    }
+    var brand = document.createElement('span');
+    brand.textContent = 'ScholarFlow';
+    brand.className = 'font-bold text-[var(--foreground)] pr-2 mr-1 border-r border-[var(--border)] shrink-0';
+    bar.appendChild(brand);
+    bar.appendChild(mk('hub', '整合首頁', './scholar_hub.html', true));
+    defs.forEach(function(p){ bar.appendChild(mk(p.id, p.name, './' + p.file, false)); });
+  })();
+  </script>
+  <div id="app" class="flex flex-col min-h-[calc(100vh-37px)]">
+    <!-- Top Header -->
+    <header class="sticky top-[37px] z-30 bg-[var(--sidebar)] border-b border-[var(--border)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center font-serif-academic font-bold">W</div>
+        <div>
+          <h1 class="text-sm font-bold leading-tight">ScholarFlow Writer</h1>
+          <p class="text-xs text-[var(--muted-foreground)]">獨立 AI 學術段落寫作與潤飾平台</p>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5 text-xs">
+        <button id="hdr-focus-btn" title="極簡專注寫作模式（Esc 退出）" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] font-medium">⛶ 專注模式</button>
+        <button id="hdr-preview-doc" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] font-medium">APA 7th 全文預覽</button>
+        <button id="hdr-ai-btn" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] font-medium">AI 引擎：本機即時</button>
+        <button id="hdr-export-word" class="px-2.5 py-1.5 rounded-md border border-[var(--primary)] bg-[var(--card)] text-[var(--link)] hover:bg-[var(--content)] font-medium">匯出 Word (APA 7th)</button>
+        <button id="hdr-export-md" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">Markdown</button>
+        <button id="hdr-export-tex" class="px-2.5 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">LaTeX</button>
+        <button id="hdr-sync-btn" class="px-2 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]" title="資料匯入 / 備份">備份</button>
+      </div>
+    </header>
+    <button id="sf-focus-exit" type="button" class="hidden fixed top-3 right-4 z-50 items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--card)] border border-[var(--border)] shadow-lg text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-[var(--primary)]">✕ 退出專注模式 (Esc)</button>
+
+    <!-- Main 3-column Studio -->
+    <div id="studio-root" class="flex-1 grid grid-cols-1 xl:grid-cols-12 gap-0 min-h-0"></div>
+  </div>
+
+  <!-- Modal -->
+  <div id="modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/50" role="dialog" aria-modal="true">
+    <div id="modal-box" class="bg-[var(--card)] border border-[var(--border)] rounded-xl w-full max-w-lg max-h-[88vh] flex flex-col overflow-hidden shadow-xl">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-[var(--border)] bg-[var(--sidebar)]">
+        <h2 id="m-title" class="text-sm font-bold"></h2>
+        <button id="m-close" class="px-2 py-1 rounded border border-[var(--border)] text-xs">關閉</button>
+      </div>
+      <div id="m-body" class="p-4 overflow-y-auto scrollbar-thin space-y-3 flex-1"></div>
+      <div id="m-footer" class="hidden px-4 py-3 border-t border-[var(--border)] bg-[var(--sidebar)] justify-end gap-2"></div>
+    </div>
+  </div>
+
+  <div id="toast-root" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+  (function () {
+    'use strict';
+
+    const STORAGE_KEY = 'scholarflow_state_v2';
+    const PARA_ROLES = ['研究背景', '文獻回顧', '對比與整合', '研究缺口', '研究方法', '結果分析', '討論與限制', '結論'];
+    const PARA_STATUSES = ['構想草稿', '撰寫中', '待潤飾', '已定稿'];
+    const CHART_VARS = ['--chart-1', '--chart-2', '--chart-3', '--chart-4', '--chart-5', '--chart-6'];
+
+    function createDefaultState() {
+      const now = Date.now();
+      return {
+        isSample: true,
+        citeStyle: 'apa',
+        aiConfig: { mode: 'local', endpoint: 'http://localhost:11434/v1/chat/completions', model: 'llama3.1', apiKey: '' },
+        topics: [
+          { id: 'top_slr', name: '系統性文獻綜述與提取', colorVar: '--chart-1', keywords: ['literature review', 'extraction', '文獻綜述'] },
+          { id: 'top_write', name: '學術寫作與引用工作流', colorVar: '--chart-2', keywords: ['writing', 'citation', 'matrix', '學術寫作'] },
+          { id: 'top_graph', name: '跨領域檢索與知識圖譜', colorVar: '--chart-3', keywords: ['knowledge graph', 'boolean', '知識圖譜'] }
+        ],
+        papers: [
+          { id: 'p_s1', citeKey: 'example_lin2024', title: '範例｜Structured Evidence Extraction for Systematic Literature Reviews', authors: ['Lin, Wei-Ting', 'Chen, Mei-Hua'], year: 2024, topicIds: ['top_slr', 'top_write'] },
+          { id: 'p_s2', citeKey: 'example_wang2023', title: '範例｜Synthesis Matrices as Cognitive Scaffolds in PhD Dissertation Writing', authors: ['Wang, Chia-Yu', 'Taylor, Hannah'], year: 2023, topicIds: ['top_write'] },
+          { id: 'p_s3', citeKey: 'example_ho2025', title: '範例｜Iterative Boolean Query Refinement for Interdisciplinary Reviews', authors: ['Ho, Kevin', 'Sato, Kenji'], year: 2025, topicIds: ['top_slr', 'top_graph'] },
+          { id: 'p_s6', citeKey: 'example_chen2025', title: '範例｜Knowledge Graphs Linking Search, Extraction, and Paragraph Drafting', authors: ['Chen, Po-An', 'Park, Min-Ji'], year: 2025, topicIds: ['top_slr', 'top_write', 'top_graph'] }
+        ],
+        docs: [{
+          id: 'doc_s1',
+          title: '博士論文段落精修集',
+          updatedAt: now,
+          paragraphs: [
+            {
+              id: 'para_1',
+              label: 'P1｜英文文獻痛點草稿',
+              role: '文獻回顧',
+              topicId: 'top_slr',
+              secondaryTopicIds: ['top_write'],
+              tags: ['英文草稿', '待潤飾', '時間消耗', '結構化提取'],
+              status: '待潤飾',
+              text: 'Nowadays, a lot of PhD students spends very big amount of time organizing literature, and they don\'t have a clear method in order to extract informations from papers. Prior studies shows that structured templates helps researchers save time, however, manual spreadsheets are still hard to maintain. Also, the results indicates that connecting extraction with writing is very important for producing good synthesis.'
+            },
+            {
+              id: 'para_2',
+              label: 'P2｜中文跨主題整理困境',
+              role: '對比與整合',
+              topicId: 'top_write',
+              secondaryTopicIds: ['top_graph'],
+              tags: ['中文草稿', '待補引用', '跨主題共用', '對照矩陣'],
+              status: '撰寫中',
+              text: '其實在寫文獻回顧的時候，很多博士生都覺得找資料非常麻煩，然後整理完也不一定知道怎麼跨主題共用。既有研究指出對照矩陣的好處很明顯，因為它能讓大家弄清楚不同論文的差異，所以不會變成流水帳。。但是如果沒有跟寫作平台整合，切換視窗還是會浪費很多時間。'
+            },
+            {
+              id: 'para_3',
+              label: 'P3｜精修示範段落（知識圖譜缺口）',
+              role: '研究缺口',
+              topicId: 'top_graph',
+              secondaryTopicIds: ['top_slr', 'top_write'],
+              tags: ['英文定稿', '核心論點', '知識圖譜', '已引用'],
+              status: '已定稿',
+              text: 'To bridge the gap between literature screening and analytical drafting, recent scholarship emphasizes unifying extraction schemas with comparative knowledge graphs [@example_lin2024; @example_chen2025]. Furthermore, distinguishing topic-exclusive studies from cross-topic bridge papers reduces redundant note-taking while strengthening thematic coherence across dissertation chapters [@example_ho2025; @example_wang2023].'
+            },
+            {
+              id: 'para_4',
+              label: 'P4｜高 AI 味範例（供偵測與去味練習）',
+              role: '討論與限制',
+              topicId: 'top_write',
+              secondaryTopicIds: ['top_slr'],
+              tags: ['英文草稿', 'AI味檢測', '待去味'],
+              status: '待潤飾',
+              text: 'In today\'s rapidly evolving academic landscape, it is worth noting that automated tools play a pivotal role in research. This study delves into the intricate tapestry of scholarly workflows to underscore a comprehensive framework. Furthermore, leveraging knowledge graphs not only fosters seamless collaboration, but also sheds light on nuanced patterns. Moreover, these multifaceted insights serve as a testament to the crucial value of holistic synthesis.'
+            }
+          ]
+        }],
+        activeDocId: 'doc_s1',
+        activeParaId: 'para_4'
+      };
+    }
+
+    let state = loadState();
+    let ui = {
+      query: '',
+      topicFilter: 'all',
+      tagFilter: 'all',
+      statusFilter: 'all',
+      editorView: 'edit', // 'edit' | 'annotated'
+      fontSerif: true,
+      fontSize: 15,
+      rightTab: 'aidetect', // 'eval' | 'grammar' | 'aidetect' | 'sentences' | 'cite'
+      grammarCat: 'all',
+      onlyTopicPapers: false,
+      ignoredKeys: new Set(),
+      llmResult: null,
+      llmLoading: false,
+      undoMap: {}, // paraId -> string[]
+      redoMap: {}  // paraId -> string[]
+    };
+    let saveTimer = null;
+
+    function pushUndo(para) {
+      if (!para) return;
+      const arr = ui.undoMap[para.id] || (ui.undoMap[para.id] = []);
+      if (arr[arr.length - 1] !== para.text) {
+        arr.push(para.text);
+        if (arr.length > 30) arr.shift();
+      }
+      ui.redoMap[para.id] = [];
+    }
+    function undoPara(para) {
+      if (!para) return false;
+      const arr = ui.undoMap[para.id];
+      if (!arr || !arr.length) return false;
+      const red = ui.redoMap[para.id] || (ui.redoMap[para.id] = []);
+      red.push(para.text);
+      para.text = arr.pop();
+      persist(); render(); toast('已復原上一版內容');
+      return true;
+    }
+    function redoPara(para) {
+      if (!para) return false;
+      const red = ui.redoMap[para.id];
+      if (!red || !red.length) return false;
+      const arr = ui.undoMap[para.id] || (ui.undoMap[para.id] = []);
+      arr.push(para.text);
+      para.text = red.pop();
+      persist(); render(); toast('已重做修改');
+      return true;
+    }
+
+    function normalizeState(s) {
+      if (!s.aiConfig) s.aiConfig = { mode: 'local', endpoint: 'http://localhost:11434/v1/chat/completions', model: 'llama3.1', apiKey: '' };
+      if (!Array.isArray(s.topics)) s.topics = [];
+      if (!Array.isArray(s.papers)) s.papers = [];
+      if (!Array.isArray(s.docs) || !s.docs.length) {
+        s.docs = [{ id: uid('doc'), title: '我的寫作段落庫', updatedAt: Date.now(), paragraphs: [{ id: uid('para'), label: 'P1｜新段落', role: '研究背景', topicId: '', secondaryTopicIds: [], tags: [], status: '構想草稿', text: '' }] }];
+      }
+      s.docs.forEach(d => {
+        if (!Array.isArray(d.paragraphs)) d.paragraphs = [];
+        d.paragraphs.forEach(p => {
+          if (!Array.isArray(p.tags)) p.tags = [];
+          if (!Array.isArray(p.secondaryTopicIds)) p.secondaryTopicIds = [];
+          if (!p.status) p.status = '撰寫中';
+        });
+      });
+      if (!s.activeDocId) s.activeDocId = s.docs[0].id;
+      return s;
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.docs)) return normalizeState(parsed);
+        }
+      } catch (e) {}
+      return createDefaultState();
+    }
+    function persist() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+    }
+    function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(persist, 300); }
+    function uid(pre) { return `${pre}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`; }
+    function esc(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+    function toast(msg, type = 'info') {
+      const root = document.getElementById('toast-root');
+      const d = document.createElement('div');
+      d.className = `pointer-events-auto px-3.5 py-2 rounded-lg bg-[var(--card)] border ${type === 'error' ? 'border-[var(--error)]' : type === 'success' ? 'border-[var(--success)]' : 'border-[var(--border)]'} shadow-lg text-xs font-medium fade-in`;
+      d.textContent = msg; root.appendChild(d);
+      setTimeout(() => { d.style.opacity = '0'; d.style.transition = 'opacity 180ms'; setTimeout(() => d.remove(), 200); }, 2300);
+    }
+    function copyText(txt, msg = '已複製') {
+      if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(txt).then(() => toast(msg, 'success')).catch(() => fbCopy(txt, msg));
+      else fbCopy(txt, msg);
+    }
+    function fbCopy(txt, msg) {
+      const ta = document.createElement('textarea'); ta.value = txt; ta.style.position = 'fixed'; ta.style.left = '-9999px';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); toast(msg, 'success'); } catch (e) { toast('請手動複製', 'error'); }
+      ta.remove();
+    }
+    function dl(content, filename, mime = 'text/plain;charset=utf-8') {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = filename; document.body.appendChild(a); a.click();
+      setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 100);
+      toast(`已下載 ${filename}`, 'success');
+    }
+    function getTopic(id) { return state.topics.find(t => t.id === id); }
+    function getActiveDoc() { let d = state.docs.find(x => x.id === state.activeDocId) || state.docs[0]; state.activeDocId = d.id; return d; }
+    function allTags() {
+      const s = new Set();
+      getActiveDoc().paragraphs.forEach(p => (p.tags || []).forEach(t => s.add(t)));
+      return Array.from(s).sort((a, b) => a.localeCompare(b, 'zh-Hant'));
+    }
+    function countWords(t) {
+      const cjk = ((t || '').match(/[\u4e00-\u9fff\u3400-\u4dbf]/g) || []).length;
+      const eng = ((t || '').replace(/[\u4e00-\u9fff\u3400-\u4dbf]/g, ' ').match(/[a-zA-Z0-9_'-]+/g) || []).length;
+      return cjk + eng;
+    }
+    function detectLang(text) {
+      const cjk = ((text || '').match(/[\u4e00-\u9fff]/g) || []).length;
+      const lat = ((text || '').match(/[a-zA-Z]/g) || []).length;
+      return cjk > lat * 0.25 ? 'zh' : 'en';
+    }
+    function splitSentences(text) {
+      const src = String(text || '');
+      const result = [];
+      const re = /[^。！？.!?]+[。！？.!?]+|[^。！？.!?]+$/g;
+      let m;
+      while ((m = re.exec(src)) !== null) {
+        const raw = m[0];
+        const trimmed = raw.trim();
+        if (trimmed.length < 4) continue;
+        const leadSpace = raw.indexOf(trimmed);
+        result.push({ text: trimmed, start: m.index + leadSpace, end: m.index + leadSpace + trimmed.length });
+      }
+      return result;
+    }
+
+    // ======================== DEEP AI GRAMMAR, EVALUATION & SENTENCE REWRITE ENGINE ========================
+    const EN_RULES = [
+      // Contractions
+      [/\bdon't\b/gi, 'do not', '學術用詞', 'medium', '正式學術寫作避免使用縮寫（contractions），應展開為「do not」。'],
+      [/\bdoesn't\b/gi, 'does not', '學術用詞', 'medium', '建議展開縮寫為「does not」。'],
+      [/\bdidn't\b/gi, 'did not', '學術用詞', 'medium', '建議展開縮寫為「did not」。'],
+      [/\bcan't\b/gi, 'cannot', '學術用詞', 'medium', '建議展開縮寫為「cannot」（連寫）。'],
+      [/\bwon't\b/gi, 'will not', '學術用詞', 'medium', '建議展開縮寫為「will not」。'],
+      [/\bisn't\b/gi, 'is not', '學術用詞', 'medium', '建議展開縮寫為「is not」。'],
+      [/\baren't\b/gi, 'are not', '學術用詞', 'medium', '建議展開縮寫為「are not」。'],
+      [/\bit's\b/gi, 'it is', '學術用詞', 'medium', '建議展開縮寫為「it is」。'],
+      [/\bwe're\b/gi, 'we are', '學術用詞', 'medium', '建議展開縮寫為「we are」。'],
+      // Grammar & uncountable nouns
+      [/\binformations\b/gi, 'information', '語法錯誤', 'high', '「information」為不可數名詞，不可加複數 -s。'],
+      [/\bevidences\b/gi, 'evidence', '語法錯誤', 'high', '「evidence」為不可數名詞，指多項證據可用 pieces of evidence。'],
+      [/\bresearchs\b/gi, 'research', '語法錯誤', 'high', '「research」為不可數名詞，複數概念建議改用 studies 或 prior research。'],
+      [/\bliteratures\b/gi, 'literature', '語法錯誤', 'high', '指整體學術文獻時「literature」通常作不可數名詞。'],
+      [/\bdiscuss about\b/gi, 'discuss', '語法錯誤', 'high', '「discuss」是及物動詞，後面不需加介系詞 about。'],
+      [/\bemphasize on\b/gi, 'emphasize', '語法錯誤', 'high', '「emphasize」直接接受詞，不可加 on。'],
+      [/\bcomprise of\b/gi, 'comprise', '語法錯誤', 'high', '主動語態中「comprise」不需加 of（可用 consist of 替代）。'],
+      [/\bstudents spends\b/gi, 'students spend', '語法錯誤', 'high', '複數主詞（students）須搭配原形動詞 spend，請修正主謂一致。'],
+      [/\bPrior studies shows\b/gi, 'Prior studies show', '語法錯誤', 'high', '複數主詞（Prior studies）應搭配原形動詞 show。'],
+      [/\bstudies shows\b/gi, 'studies show', '語法錯誤', 'high', '複數主詞應搭配動詞原形 show。'],
+      [/\btemplates helps\b/gi, 'templates help', '語法錯誤', 'high', '複數主詞（templates）應搭配動詞原形 help。'],
+      [/\bresults indicates\b/gi, 'results indicate', '語法錯誤', 'high', '複數主詞（results）應搭配動詞原形 indicate。'],
+      [/\bresults shows\b/gi, 'results show', '語法錯誤', 'high', '複數主詞應搭配動詞原形 show。'],
+      [/\bdata shows\b/gi, 'data show', '語法錯誤', 'high', '在嚴謹學術期刊中「data」常作複數名詞，建議搭配 show。'],
+      [/\bthe study suggest\b/gi, 'the study suggests', '語法錯誤', 'high', '單數第三人稱主詞應搭配 suggests。'],
+      [/,\s*however,\s*/gi, '; however, ', '標點格式', 'high', '逗號拼接句（comma splice）：however 連接兩完整子句時，前方須用分號「;」或改分兩句。'],
+      [/\s{2,}/g, ' ', '標點格式', 'low', '偵測到連續多餘空白。'],
+      // Formal register
+      [/\bNowadays,\s*/gi, 'Currently, ', '學術用詞', 'medium', '「Nowadays」偏口語，建議改用 Currently、In recent years 或 Recently。'],
+      [/\ba lot of\b/gi, 'numerous', '學術用詞', 'medium', '「a lot of」非正式，建議改用 numerous、substantial 或 extensive。'],
+      [/\blots of\b/gi, 'numerous', '學術用詞', 'medium', '建議改用 numerous 或 considerable。'],
+      [/\bvery big amount of\b/gi, 'a substantial amount of', '學術用詞', 'medium', '「very big」過於口語，建議改為 substantial 或 considerable。'],
+      [/\bvery big\b/gi, 'substantial', '學術用詞', 'medium', '建議改用精確詞彙 substantial 或 significant。'],
+      [/\bvery important\b/gi, 'critical', '學術用詞', 'medium', '建議改用 critical、pivotal 或 essential。'],
+      [/\bvery good\b/gi, 'effective', '學術用詞', 'medium', '建議改用 effective、robust 或 rigorous。'],
+      [/\bgood synthesis\b/gi, 'coherent synthesis', '學術用詞', 'medium', '「good」缺乏學術精確性，建議改為 coherent 或 systematic。'],
+      [/\bfind out\b/gi, 'identify', '學術用詞', 'medium', '片語動詞偏口語，建議改為 identify 或 determine。'],
+      [/\bAlso,\s+/gi, 'Furthermore, ', '學術用詞', 'low', '句首「Also,」略偏口語，建議改用 Furthermore,、Moreover, 或 Additionally,。'],
+      [/\bhard to maintain\b/gi, 'challenging to maintain', '學術用詞', 'low', '建議改用較具學術正式感的「challenging to maintain」。'],
+      [/\bclear method\b/gi, 'systematic methodology', '學術用詞', 'low', '可強化為「systematic methodology」或「structured approach」。'],
+      [/\b(And|But|So)\s+/g, (m) => m[1] === 'And' ? 'Furthermore, ' : m[1] === 'But' ? 'However, ' : 'Therefore, ', '學術用詞', 'medium', '句首避免直接使用 And / But / So，改用正式轉折詞。'],
+      // Conciseness
+      [/\bin order to\b/gi, 'to', '冗詞精簡', 'low', '「in order to」可直接精簡為「to」。'],
+      [/\bdue to the fact that\b/gi, 'because', '冗詞精簡', 'low', '可簡化為「because」。'],
+      [/\bat this point in time\b/gi, 'currently', '冗詞精簡', 'low', '可簡化為「currently」。'],
+      [/\bhas the ability to\b/gi, 'can', '冗詞精簡', 'low', '可簡化為「can」。'],
+      [/\brepeat again\b/gi, 'repeat', '冗詞精簡', 'low', 'repeat 已含重複之意，不需再加 again。']
+    ];
+
+    const ZH_RULES = [
+      [/其實/g, '實際上', '學術用詞', 'medium', '「其實」偏口語，建議改用「實際上」或「實則」。'],
+      [/很多/g, '大量', '學術用詞', 'medium', '「很多」較模糊，建議改為「大量」、「眾多」或提供數據。'],
+      [/非常/g, '極為', '學術用詞', 'low', '「非常」屬主觀強化詞，建議改為「極為」或「高度」。'],
+      [/覺得/g, '認為', '學術用詞', 'medium', '「覺得」偏主觀日常，建議改為「認為」、「觀察到」或「指出」。'],
+      [/然後/g, '繼而', '學術用詞', 'medium', '「然後」屬口語連接，建議改用「繼而」、「隨後」或「進而」。'],
+      [/弄清楚/g, '釐清', '學術用詞', 'medium', '「弄清楚」偏口語，學術用語宜用「釐清」或「辨明」。'],
+      [/好處/g, '優勢', '學術用詞', 'medium', '建議改用「優勢」、「效益」或「貢獻」。'],
+      [/缺點/g, '局限性', '學術用詞', 'low', '學術語境建議改用「局限性」或「不足」。'],
+      [/。{2,}/g, '。', '標點格式', 'high', '偵測到連續重複句號「。。」，應保留單一句號。'],
+      [/，{2,}/g, '，', '標點格式', 'high', '偵測到連續重複逗號「，，」，應保留單一逗號。'],
+      [/因為([^。]{2,35}?)，?所以/g, (m) => m[0].replace(/^因為/, '由於').replace(/，?所以$/, '，因此'), '冗詞精簡', 'low', '建議避免口語成對「因為⋯⋯所以」，改用「由於⋯⋯，因此⋯⋯」更嚴謹。'],
+      [/但是(?![，、])/g, '然而，', '學術用詞', 'low', '段落轉折建議以「然而，」取代口語「但是」。'],
+      [/所以(?![以])/g, '因此，', '學術用詞', 'low', '因果推論建議改用「因此，」或「據此，」。'],
+      [/的時候/g, '時', '冗詞精簡', 'low', '「的時候」略顯冗贅，建議簡化為「⋯⋯時」。'],
+      [/浪費(?=很多|大量)/g, '耗費', '學術用詞', 'low', '建議改用較客觀中性的動詞「耗費」。'],
+      [/大家/g, '研究者', '學術用詞', 'medium', '「大家」過於口語泛稱，建議明確指稱「研究者」或「學者」。']
+    ];
+
+    function applyRulesToText(src, respectIgnore = true) {
+      const issues = [];
+      let seq = 1;
+      const push = item => {
+        const key = `${item.cat}_${item.index}_${item.match}`;
+        if (respectIgnore && ui.ignoredKeys.has(key)) return;
+        issues.push({ id: `i${seq++}`, key, ...item });
+      };
+      const scan = (re, rep, cat, sev, exp, autoFix = true) => {
+        re.lastIndex = 0; let m;
+        while ((m = re.exec(src)) !== null) {
+          // Skip sentence-start And/But/So if not actually at sentence start
+          if (cat === '學術用詞' && /^(And|But|So)\s+$/.test(m[0])) {
+            const prev = m.index > 0 ? src.slice(Math.max(0, m.index - 2), m.index) : '. ';
+            if (!/(^|[.!?]\s*)$/.test(prev)) continue;
+          }
+          const r = typeof rep === 'function' ? rep(m) : rep;
+          push({ cat, severity: sev, match: m[0], index: m.index, replacement: r, explanation: exp, autoFix });
+        }
+      };
+      EN_RULES.forEach(([re, rep, cat, sev, exp]) => scan(re, rep, cat, sev, exp));
+      ZH_RULES.forEach(([re, rep, cat, sev, exp]) => scan(re, rep, cat, sev, exp));
+      return issues;
+    }
+
+    function analyzeParagraph(para) {
+      const src = String(para?.text || '');
+      if (!src.trim()) {
+        return { lang: 'en', issues: [], scores: { overall: 0, grammar: 0, academic: 0, cohesion: 0, conciseness: 0, citation: 0 }, tier: '空白段落', strengths: [], weaknesses: ['尚未輸入內容，請開始撰寫或插入學術句型。'], nextSteps: ['輸入 2–4 句論述並加上 [@citeKey] 引用。'], rewritten: '', fixableCount: 0, sentenceSuggestions: [] };
+      }
+
+      const lang = detectLang(src);
+      const issues = applyRulesToText(src, true);
+
+      // Citation check
+      const hasCite = /\[[^\[\]]*@[a-zA-Z0-9_]+[^\[\]]*\]/.test(src);
+      const claims = /(Prior studies|Previous research|Researchers argue|recent scholarship|既有研究指出|既有研究顯示|過去研究認為)/i;
+      if (claims.test(src) && !hasCite) {
+        const cm = src.match(claims);
+        issues.push({
+          id: 'i_cite', key: `引用規範_${cm.index}`, cat: '引用規範', severity: 'high',
+          match: cm[0], index: cm.index, replacement: '', autoFix: false,
+          explanation: '此句宣稱引述「既有研究」，但段落中缺少 [@citeKey] 文獻來源標記。請前往「引用與資料」分頁補上對應文獻。'
+        });
+      }
+
+      // Check long sentences
+      const sents = splitSentences(src);
+      sents.forEach(st => {
+        const wc = countWords(st.text);
+        if ((lang === 'en' && wc > 42) || (lang === 'zh' && wc > 85)) {
+          issues.push({
+            id: `i_len_${st.start}`, key: `可讀性_${st.start}`, cat: '可讀性', severity: 'low',
+            match: st.text.slice(0, 28) + '…', index: st.start, replacement: '', autoFix: false,
+            explanation: `此句長度偏高（${wc} ${lang === 'en' ? '詞' : '字'}），建議拆分為兩句以降低審稿人閱讀負荷。`
+          });
+        }
+      });
+
+      issues.sort((a, b) => a.index - b.index);
+
+      // Non-overlapping auto-fix rewrite
+      let rewritten = src;
+      const fixable = issues.filter(i => i.autoFix && i.replacement && i.replacement !== i.match);
+      const nonOverlap = [];
+      let lastEnd = -1;
+      fixable.forEach(i => {
+        if (i.index >= lastEnd) { nonOverlap.push(i); lastEnd = i.index + i.match.length; }
+      });
+      for (let k = nonOverlap.length - 1; k >= 0; k--) {
+        const it = nonOverlap[k];
+        rewritten = rewritten.slice(0, it.index) + it.replacement + rewritten.slice(it.index + it.match.length);
+      }
+
+      // Structural signals for 5-dimension evaluation
+      const transitions = lang === 'en'
+        ? (src.match(/\b(However|Furthermore|Moreover|Additionally|Therefore|Consequently|In contrast|Specifically|Nevertheless|Notably|Building upon)\b/gi) || []).length
+        : (src.match(/(然而|此外|因此|進一步|相較於|綜上所述|與此同時|換言之|具體而言|儘管|同時|值得注意的是)/g) || []).length;
+      const hedging = lang === 'en'
+        ? (src.match(/\b(may|might|suggests?|indicates?|appears?|potentially|tends? to|likely)\b/gi) || []).length
+        : (src.match(/(顯示|指出|可能|傾向|有助於|建議|暗示)/g) || []).length;
+
+      const byCat = c => issues.filter(i => i.cat === c).length;
+      const scores = {
+        grammar: Math.max(35, 100 - byCat('語法錯誤') * 14 - byCat('標點格式') * 6),
+        academic: Math.max(35, 100 - byCat('學術用詞') * 9),
+        cohesion: Math.min(100, Math.max(48, 62 + transitions * 12 + (sents.length >= 2 && sents.length <= 6 ? 12 : 0))),
+        conciseness: Math.max(45, 100 - byCat('冗詞精簡') * 11 - byCat('可讀性') * 8),
+        citation: hasCite ? 98 : (byCat('引用規範') > 0 ? 45 : 70)
+      };
+      scores.overall = Math.round((scores.grammar * 0.28 + scores.academic * 0.24 + scores.cohesion * 0.18 + scores.conciseness * 0.14 + scores.citation * 0.16));
+      const tier = scores.overall >= 90 ? '投稿級水準' : scores.overall >= 78 ? '良好（微調即可）' : scores.overall >= 62 ? '需系統潤飾' : '草稿待大幅修改';
+
+      const strengths = [];
+      const weaknesses = [];
+      const nextSteps = [];
+      if (byCat('語法錯誤') === 0) strengths.push('未偵測到明顯主謂一致或不可數名詞語法錯誤。');
+      if (transitions >= 1) strengths.push(`段落具備 ${transitions} 處學術銜接／轉折詞，論述脈絡清晰。`);
+      if (hasCite) strengths.push('已包含結構化引用標記 [@key]，具備實證支撐。');
+      if (hedging >= 1) strengths.push('有適當使用保留語氣（hedging），符合學術審慎表達。');
+      if (!strengths.length) strengths.push('段落主題明確，已形成可進一步精修的初稿骨幹。');
+
+      if (byCat('語法錯誤') > 0) { weaknesses.push(`發現 ${byCat('語法錯誤')} 處語法錯誤（如主謂一致、不可數名詞或逗號拼接句）。`); nextSteps.push('優先至「語法與提示」分頁一鍵套用所有紅色語法修正。'); }
+      if (byCat('學術用詞') > 0) { weaknesses.push(`發現 ${byCat('學術用詞')} 處偏口語或縮寫用法，降低論文專業度。`); nextSteps.push('參考「推薦句子」分頁切換為「正式期刊版」表達。'); }
+      if (byCat('引用規範') > 0) { weaknesses.push('有提及「既有研究／Prior studies」，但未標註具體文獻來源。'); nextSteps.push('切換至「引用與資料」分頁插入相關論文 [@citeKey]。'); }
+      if (transitions === 0 && sents.length >= 2) { weaknesses.push('句子之間缺乏明確的邏輯轉折詞（如 However / Furthermore / 然而 / 因此）。'); nextSteps.push('在第二或第三句句首加入銜接詞以強化段落連貫性。'); }
+      if (!nextSteps.length) nextSteps.push('建議可複製潤飾 Prompt 或連線外部 LLM，再針對領域專有名詞做最終語氣微調。');
+
+      // Generate sentence-by-sentence recommended rewrites
+      const sentenceSuggestions = sents.map((st, idx) => {
+        const sIssues = applyRulesToText(st.text, false);
+        // Apply auto-fix to produce clean concise version
+        let clean = st.text;
+        const sf = sIssues.filter(x => x.autoFix && x.replacement && x.replacement !== x.match);
+        const no = []; let le = -1;
+        sf.forEach(x => { if (x.index >= le) { no.push(x); le = x.index + x.match.length; } });
+        for (let k = no.length - 1; k >= 0; k--) {
+          const it = no[k];
+          clean = clean.slice(0, it.index) + it.replacement + clean.slice(it.index + it.match.length);
+        }
+        const recs = [];
+        if (lang === 'en') {
+          recs.push({ style: '精簡修正版 (Concise)', text: clean });
+          const formal = clean
+            .replace(/^Currently,\s*/i, 'In recent scholarly discourse, ')
+            .replace(/\bsave time\b/gi, 'reduce administrative overhead')
+            .replace(/\borganizing literature\b/gi, 'synthesizing heterogeneous literature')
+            .replace(/\bconnecting extraction with writing\b/gi, 'integrating evidence extraction into the drafting workflow')
+            .replace(/\bstill hard to maintain\b/gi, 'often difficult to scale and maintain');
+          if (formal !== clean) recs.push({ style: '高正式度期刊版 (Formal)', text: formal });
+          if (idx > 0 && !/^(However|Furthermore|Moreover|Consequently|Therefore|In contrast|Specifically)/i.test(clean)) {
+            recs.push({ style: '銜接強化版 (Cohesive)', text: `Building on this observation, ${clean.charAt(0).toLowerCase() + clean.slice(1)}` });
+          } else if (!hasCite && /(studies|research|templates)/i.test(clean)) {
+            recs.push({ style: '補齊引用版 (Evidence-Ready)', text: clean.replace(/\.$/, '') + ' [@citeKey].' });
+          }
+        } else {
+          recs.push({ style: '精簡修正版 (Concise)', text: clean });
+          const formalZh = clean
+            .replace(/實際上在寫/g, '綜觀當前')
+            .replace(/不知道怎麼/g, '難以系統性')
+            .replace(/很明顯/g, '尤為顯著')
+            .replace(/變成流水帳/g, '流於逐篇羅列')
+            .replace(/切換視窗還是會/g, '工具切換仍將');
+          if (formalZh !== clean) recs.push({ style: '高正式度期刊版 (Formal)', text: formalZh });
+          if (idx > 0 && !/^(然而|此外|因此|進一步|據此|與此同時)/.test(clean)) {
+            recs.push({ style: '銜接強化版 (Cohesive)', text: `進一步而言，${clean}` });
+          } else if (!hasCite && /既有研究|研究指出/.test(clean)) {
+            recs.push({ style: '補齊引用版 (Evidence-Ready)', text: clean.replace(/。$/, '') + ' [@citeKey]。' });
+          }
+        }
+        return { index: idx + 1, original: st.text, start: st.start, end: st.end, issueCount: sIssues.length, recs };
+      });
+
+      return { lang, issues, scores, tier, strengths, weaknesses, nextSteps, rewritten, fixableCount: nonOverlap.length, sentenceSuggestions };
+    }
+
+    function renderAnnotatedHtml(text, issues, aiHits = []) {
+      if (!text) return '<span class="text-[var(--muted-foreground)]">（空白段落）</span>';
+      const marks = [];
+      (issues || []).forEach(i => {
+        if (i.index >= 0 && i.match) {
+          marks.push({ index: i.index, len: i.match.length, cls: i.severity === 'high' ? 'mark-high' : i.severity === 'medium' ? 'mark-medium' : 'mark-low', title: `${i.cat}：${i.explanation}${i.replacement ? ' → 建議：' + i.replacement : ''}`, prio: 2 });
+        }
+      });
+      (aiHits || []).forEach(h => {
+        if (h.index >= 0 && h.match) {
+          marks.push({ index: h.index, len: h.match.length, cls: 'mark-ai', title: `AI 味套語：${h.reason}${h.replacement ? ' → 建議：' + h.replacement : ' → 建議刪除'}`, prio: 1 });
+        }
+      });
+      marks.sort((a, b) => a.index - b.index || b.prio - a.prio || b.len - a.len);
+      let out = '', cur = 0;
+      marks.forEach(m => {
+        if (m.index < cur) return;
+        out += esc(text.slice(cur, m.index));
+        out += `<span class="${m.cls}" title="${esc(m.title)}">${esc(text.slice(m.index, m.index + m.len))}</span>`;
+        cur = m.index + m.len;
+      });
+      out += esc(text.slice(cur));
+      return out.replace(/\n/g, '<br/>');
+    }
+
+    async function runOptionalLLM(para) {
+      const cfg = state.aiConfig;
+      if (!cfg || cfg.mode !== 'api' || !cfg.endpoint) {
+        toast('尚未設定外部 LLM API，目前使用內建本機 AI 評價引擎', 'info');
+        return;
+      }
+      ui.llmLoading = true; renderRightOnly(para);
+      const sys = 'You are an expert doctoral dissertation editor. Respond ONLY in Traditional Chinese Markdown with: 1) 總體評分與評價 2) 逐條語法/用詞修改提示 3) 3 句推薦改寫句子。';
+      const usr = `研究主題：${getTopic(para.topicId)?.name || '未指定'}\n段落角色：${para.role}\n\n待檢查段落：\n${para.text}`;
+      try {
+        const headers = { 'Content-Type': 'application/json' };
+        if (cfg.apiKey) headers['Authorization'] = `Bearer ${cfg.apiKey}`;
+        const r = await fetch(cfg.endpoint, {
+          method: 'POST', headers,
+          body: JSON.stringify({ model: cfg.model || 'llama3.1', messages: [{ role: 'system', content: sys }, { role: 'user', content: usr }], temperature: 0.25 })
+        });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const data = await r.json();
+        ui.llmResult = data.choices?.[0]?.message?.content || '（無回應內容）';
+        toast('已完成外部 LLM 深度評價', 'success');
+      } catch (e) {
+        ui.llmResult = '⚠ 目前環境可能因安全性設定（CSP/CORS）或金鑰問題無法直連外部 LLM。\n\n你可以：\n1. 將此 HTML 檔下載至本機電腦以瀏覽器開啟，再連線 Ollama 或 OpenAI 相容端點。\n2. 直接點擊「複製專業編輯 Prompt」貼至你常用的 AI 工具。\n3. 繼續使用下方已即時運行的內建 AI 評價與語法引擎。';
+        toast('無法連線外部 LLM，已保留內建 AI 分析', 'error');
+      }
+      ui.llmLoading = false; renderRightOnly(para);
+    }
+
+    // ======================== AI DETECTOR (AI 味偵測器) ========================
+    const EN_AI_CLICHES = [
+      [/\bin today's rapidly evolving\b/gi, (m) => /^[A-Z]/.test(m[0]) ? 'In current' : 'in current', '「in today\'s rapidly evolving」是典型 AI 開場套語，建議直接寫具體時間脈絡或「in current」。'],
+      [/\bit is worth noting that\b/gi, 'notably,', 'AI 高頻緩衝句，直接陳述重點更有學者判斷力。'],
+      [/\bit is important to note that\b/gi, 'importantly,', '典型 AI 墊詞，建議精簡或直接切入主論點。'],
+      [/\bdelves? into\b/gi, (m) => m[0].toLowerCase().startsWith('delves') ? 'examines' : 'examine', '「delve into」是 LLM 最具代表性的高頻詞之一，建議改用 examines / analyzes / investigates。'],
+      [/\bintricate tapestry\b/gi, 'interconnected structure', '「intricate tapestry」屬於典型的 AI 文學化修辭，學術論文宜用具體名詞。'],
+      [/\btapestry\b/gi, 'network', '學術寫作建議避免比喻詞「tapestry」。'],
+      [/\bplay(s|ed)? a pivotal role\b/gi, (m) => m[1] === 's' ? 'matters' : m[1] === 'ed' ? 'mattered' : 'matter', '「play a pivotal role」屬 AI 空泛強調句，建議改用具體動詞（或先精簡為 matter，再補充實際影響）。'],
+      [/\bplay(s|ed)? a crucial role\b/gi, (m) => m[1] === 's' ? 'matters' : m[1] === 'ed' ? 'mattered' : 'matter', '建議具體描述因果影響而非使用「crucial role」。'],
+      [/\bserve(s|d)? as a testament to\b/gi, (m) => m[1] === 's' ? 'reflects' : m[1] === 'd' ? 'reflected' : 'reflect', '「testament to」為 LLM 高度偏好修辭，改用 reflect / indicate 更中性。'],
+      [/\bsheds? light on\b/gi, (m) => m[0].toLowerCase().startsWith('sheds') ? 'clarifies' : 'clarify', '「shed light on」出現頻率過高，建議改用 clarifies / reveals / explains。'],
+      [/\bacademic landscape\b/gi, 'research domain', '「landscape」為 AI 高頻抽象詞，建議改為具體領域名稱。'],
+      [/\bunderscore(s|d)?\b/gi, (m) => m[1] === 's' ? 'highlights' : m[1] === 'd' ? 'highlighted' : 'highlight', 'AI 偏愛用 underscore，交替使用 highlight / show / point to 更自然。'],
+      [/\bfoster(s)?\b/gi, (m) => m[1] === 's' ? 'supports' : 'support', '建議改用更平實具體的 support / enable。'],
+      [/\bseamless(?:ly)?\b/gi, 'direct', '「seamless」偏行銷與 AI 腔調，建議改用 direct / integrated。'],
+      [/\bmultifaceted\b/gi, 'complex', 'AI 高頻形容詞，建議直接拆解列出具體面向。'],
+      [/\bholistic\b/gi, 'integrated', '「holistic」易顯空泛，建議改用 integrated / systematic。'],
+      [/\bcomprehensive\b/gi, 'thorough', '若未明確界定範圍，避免頻繁使用「comprehensive」。'],
+      [/\bnuanced\b/gi, 'fine-grained', 'AI 愛用 nuanced 製造深度感，建議具體說明細微差異。'],
+      [/\bleveraging\b/gi, 'using', '「leveraging」偏商管與 AI 腔調，學術論文常直接寫 using / applying。'],
+      [/\bcrucial\b/gi, 'essential', '建議適度替換高頻詞 crucial 或補充影響程度證據。'],
+      [/\bpave(?:s|d)? the way for\b/gi, 'enable', '典型結尾套語，建議改用更具體的 enable / motivate。'],
+      [/\ba plethora of\b/gi, 'numerous', '「plethora」過於刻意華麗，是 LLM 常見痕跡。'],
+      [/\bnot only\s+/gi, '', '「not only... but also...」對稱模板在 AI 文本中密度極高，建議改用直接並列或因果句。'],
+      [/,?\s*\bbut also\b/gi, ' and', '搭配「not only... but also...」的對稱結構，建議簡化為並列句。']
+    ];
+
+    const ZH_AI_CLICHES = [
+      [/值得注意的是[，,]?/g, '', '中文 LLM 最具代表性的過渡墊詞，可直接刪去或改為具體說明。'],
+      [/不可否認[，,]?/g, '', '空泛語氣強化詞，建議直接呈現證據與論點。'],
+      [/扮演著至關重要的角色/g, '具有關鍵影響', '典型翻譯腔與 AI 套語，建議直接寫出具體機制。'],
+      [/至關重要/g, '關鍵', 'AI 高頻形容詞，宜降低密度。'],
+      [/賦能/g, '支援', '「賦能」屬 AI/商業熱詞，建議改用較傳統嚴謹的「支援」或「協助」。'],
+      [/深度探討/g, '探討', '常見 AI 標題與摘要誇飾詞，建議直接說明研究方法。'],
+      [/全面剖析/g, '分析', '誇飾詞彙，建議改為具體分析範圍。'],
+      [/雙刃劍/g, '同時具正負效應', '陳腐比喻，AI 討論段落出現頻率極高。'],
+      [/提供了寶貴的見解/g, '提供實證線索', '典型 AI 結語套語，建議改為說明「究竟揭示了什麼」。'],
+      [/深刻揭示/g, '指出', '語氣過於渲染，學術寫作宜克制客觀。'],
+      [/錯綜複雜/g, '複雜', '偏文學化的 AI 高頻修飾語。'],
+      [/帶來了深遠的影響/g, '產生明顯影響', '空泛結論句，建議指明影響對象與程度。'],
+      [/鋪平道路/g, '奠定基礎', 'AI 結尾常見比喻。'],
+      [/顯而易見[，,]?/g, '', '武斷表述，學術論文應以證據支撐而非宣稱顯而易見。'],
+      [/毫無疑問[，,]?/g, '', '語氣過於絕對，缺乏學術保留（hedging）。'],
+      [/總而言之[，,]?/g, '綜上，', '高頻 AI 結論開頭，建議偶爾直接總結核心發現。']
+    ];
+
+    function detectAiTaste(text) {
+      const src = String(text || '').trim();
+      if (!src) return { aiScore: 0, tier: '空白段落', lang: 'en', hits: [], metrics: { cliche: 0, uniformity: 0, opener: 0, abstractness: 0, symmetry: 0 }, sentenceHeat: [], humanRewrite: '', stats: { cv: 0, avgLen: 0, hasEvidence: false } };
+
+      const lang = detectLang(src);
+      const rawHits = [];
+      let hIdx = 1;
+      const scan = (re, rep, reason) => {
+        re.lastIndex = 0; let m;
+        while ((m = re.exec(src)) !== null) {
+          const r = typeof rep === 'function' ? rep(m) : rep;
+          rawHits.push({ id: `ai_${hIdx++}`, match: m[0], index: m.index, replacement: r, reason });
+        }
+      };
+      EN_AI_CLICHES.forEach(([re, rep, rsn]) => scan(re, rep, rsn));
+      ZH_AI_CLICHES.forEach(([re, rep, rsn]) => scan(re, rep, rsn));
+      // Sort by start index, preferring longer match when equal, then deduplicate overlaps
+      rawHits.sort((a, b) => a.index - b.index || b.match.length - a.match.length);
+      const hits = [];
+      let prevEnd = -1;
+      rawHits.forEach(h => { if (h.index >= prevEnd) { hits.push(h); prevEnd = h.index + h.match.length; } });
+
+      // Stylometrics: sentence length burstiness (CV = std / mean)
+      const sents = splitSentences(src);
+      const lens = sents.map(s => countWords(s.text));
+      const mean = lens.length ? lens.reduce((a, b) => a + b, 0) / lens.length : 0;
+      const variance = lens.length ? lens.reduce((a, b) => a + (b - mean) ** 2, 0) / lens.length : 0;
+      const cv = mean > 0 ? Math.sqrt(variance) / mean : 0;
+      // Low CV (<0.22) across >=3 sentences is a strong uniformity signal
+      const uniformityScore = sents.length >= 3 ? Math.round(Math.max(0, Math.min(100, (0.45 - cv) / 0.35 * 100))) : 20;
+
+      // Opener repetition
+      const openers = sents.map(s => {
+        const w = lang === 'en' ? (s.text.match(/^[A-Za-z]+/) || [''])[0].toLowerCase() : s.text.slice(0, 2);
+        return w;
+      });
+      const roboticOpeners = lang === 'en'
+        ? openers.filter(o => ['furthermore', 'moreover', 'additionally', 'consequently', 'ultimately', 'overall'].includes(o)).length
+        : openers.filter(o => ['此外', '同時', '總而', '綜上', '值得', '不可', '換言', '總之'].includes(o)).length;
+      const uniqueOpenerRatio = openers.length ? new Set(openers).size / openers.length : 1;
+      const openerScore = Math.min(100, Math.round(roboticOpeners * 24 + (1 - uniqueOpenerRatio) * 55));
+
+      // Concrete evidence check (numbers, %, years, [@cite])
+      const hasNumbers = /\d+(\.\d+)?%?/.test(src);
+      const hasCite = /\[[^\[\]]*@[a-zA-Z0-9_]+[^\[\]]*\]/.test(src);
+      const abstractScore = (hasNumbers ? 0 : 40) + (hasCite ? 0 : 40) + (hits.length >= 3 ? 20 : hits.length * 6);
+
+      // Symmetry / template check
+      const symHits = hits.filter(h => /not only|不僅|testament|pivotal|crucial role|扮演著|雙刃劍/i.test(h.match)).length;
+      const symmetryScore = Math.min(100, symHits * 35);
+
+      const wordTotal = Math.max(10, countWords(src));
+      const clicheDensity = hits.length / (wordTotal / 50); // hits per 50 words
+      const clicheScore = Math.min(100, Math.round(clicheDensity * 28));
+
+      const aiScore = Math.min(99, Math.max(5, Math.round(
+        clicheScore * 0.44 +
+        uniformityScore * 0.16 +
+        openerScore * 0.15 +
+        Math.min(100, abstractScore) * 0.15 +
+        symmetryScore * 0.10
+      )));
+
+      const tier = aiScore >= 70 ? '高度 AI 味（強烈建議改寫）' : aiScore >= 45 ? '中度 AI 味（建議去除套語）' : aiScore >= 25 ? '輕微 AI 味（可微調語氣）' : '自然學術語氣（低 AI 味）';
+
+      // Per-sentence heat map
+      const sentenceHeat = sents.map((st, idx) => {
+        const sHits = hits.filter(h => h.index >= st.start && h.index < st.end);
+        const sOpener = roboticOpeners > 0 && /^(Furthermore|Moreover|Additionally|In today's|It is worth|值得注意的是|不可否認|此外|總而言之)/i.test(st.text);
+        const sScore = Math.min(98, Math.max(8, sHits.length * 26 + (sOpener ? 18 : 0) + (hasCite || /\d/.test(st.text) ? 0 : 12)));
+        return { index: idx + 1, text: st.text, score: sScore, matches: sHits.map(h => h.match) };
+      });
+
+      // One-click humanizing rewrite (non-overlapping replacements)
+      let humanRewrite = src;
+      const no = []; let le = -1;
+      hits.forEach(h => { if (h.index >= le) { no.push(h); le = h.index + h.match.length; } });
+      for (let k = no.length - 1; k >= 0; k--) {
+        const it = no[k];
+        humanRewrite = humanRewrite.slice(0, it.index) + it.replacement + humanRewrite.slice(it.index + it.match.length);
+      }
+      humanRewrite = humanRewrite.replace(/\s{2,}/g, ' ').replace(/\s+([,.;])/g, '$1').trim();
+
+      return {
+        aiScore, tier, lang, hits,
+        metrics: {
+          cliche: clicheScore,
+          uniformity: uniformityScore,
+          opener: openerScore,
+          abstractness: Math.min(100, abstractScore),
+          symmetry: symmetryScore
+        },
+        sentenceHeat,
+        humanRewrite,
+        stats: { cv: Number(cv.toFixed(2)), avgLen: Math.round(mean), hasEvidence: hasNumbers || hasCite }
+      };
+    }
+
+    // ======================== RENDERING ========================
+    function getFilteredParas() {
+      const doc = getActiveDoc();
+      const q = ui.query.trim().toLowerCase();
+      return doc.paragraphs.filter(p => {
+        if (ui.topicFilter !== 'all' && p.topicId !== ui.topicFilter && !(p.secondaryTopicIds || []).includes(ui.topicFilter)) return false;
+        if (ui.tagFilter !== 'all' && !(p.tags || []).includes(ui.tagFilter)) return false;
+        if (ui.statusFilter !== 'all' && p.status !== ui.statusFilter) return false;
+        if (q) {
+          const hay = `${p.label} ${p.text} ${p.role} ${(p.tags || []).join(' ')} ${getTopic(p.topicId)?.name || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderRightPanelHtml(para, analysis) {
+      if (!para) return '';
+      if (ui.rightTab === 'aidetect') {
+        const det = detectAiTaste(para.text);
+        const col = det.aiScore >= 70 ? '--error' : det.aiScore >= 45 ? '--warning' : det.aiScore >= 25 ? '--link' : '--success';
+        return `
+          <div class="space-y-3.5 text-xs">
+            <div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--border)] flex items-center justify-between gap-3">
+              <div>
+                <div class="text-[var(--muted-foreground)]">AI 味指數（啟發式語言分析）</div>
+                <div class="text-sm font-bold mt-0.5">${esc(det.tier)}</div>
+              </div>
+              <div class="text-3xl font-bold mono-num" style="color:var(${col})">${det.aiScore}%</div>
+            </div>
+
+            <div class="w-full h-2.5 rounded-full bg-[var(--content)] overflow-hidden border border-[var(--border)]">
+              <div class="h-full rounded-full transition-all" style="width:${det.aiScore}%;background:var(${col})"></div>
+            </div>
+
+            <div class="space-y-1.5">
+              ${[
+                ['高頻 AI 套語密度', det.metrics.cliche],
+                ['句長均勻度（低變化＝像 AI）', det.metrics.uniformity],
+                ['句首過渡詞模板重複', det.metrics.opener],
+                ['抽象空泛／缺數據引用', det.metrics.abstractness],
+                ['對稱排比句式（如 not only…）', det.metrics.symmetry]
+              ].map(([k, v]) => `
+                <div class="space-y-0.5">
+                  <div class="flex justify-between"><span>${k}</span><span class="mono-num font-semibold">${v}%</span></div>
+                  <div class="h-1.5 rounded-full bg-[var(--content)] overflow-hidden"><div class="h-full rounded-full" style="width:${v}%;background:var(${v >= 65 ? '--error' : v >= 35 ? '--warning' : '--success'})"></div></div>
+                </div>
+              `).join('')}
+            </div>
+
+            <div class="text-[var(--muted-foreground)] bg-[var(--content)] rounded-md px-2.5 py-2 border border-[var(--border)] leading-relaxed">
+              句長變化係數（Burstiness CV）：<strong class="mono-num text-[var(--foreground)]">${det.stats.cv}</strong>（平均 ${det.stats.avgLen} ${det.lang === 'en' ? '詞' : '字'}/句；一般真人寫作常 &gt; 0.30，越低代表節奏越平均）。
+              <span class="block mt-1 opacity-85">註：此為本機透明規則偵測，非 Turnitin / GPTZero 官方判決，旨在協助你降低機械套語、提升學術自然度。</span>
+            </div>
+
+            <div class="flex flex-wrap gap-1.5">
+              ${det.hits.length ? `<button id="btn-deai-all" class="flex-1 py-1.5 px-2.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">一鍵替換全部 ${det.hits.length} 處 AI 套語</button>` : ''}
+              <button id="btn-deai-prompt" class="py-1.5 px-2.5 rounded-md border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">複製去 AI 味 Prompt</button>
+            </div>
+
+            <div class="space-y-2">
+              <div class="font-semibold">偵測到的 AI 高頻套語 (${det.hits.length})</div>
+              ${det.hits.length ? det.hits.map(h => `
+                <div class="p-2.5 rounded-lg border border-[var(--border)] bg-[var(--content)] space-y-1.5">
+                  <div class="font-mono bg-[var(--card)] px-2 py-1 rounded border border-[var(--border)] break-words">
+                    <span class="line-through text-[var(--error)]">${esc(h.match)}</span>
+                    <span class="text-[var(--muted-foreground)]"> → </span>
+                    <span class="text-[var(--success)] font-semibold">${h.replacement ? esc(h.replacement) : '（建議直接刪除）'}</span>
+                  </div>
+                  <p class="leading-relaxed">${esc(h.reason)}</p>
+                  <button data-ai-rep-idx="${h.index}" data-ai-rep-len="${h.match.length}" data-ai-rep-txt="${esc(h.replacement)}" class="w-full py-1 rounded border border-[var(--primary)] bg-[var(--card)] text-[var(--link)] font-medium hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)]">替換為自然表述</button>
+                </div>
+              `).join('') : `<div class="p-3 rounded-lg border border-[var(--success)] bg-[var(--content)] text-[var(--success)] text-center font-medium">未偵測到明顯 AI 高頻套語！</div>`}
+            </div>
+
+            <div class="pt-2 border-t border-[var(--border)] space-y-1.5">
+              <div class="font-semibold">逐句 AI 味熱度檢測</div>
+              ${det.sentenceHeat.map(sh => {
+                const sc = sh.score >= 65 ? '--error' : sh.score >= 35 ? '--warning' : '--success';
+                return `
+                  <div class="p-2 rounded border border-[var(--border)] bg-[var(--card)] space-y-1">
+                    <div class="flex items-center justify-between">
+                      <span class="font-semibold">S${sh.index}</span>
+                      <span class="mono-num font-bold" style="color:var(${sc})">AI 味 ${sh.score}%</span>
+                    </div>
+                    <div class="font-serif-academic text-[var(--muted-foreground)] leading-relaxed">${esc(sh.text)}</div>
+                    ${sh.matches.length ? `<div class="flex flex-wrap gap-1">${sh.matches.map(m => `<span class="px-1.5 py-0.2 rounded bg-[var(--content)] border border-[var(--warning)] text-[var(--warning)]">${esc(m)}</span>`).join('')}</div>` : ''}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      }
+      if (ui.rightTab === 'eval') {
+        const s = analysis.scores;
+        return `
+          <div class="space-y-3.5 text-xs">
+            <div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--border)] flex items-center justify-between gap-3">
+              <div>
+                <div class="text-[var(--muted-foreground)]">AI 綜合學術評分</div>
+                <div class="text-sm font-bold mt-0.5">${esc(analysis.tier)}</div>
+              </div>
+              <div class="text-3xl font-bold mono-num" style="color:var(${s.overall >= 85 ? '--success' : s.overall >= 68 ? '--warning' : '--error'})">${s.overall}</div>
+            </div>
+
+            <div class="space-y-2">
+              ${[['語法正確度', s.grammar], ['學術正式度', s.academic], ['邏輯連貫性', s.cohesion], ['精簡清晰度', s.conciseness], ['證據與引用', s.citation]].map(([k, v]) => `
+                <div class="space-y-0.5">
+                  <div class="flex justify-between"><span>${k}</span><span class="mono-num font-semibold">${v}</span></div>
+                  <div class="h-2 rounded-full bg-[var(--content)] overflow-hidden"><div class="h-full rounded-full" style="width:${v}%;background:var(${v >= 85 ? '--success' : v >= 68 ? '--warning' : '--error'})"></div></div>
+                </div>
+              `).join('')}
+            </div>
+
+            <div class="p-3 rounded-lg border border-[var(--success)]/40 bg-[var(--content)] space-y-1">
+              <div class="font-semibold text-[var(--success)]">優點亮點</div>
+              <ul class="list-disc pl-4 space-y-0.5">${analysis.strengths.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+            </div>
+
+            <div class="p-3 rounded-lg border border-[var(--warning)]/50 bg-[var(--content)] space-y-1">
+              <div class="font-semibold text-[var(--warning)]">待改進評估</div>
+              <ul class="list-disc pl-4 space-y-0.5">${analysis.weaknesses.length ? analysis.weaknesses.map(x => `<li>${esc(x)}</li>`).join('') : '<li>整體表達成熟，暫無顯著結構短板。</li>'}</ul>
+            </div>
+
+            <div class="p-3 rounded-lg border border-[var(--border)] bg-[var(--card)] space-y-1">
+              <div class="font-semibold">下一步修改建議</div>
+              <ol class="list-decimal pl-4 space-y-0.5">${analysis.nextSteps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>
+            </div>
+
+            <div class="flex flex-wrap gap-1.5 pt-1">
+              <button id="btn-run-llm" class="flex-1 py-1.5 px-2.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">${ui.llmLoading ? '正在呼叫 LLM…' : '呼叫外部 LLM 深度評價'}</button>
+              <button id="btn-copy-prompt" class="py-1.5 px-2.5 rounded-md border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">複製 Prompt</button>
+            </div>
+            ${ui.llmResult ? `<div class="p-3 rounded-lg border border-[var(--link)] bg-[var(--content)] whitespace-pre-wrap leading-relaxed">${esc(ui.llmResult)}</div>` : ''}
+          </div>
+        `;
+      }
+
+      if (ui.rightTab === 'grammar') {
+        const cats = ['all', '語法錯誤', '學術用詞', '冗詞精簡', '標點格式', '引用規範', '可讀性'];
+        const list = ui.grammarCat === 'all' ? analysis.issues : analysis.issues.filter(i => i.cat === ui.grammarCat);
+        return `
+          <div class="space-y-3 text-xs">
+            <div class="flex flex-wrap gap-1.5">
+              ${analysis.fixableCount ? `<button id="btn-fix-all" class="flex-1 py-1.5 px-3 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">一鍵套用全部 ${analysis.fixableCount} 項修正</button>` : ''}
+            </div>
+            <div class="flex flex-wrap gap-1">
+              ${cats.map(c => {
+                const cnt = c === 'all' ? analysis.issues.length : analysis.issues.filter(i => i.cat === c).length;
+                if (c !== 'all' && !cnt) return '';
+                return `<button data-gcat="${c}" class="px-2 py-0.5 rounded-full border ${ui.grammarCat === c ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'bg-[var(--content)] border-[var(--border)]'}">${c === 'all' ? '全部' : c} <span class="mono-num">${cnt}</span></button>`;
+              }).join('')}
+            </div>
+            <div class="space-y-2">
+              ${list.length ? list.map(iss => `
+                <div class="p-2.5 rounded-lg border border-[var(--border)] bg-[var(--content)] space-y-1.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="px-1.5 py-0.5 rounded border ${iss.severity === 'high' ? 'border-[var(--error)] text-[var(--error)]' : iss.severity === 'medium' ? 'border-[var(--warning)] text-[var(--warning)]' : 'border-[var(--link)] text-[var(--link)]'}">${esc(iss.cat)}</span>
+                    <button data-ign="${esc(iss.key)}" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)]">忽略</button>
+                  </div>
+                  <div class="font-mono bg-[var(--card)] px-2 py-1 rounded border border-[var(--border)] break-words">
+                    <span class="line-through text-[var(--error)]">${esc(iss.match)}</span>
+                    ${iss.replacement ? ` <span class="text-[var(--muted-foreground)]">→</span> <span class="text-[var(--success)] font-semibold">${esc(iss.replacement)}</span>` : ''}
+                  </div>
+                  <p class="leading-relaxed"><strong>修改提示：</strong>${esc(iss.explanation)}</p>
+                  ${iss.autoFix && iss.replacement ? `<button data-apply-idx="${iss.index}" data-apply-len="${iss.match.length}" data-apply-rep="${esc(iss.replacement)}" class="w-full py-1 rounded border border-[var(--primary)] bg-[var(--card)] text-[var(--link)] font-medium hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)]">套用修改</button>` : ''}
+                </div>
+              `).join('') : `<div class="p-5 text-center rounded-lg border border-[var(--success)] bg-[var(--content)] text-[var(--success)] font-medium">未發現待修改問題，表現優異！</div>`}
+            </div>
+          </div>
+        `;
+      }
+
+      if (ui.rightTab === 'sentences') {
+        return `
+          <div class="space-y-3 text-xs">
+            <p class="text-[var(--muted-foreground)]">已將段落拆解為 <strong class="mono-num text-[var(--foreground)]">${analysis.sentenceSuggestions.length}</strong> 個句子，為每句提供不同風格的推薦改寫。點擊「替換此句」即可直接寫入編輯區。</p>
+            ${analysis.sentenceSuggestions.map(ss => `
+              <div class="p-3 rounded-lg border border-[var(--border)] bg-[var(--content)] space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="font-bold">S${ss.index} 原句</span>
+                  <span class="mono-num ${ss.issueCount ? 'text-[var(--warning)]' : 'text-[var(--success)]'}">${ss.issueCount ? `${ss.issueCount} 項可優化` : '✓ 良好'}</span>
+                </div>
+                <div class="text-[var(--muted-foreground)] font-serif-academic leading-relaxed bg-[var(--card)] p-2 rounded border border-[var(--border)]">${esc(ss.original)}</div>
+                <div class="space-y-1.5">
+                  ${ss.recs.map(r => `
+                    <div class="p-2 rounded bg-[var(--card)] border border-[var(--border)] space-y-1">
+                      <div class="font-semibold text-[var(--link)]">${esc(r.style)}</div>
+                      <div class="font-serif-academic leading-relaxed">${esc(r.text)}</div>
+                      <div class="flex justify-end gap-1.5 pt-0.5">
+                        <button data-copy-sent="${esc(r.text)}" class="px-2 py-0.5 rounded border border-[var(--border)]">複製</button>
+                        <button data-rep-start="${ss.start}" data-rep-end="${ss.end}" data-rep-txt="${esc(r.text)}" class="px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">替換此句</button>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        `;
+      }
+
+      // Citation tab
+      const papers = state.papers.filter(p => !ui.onlyTopicPapers || !para.topicId || (p.topicIds || []).includes(para.topicId));
+      return `
+        <div class="space-y-2.5 text-xs">
+          <div class="flex items-center justify-between gap-2">
+            <label class="flex items-center gap-1.5 cursor-pointer">
+              <input id="chk-topic-papers" type="checkbox" ${ui.onlyTopicPapers ? 'checked' : ''} class="accent-[var(--primary)]" />
+              <span>只顯示「${esc(getTopic(para.topicId)?.name || '全部')}」文獻</span>
+            </label>
+            <a href="./scholar_workbench.html?tab=library" class="text-[var(--link)] hover:underline shrink-0">文獻庫 →</a>
+          </div>
+          <div class="space-y-2">
+            ${papers.length ? papers.map(p => `
+              <div class="p-2.5 rounded-lg border border-[var(--border)] bg-[var(--content)] space-y-1">
+                <div class="font-medium leading-snug line-clamp-2">${esc(p.title)}</div>
+                <div class="text-[var(--muted-foreground)]">${esc((p.authors || [])[0] || '')} · ${p.year || ''}</div>
+                <button data-ins-key="${esc(p.citeKey)}" class="w-full py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">插入 [@${esc(p.citeKey)}]</button>
+              </div>
+            `).join('') : '<p class="text-[var(--muted-foreground)] py-4 text-center">此主題尚無文獻，可取消勾選檢視全庫。</p>'}
+          </div>
+        </div>
+      `;
+    }
+
+    function bindRightActions(para) {
+      const box = document.getElementById('right-body');
+      if (!box || !para) return;
+      box.querySelectorAll('[data-gcat]').forEach(b => b.addEventListener('click', () => { ui.grammarCat = b.getAttribute('data-gcat'); renderRightOnly(para); }));
+      box.querySelectorAll('[data-ign]').forEach(b => b.addEventListener('click', () => { ui.ignoredKeys.add(b.getAttribute('data-ign')); renderRightOnly(para); }));
+      box.querySelectorAll('[data-apply-idx]').forEach(b => b.addEventListener('click', () => {
+        pushUndo(para);
+        const i = parseInt(b.getAttribute('data-apply-idx'), 10), len = parseInt(b.getAttribute('data-apply-len'), 10), rep = b.getAttribute('data-apply-rep');
+        para.text = para.text.slice(0, i) + rep + para.text.slice(i + len);
+        persist(); render(); toast('已套用修改（可按復原還原）', 'success');
+      }));
+      const fa = document.getElementById('btn-fix-all');
+      if (fa) fa.addEventListener('click', () => { pushUndo(para); para.text = analyzeParagraph(para).rewritten; persist(); render(); toast('已套用全部確定修正（可按復原還原）', 'success'); });
+      box.querySelectorAll('[data-ai-rep-idx]').forEach(b => b.addEventListener('click', () => {
+        pushUndo(para);
+        const i = parseInt(b.getAttribute('data-ai-rep-idx'), 10), len = parseInt(b.getAttribute('data-ai-rep-len'), 10), rep = b.getAttribute('data-ai-rep-txt');
+        para.text = (para.text.slice(0, i) + rep + para.text.slice(i + len)).replace(/\s{2,}/g, ' ').replace(/\s+([,.;])/g, '$1');
+        persist(); render(); toast('已替換為更自然的人寫學術表述', 'success');
+      }));
+      const deaiAll = document.getElementById('btn-deai-all');
+      if (deaiAll) deaiAll.addEventListener('click', () => {
+        pushUndo(para);
+        para.text = detectAiTaste(para.text).humanRewrite;
+        persist(); render(); toast('已完成一鍵去 AI 味替換（可按復原還原）', 'success');
+      });
+      const deaiPrompt = document.getElementById('btn-deai-prompt');
+      if (deaiPrompt) deaiPrompt.addEventListener('click', () => {
+        copyText(`請協助我將以下博士論文段落「去 AI 味」，保留原本的學術觀點與引用標記，並滿足：1) 移除高頻 LLM 套語（如 delve, tapestry, pivotal, 值得注意的是、賦能等）；2) 增加句長變化度（長短句交錯）；3) 改用平實精確的動詞與具體因果陳述；4) 列出你修改了哪些 AI 痕跡。\n\n${para.text}`, '已複製「去 AI 味」改寫 Prompt');
+      });
+      box.querySelectorAll('[data-copy-sent]').forEach(b => b.addEventListener('click', () => copyText(b.getAttribute('data-copy-sent'), '已複製推薦句子')));
+      box.querySelectorAll('[data-rep-start]').forEach(b => b.addEventListener('click', () => {
+        pushUndo(para);
+        const s = parseInt(b.getAttribute('data-rep-start'), 10), e = parseInt(b.getAttribute('data-rep-end'), 10), t = b.getAttribute('data-rep-txt');
+        para.text = para.text.slice(0, s) + t + para.text.slice(e);
+        persist(); render(); toast('已替換此句並重新評分', 'success');
+      }));
+      box.querySelectorAll('[data-ins-key]').forEach(b => b.addEventListener('click', () => {
+        pushUndo(para);
+        const ed = document.getElementById('ws-editor');
+        const snippet = ` [@${b.getAttribute('data-ins-key')}]`;
+        if (ed) {
+          const st = ed.selectionStart ?? ed.value.length, en = ed.selectionEnd ?? ed.value.length;
+          para.text = ed.value.slice(0, st) + snippet + ed.value.slice(en);
+        } else para.text += snippet;
+        persist(); render(); toast('已插入引用標記');
+      }));
+      const ctp = document.getElementById('chk-topic-papers');
+      if (ctp) ctp.addEventListener('change', e => { ui.onlyTopicPapers = e.target.checked; renderRightOnly(para); });
+      const rl = document.getElementById('btn-run-llm');
+      if (rl) rl.addEventListener('click', () => runOptionalLLM(para));
+      const cp = document.getElementById('btn-copy-prompt');
+      if (cp) cp.addEventListener('click', () => {
+        copyText(`你是一位頂尖期刊的博士論文學術編輯。請針對以下段落提供：1) 綜合評分與優缺點評價；2) 逐條語法/用詞錯誤與修改解釋；3) 精簡版與高正式期刊版推薦改寫句子。\n\n研究主題：${getTopic(para.topicId)?.name || '未指定'}\n段落角色：${para.role}\n\n${para.text}`, '已複製專業編輯 Prompt');
+      });
+    }
+
+    function renderRightOnly(para) {
+      const box = document.getElementById('right-body');
+      if (!box || !para) return;
+      const analysis = analyzeParagraph(para);
+      box.innerHTML = renderRightPanelHtml(para, analysis);
+      bindRightActions(para);
+    }
+
+    let leftCollapsed = false;
+    let showMetaDrawer = false;
+    try { leftCollapsed = localStorage.getItem('sf_writer_left_collapsed') === '1'; } catch (e) {}
+    function toggleLeftRail() {
+      leftCollapsed = !leftCollapsed;
+      try { localStorage.setItem('sf_writer_left_collapsed', leftCollapsed ? '1' : '0'); } catch (e) {}
+      render();
+    }
+
+    function render() {
+      const doc = getActiveDoc();
+      const filtered = getFilteredParas();
+      let para = filtered.find(p => p.id === state.activeParaId) || filtered[0] || doc.paragraphs[0] || null;
+      if (para) state.activeParaId = para.id;
+      const analysis = analyzeParagraph(para);
+      const detCur = para ? detectAiTaste(para.text) : { hits: [], aiScore: 0 };
+      const tags = allTags();
+      const canUndo = para && (ui.undoMap[para.id]?.length > 0);
+      const canRedo = para && (ui.redoMap[para.id]?.length > 0);
+      const pIdx = para ? doc.paragraphs.findIndex(x => x.id === para.id) : -1;
+      const curTopicName = para ? (getTopic(para.topicId)?.name || '未定主題') : '';
+
+      document.getElementById('hdr-ai-btn').textContent = state.aiConfig?.mode === 'api' && state.aiConfig?.endpoint ? 'AI 引擎：外部 LLM' : 'AI 引擎：本機即時';
+
+      const root = document.getElementById('studio-root');
+      root.innerHTML = `
+        <!-- Left Rail: Searchable Multi-Study Paragraph Manager -->
+        ${leftCollapsed ? '' : `
+        <aside class="xl:col-span-3 border-b xl:border-b-0 xl:border-r border-[var(--border)] bg-[var(--sidebar)] p-4 flex flex-col gap-3.5 xl:h-[calc(100vh-94px)] xl:sticky xl:top-[94px]">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold truncate">段落清單 (${filtered.length}/${doc.paragraphs.length})</span>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button id="ws-add-para" class="px-2.5 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium">+ 新增</button>
+              <button id="ws-collapse-left" title="收合左側段落欄" class="px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] text-xs">« 收合</button>
+            </div>
+          </div>
+          <input id="ws-search" type="search" value="${esc(ui.query)}" placeholder="搜尋標題、內容、#標籤…" class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs" />
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <select id="ws-topic-flt" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]">
+              <option value="all">全部主題</option>
+              ${state.topics.map(t => `<option value="${t.id}" ${ui.topicFilter === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}
+            </select>
+            <select id="ws-status-flt" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]">
+              <option value="all">全部狀態</option>
+              ${PARA_STATUSES.map(s => `<option value="${s}" ${ui.statusFilter === s ? 'selected' : ''}>${s}</option>`).join('')}
+            </select>
+          </div>
+          ${tags.length ? `<div class="flex flex-wrap gap-1.5 text-xs">
+            <button data-tf="all" class="px-2.5 py-0.5 rounded-full border ${ui.tagFilter === 'all' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'bg-[var(--card)] border-[var(--border)]'}">全部</button>
+            ${tags.slice(0, 8).map(t => `<button data-tf="${esc(t)}" class="px-2.5 py-0.5 rounded-full border ${ui.tagFilter === t ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'bg-[var(--card)] border-[var(--border)]'}">#${esc(t)}</button>`).join('')}
+          </div>` : ''}
+          <div class="space-y-2.5 overflow-y-auto scrollbar-thin flex-1 pr-0.5 max-h-[300px] xl:max-h-none">
+            ${filtered.length ? filtered.map(p => {
+              const an = analyzeParagraph(p);
+              const dt = detectAiTaste(p.text);
+              const tp = getTopic(p.topicId);
+              const active = p.id === para?.id;
+              return `
+                <button data-sel-p="${p.id}" class="w-full text-left p-3 rounded-xl border text-xs space-y-1.5 transition-colors ${active ? 'border-[var(--primary)] bg-[var(--card)] shadow-sm' : 'border-transparent bg-[var(--content)] hover:border-[var(--border)]'}">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-semibold truncate">${esc(p.label)}</span>
+                    <span class="mono-num shrink-0 font-bold" style="color:var(${an.scores.overall >= 85 ? '--success' : an.scores.overall >= 68 ? '--warning' : '--error'})">${an.scores.overall}</span>
+                  </div>
+                  <div class="flex items-center justify-between gap-2 text-[var(--muted-foreground)]">
+                    <span class="truncate">${tp ? esc(tp.name.slice(0, 10)) : '未定主題'} · ${esc(p.status)}</span>
+                    <span class="mono-num shrink-0 ${dt.aiScore >= 70 ? 'text-[var(--error)] font-semibold' : dt.aiScore >= 45 ? 'text-[var(--warning)]' : 'text-[var(--muted-foreground)]'}">AI ${dt.aiScore}%</span>
+                  </div>
+                </button>
+              `;
+            }).join('') : `<div class="text-xs text-[var(--muted-foreground)] text-center py-8">找不到符合的段落。</div>`}
+          </div>
+        </aside>`}
+
+        <!-- Center: Distraction-Free Paragraph Canvas -->
+        <main class="${leftCollapsed ? 'xl:col-span-8' : 'xl:col-span-5'} flex flex-col bg-[var(--background)] min-w-0">
+          ${para ? `
+            <div class="px-5 py-3.5 border-b border-[var(--border)] bg-[var(--card)] space-y-3 text-xs">
+              <div class="flex flex-wrap items-center gap-2">
+                ${leftCollapsed ? `<button id="ws-expand-left" title="展開左側段落管理欄" class="px-2.5 py-1.5 rounded-lg border border-[var(--primary)] bg-[var(--content)] text-[var(--link)] font-medium shrink-0">» 段落 (${doc.paragraphs.length})</button>` : ''}
+                <input id="p-label" value="${esc(para.label)}" class="flex-1 min-w-[160px] px-3 py-1.5 rounded-lg border border-transparent hover:border-[var(--border)] focus:border-[var(--primary)] bg-[var(--content)] font-bold text-sm" />
+                <button id="toggle-meta-btn" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] shrink-0">${showMetaDrawer ? '收合屬性 ▴' : '主題與標籤 ▾'}</button>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-2 text-[var(--muted-foreground)]">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span>${esc(curTopicName)}</span>
+                  <span>·</span>
+                  <span>${esc(para.role)}</span>
+                  <span>·</span>
+                  <span>${esc(para.status)}</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <button id="p-up" ${pIdx <= 0 ? 'disabled' : ''} title="上移段落" class="px-2 py-0.5 rounded border border-[var(--border)] hover:border-[var(--primary)] disabled:opacity-35">↑</button>
+                  <button id="p-down" ${pIdx < 0 || pIdx >= doc.paragraphs.length - 1 ? 'disabled' : ''} title="下移段落" class="px-2 py-0.5 rounded border border-[var(--border)] hover:border-[var(--primary)] disabled:opacity-35">↓</button>
+                  <button id="p-dup" class="px-2 py-0.5 rounded border border-[var(--border)] hover:border-[var(--primary)]">複製</button>
+                  <button id="p-del" class="px-2 py-0.5 rounded border border-[var(--border)] text-[var(--error)]">刪除</button>
+                </div>
+              </div>
+              ${showMetaDrawer ? `
+                <div class="pt-2.5 border-t border-[var(--border)] space-y-2.5 fade-in">
+                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <select id="p-topic" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)]">
+                      <option value="">從屬研究主題：未定</option>
+                      ${state.topics.map(t => `<option value="${t.id}" ${para.topicId === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}
+                    </select>
+                    <select id="p-role" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)]">
+                      ${PARA_ROLES.map(r => `<option value="${r}" ${para.role === r ? 'selected' : ''}>角色：${r}</option>`).join('')}
+                    </select>
+                    <select id="p-status" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)]">
+                      ${PARA_STATUSES.map(s => `<option value="${s}" ${para.status === s ? 'selected' : ''}>狀態：${s}</option>`).join('')}
+                    </select>
+                  </div>
+                  <input id="p-tags" value="${esc((para.tags || []).join(', '))}" placeholder="標籤（逗號分隔，例：英文草稿, 待潤飾, 核心論點）" class="w-full px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)]" />
+                </div>
+              ` : ''}
+            </div>
+
+            <div class="px-5 py-2.5 border-b border-[var(--border)] bg-[var(--sidebar)] flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div class="flex items-center gap-2">
+                <div class="flex rounded-lg border border-[var(--border)] p-0.5 bg-[var(--content)]">
+                  <button data-ev="edit" class="px-3 py-1 rounded-md font-medium ${ui.editorView === 'edit' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : ''}">專注編輯</button>
+                  <button data-ev="annotated" class="px-3 py-1 rounded-md font-medium ${ui.editorView === 'annotated' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : ''}">問題標註預覽</button>
+                </div>
+                <button id="p-undo" ${canUndo ? '' : 'disabled'} title="復原上一步 AI 修改 (Ctrl+Z)" class="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] disabled:opacity-35">↶</button>
+                <button id="p-redo" ${canRedo ? '' : 'disabled'} title="重做 (Ctrl+Shift+Z)" class="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] disabled:opacity-35">↷</button>
+                <button id="btn-block-rescue" type="button" title="寫作卡關救援：依段落角色與文獻庫生成 3 點大綱與第一句破冰開頭" class="px-2.5 py-1 rounded-lg border border-[var(--primary)]/50 bg-[var(--card)] text-[var(--link)] hover:bg-[var(--content)] font-medium">💡 卡關救援</button>
+              </div>
+              <div class="flex items-center gap-2 text-[var(--muted-foreground)]">
+                <button id="toggle-font" class="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--card)]">${ui.fontSerif ? '襯線' : '黑體'}</button>
+                <button id="font-dec" class="px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--card)]">A-</button>
+                <button id="font-inc" class="px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--card)]">A+</button>
+                <span id="stat-wc" class="mono-num pl-1">${countWords(para.text)} 字/詞</span>
+              </div>
+            </div>
+
+            <div class="flex-1 px-6 py-7 sm:px-10 sm:py-9 overflow-y-auto scrollbar-thin">
+              <div class="max-w-[700px] mx-auto h-full">
+                <div id="sf-rescue-banner" class="hidden mb-4 p-4 rounded-2xl border border-[var(--primary)]/40 bg-[var(--card)] text-xs space-y-3 fade-in"></div>
+                ${ui.editorView === 'edit' ? `
+                  <textarea id="ws-editor" class="w-full min-h-[420px] h-full bg-transparent text-[var(--foreground)] border-0 resize-none leading-[2.05] ${ui.fontSerif ? 'font-serif-academic' : ''}" style="font-size:${Math.max(15, ui.fontSize)}px" placeholder="在這裡安靜專注地撰寫本段落，右側會即時提供 AI 味與語法建議…">${esc(para.text)}</textarea>
+                ` : `
+                  <div class="space-y-4">
+                    <div class="text-xs text-[var(--muted-foreground)] flex flex-wrap gap-4">
+                      <span><span class="mark-high">紅波浪</span> 語法/引用</span>
+                      <span><span class="mark-medium">橘波浪</span> 學術用詞</span>
+                      <span><span class="mark-low">藍點線</span> 精簡可讀性</span>
+                      <span><span class="mark-ai">虛線底標</span> AI 套語 (${detCur.hits.length})</span>
+                    </div>
+                    <div class="p-6 rounded-2xl border border-[var(--border)] bg-[var(--card)] leading-[2.1] ${ui.fontSerif ? 'font-serif-academic' : ''}" style="font-size:${Math.max(15, ui.fontSize)}px">${renderAnnotatedHtml(para.text, analysis.issues, detCur.hits)}</div>
+                  </div>
+                `}
+              </div>
+            </div>
+          ` : `<div class="p-12 text-center text-xs text-[var(--muted-foreground)] space-y-3">
+            ${leftCollapsed ? `<button id="ws-expand-left" class="px-3.5 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">» 展開左側段落欄</button>` : ''}
+            <p>請從左側新增段落開始寫作。</p>
+          </div>`}
+        </main>
+
+        <!-- Right: AI Critique, Grammar Hints, Recommended Sentences -->
+        <aside class="xl:col-span-4 border-t xl:border-t-0 xl:border-l border-[var(--border)] bg-[var(--card)] flex flex-col xl:h-[calc(100vh-94px)] xl:sticky xl:top-[94px]">
+          <div class="grid grid-cols-5 border-b border-[var(--border)] bg-[var(--sidebar)] text-xs font-medium shrink-0">
+            <button data-rt="aidetect" class="py-3 px-1 ${ui.rightTab === 'aidetect' ? 'bg-[var(--card)] text-[var(--foreground)] border-b-2 border-[var(--primary)]' : 'text-[var(--muted-foreground)]'}">AI 味</button>
+            <button data-rt="eval" class="py-3 px-1 ${ui.rightTab === 'eval' ? 'bg-[var(--card)] text-[var(--foreground)] border-b-2 border-[var(--primary)]' : 'text-[var(--muted-foreground)]'}">評價</button>
+            <button data-rt="grammar" class="py-3 px-1 ${ui.rightTab === 'grammar' ? 'bg-[var(--card)] text-[var(--foreground)] border-b-2 border-[var(--primary)]' : 'text-[var(--muted-foreground)]'}">語法 (${analysis.issues.length})</button>
+            <button data-rt="sentences" class="py-3 px-1 ${ui.rightTab === 'sentences' ? 'bg-[var(--card)] text-[var(--foreground)] border-b-2 border-[var(--primary)]' : 'text-[var(--muted-foreground)]'}">推薦句</button>
+            <button data-rt="cite" class="py-3 px-1 ${ui.rightTab === 'cite' ? 'bg-[var(--card)] text-[var(--foreground)] border-b-2 border-[var(--primary)]' : 'text-[var(--muted-foreground)]'}">引用</button>
+          </div>
+          <div id="right-body" class="p-4 sm:p-5 overflow-y-auto scrollbar-thin flex-1">
+            ${renderRightPanelHtml(para, analysis)}
+          </div>
+        </aside>
+      `;
+
+      // Events
+      document.getElementById('ws-collapse-left')?.addEventListener('click', toggleLeftRail);
+      document.getElementById('ws-expand-left')?.addEventListener('click', toggleLeftRail);
+      document.getElementById('toggle-meta-btn')?.addEventListener('click', () => { showMetaDrawer = !showMetaDrawer; render(); });
+      const sInp = document.getElementById('ws-search');
+      if (sInp) sInp.addEventListener('input', () => { const pos = sInp.selectionStart; ui.query = sInp.value; render(); const ag = document.getElementById('ws-search'); if (ag) { ag.focus(); ag.setSelectionRange(pos, pos); } });
+      document.getElementById('ws-topic-flt')?.addEventListener('change', e => { ui.topicFilter = e.target.value; render(); });
+      document.getElementById('ws-status-flt')?.addEventListener('change', e => { ui.statusFilter = e.target.value; render(); });
+      root.querySelectorAll('[data-tf]').forEach(b => b.addEventListener('click', () => { ui.tagFilter = b.getAttribute('data-tf'); render(); }));
+      root.querySelectorAll('[data-sel-p]').forEach(b => b.addEventListener('click', () => { state.activeParaId = b.getAttribute('data-sel-p'); ui.llmResult = null; persist(); render(); }));
+      document.getElementById('ws-add-para')?.addEventListener('click', () => {
+        const np = { id: uid('para'), label: `P${doc.paragraphs.length + 1}｜新段落`, role: '文獻回顧', topicId: ui.topicFilter !== 'all' ? ui.topicFilter : '', secondaryTopicIds: [], tags: ui.tagFilter !== 'all' ? [ui.tagFilter] : [], status: '構想草稿', text: '' };
+        doc.paragraphs.push(np); state.activeParaId = np.id; ui.llmResult = null; persist(); render();
+      });
+
+      root.querySelectorAll('[data-rt]').forEach(b => b.addEventListener('click', () => { ui.rightTab = b.getAttribute('data-rt'); render(); }));
+      root.querySelectorAll('[data-ev]').forEach(b => b.addEventListener('click', () => { ui.editorView = b.getAttribute('data-ev'); render(); }));
+      document.getElementById('toggle-font')?.addEventListener('click', () => { ui.fontSerif = !ui.fontSerif; render(); });
+      document.getElementById('font-inc')?.addEventListener('click', () => { ui.fontSize = Math.min(20, ui.fontSize + 1); render(); });
+      document.getElementById('font-dec')?.addEventListener('click', () => { ui.fontSize = Math.max(12, ui.fontSize - 1); render(); });
+      document.getElementById('p-undo')?.addEventListener('click', () => undoPara(para));
+      document.getElementById('p-redo')?.addEventListener('click', () => redoPara(para));
+
+      if (para) {
+        try {
+          if (window.parent && window.parent !== window) {
+            window.parent.postMessage({ type: 'sf-context-ping', title: para.label, href: `./ai_writing_studio.html?para=${encodeURIComponent(para.id)}` }, '*');
+          }
+        } catch (e) {}
+
+        document.getElementById('p-up')?.addEventListener('click', () => {
+          if (pIdx > 0) { const t = doc.paragraphs[pIdx - 1]; doc.paragraphs[pIdx - 1] = doc.paragraphs[pIdx]; doc.paragraphs[pIdx] = t; persist(); render(); }
+        });
+        document.getElementById('p-down')?.addEventListener('click', () => {
+          if (pIdx >= 0 && pIdx < doc.paragraphs.length - 1) { const t = doc.paragraphs[pIdx + 1]; doc.paragraphs[pIdx + 1] = doc.paragraphs[pIdx]; doc.paragraphs[pIdx] = t; persist(); render(); }
+        });
+        document.getElementById('p-label').addEventListener('change', e => { para.label = e.target.value; persist(); render(); });
+        document.getElementById('p-topic')?.addEventListener('change', e => { para.topicId = e.target.value; persist(); render(); });
+        document.getElementById('p-role')?.addEventListener('change', e => { para.role = e.target.value; persist(); render(); });
+        document.getElementById('p-status')?.addEventListener('change', e => {
+          const prev = para.status;
+          para.status = e.target.value;
+          persist(); render();
+          if (para.status === '已定稿' && prev !== '已定稿') {
+            try {
+              if (window.parent && window.parent !== window) {
+                window.parent.postMessage({ type: 'sf-record-win', winType: 'writing', title: `完成段落定稿：${para.label}`, detail: `${countWords(para.text)} 字/詞`, celebrate: true }, '*');
+              }
+            } catch (_) {}
+          }
+        });
+        document.getElementById('p-tags')?.addEventListener('change', e => { para.tags = e.target.value.split(/[,，#]/).map(s => s.trim()).filter(Boolean); persist(); render(); toast('標籤已更新'); });
+        document.getElementById('p-dup').addEventListener('click', () => {
+          const cp = { ...para, id: uid('para'), label: para.label + '（副本）', tags: [...(para.tags || [])] };
+          doc.paragraphs.push(cp); state.activeParaId = cp.id; persist(); render(); toast('已複製段落');
+        });
+        document.getElementById('p-del').addEventListener('click', () => {
+          if (doc.paragraphs.length <= 1) return toast('至少需保留一個段落', 'error');
+          doc.paragraphs = doc.paragraphs.filter(x => x.id !== para.id); state.activeParaId = doc.paragraphs[0].id; persist(); render();
+        });
+        document.getElementById('btn-block-rescue')?.addEventListener('click', () => showWritersBlockRescue(para, false));
+        const ed = document.getElementById('ws-editor');
+        if (ed) ed.addEventListener('input', () => {
+          para.text = ed.value; doc.updatedAt = Date.now(); scheduleSave();
+          document.getElementById('stat-wc').textContent = `${countWords(para.text)} 字/詞`;
+          renderRightOnly(para);
+          if (countWords(para.text) >= 15) {
+            clearWritersBlockTimer();
+            document.getElementById('sf-rescue-banner')?.classList.add('hidden');
+          } else {
+            armWritersBlockTimer(para);
+          }
+        });
+        armWritersBlockTimer(para);
+        bindRightActions(para);
+      }
+    }
+
+    // ======================== WRITER'S BLOCK RESCUE (3-MIN BLANK DETECTION) ========================
+    let blockRescueTimer = null;
+    let blockRescueDismissedParaId = '';
+
+    function clearWritersBlockTimer() {
+      if (blockRescueTimer) { clearTimeout(blockRescueTimer); blockRescueTimer = null; }
+    }
+
+    function buildWritersBlockRescue(para) {
+      const topic = (state.topics || []).find(t => t.id === para.topicId) || (state.topics || [])[0];
+      const topicName = topic ? topic.name : '本研究主題';
+      const relPapers = (state.papers || []).filter(p => !topic || (p.topicIds || []).includes(topic.id));
+      const p1 = relPapers[0];
+      const p2 = relPapers[1];
+      const cite1 = p1 ? `[@${p1.citeKey}]` : '';
+      const cite2 = p2 ? `[@${p2.citeKey}]` : '';
+      const gapHint = p1?.extract?.researchGap || '現有研究在構念對齊與未觀測混淆控制上仍缺乏系統性驗證';
+      const role = para.role || '文獻回顧';
+      const methodNodes = topic && state.projects?.[topic.id]?.methodFlow?.nodes ? state.projects[topic.id].methodFlow.nodes : [];
+      const mStep = methodNodes.slice(0, 3).map(n => n.label).join(' → ') || '潛在變項估計 → 因果識別／對齊 → 穩健性檢驗';
+
+      if (/方法|method/i.test(role)) {
+        return {
+          outline: [
+            `1. 說明本階段研究設計目標與資料／測驗脈絡（對應「${topicName}」）`,
+            `2. 依序陳述核心分析步驟：${mStep}`,
+            `3. 說明識別假設與敏感度／穩健性檢驗（如 DIF、E-value 或 Bootstrap）`
+          ],
+          openers: [
+            { label: '英文頂刊標準開頭', text: `To rigorously address ${topicName}, we formulate an integrated analytical pipeline consisting of ${mStep}. ` },
+            { label: '中文學術俐落開頭', text: `為有效回應「${topicName}」之核心識別挑戰，本研究採用分階段方法架構（${mStep}），並在估計後進行敏感度與穩健性檢驗。` },
+            { label: '假設先行破冰句', text: `Building upon prior methodological foundations ${cite1}, our estimation strategy explicitly accounts for measurement error and latent confounding before evaluating downstream effects. ` }
+          ]
+        };
+      }
+      if (/背景|動機|引言|intro/i.test(role)) {
+        return {
+          outline: [
+            `1. 破題點出「${topicName}」在教育實務與測量科學中的關鍵重要性`,
+            `2. 簡述既有研究進展 ${cite1}${cite2 ? ' ' + cite2 : ''}，並精準切入核心研究缺口：${gapHint}`,
+            `3. 提出本研究的研究問題與預期理論／方法論貢獻`
+          ],
+          openers: [
+            { label: '英文頂刊破題句', text: `Understanding ${topicName} has become central to modern educational assessment and decision-making ${cite1}. However, existing approaches remain limited because ${gapHint}. ` },
+            { label: '中文學術破題句', text: `在當代教育測量與人工智慧輔助學習情境中，「${topicName}」已成為提升評估效度與干預精準度的關鍵議題${cite1}。` },
+            { label: '缺口直擊開頭', text: `Despite rapid empirical progress ${cite1}, a fundamental gap persists regarding how model explanations align with psychometric constructs. ` }
+          ]
+        };
+      }
+      if (/討論|結果|result|discussion/i.test(role)) {
+        return {
+          outline: [
+            `1. 用一句話直接總結本段核心實證發現（先給結論，再給數據）`,
+            `2. 將結果與既有文獻 ${cite1 || '核心前人研究'} 對照，解釋一致或分歧之機制`,
+            `3. 點出對教育測量實務與後續研究的啟示及邊界條件`
+          ],
+          openers: [
+            { label: '英文實證結論開頭', text: `Across our empirical evaluations, the proposed framework consistently outperforms baseline specifications, directly extending prior observations ${cite1}. ` },
+            { label: '中文結果討論開頭', text: `實證結果顯示，本研究所提出之分析框架在關鍵指標上展現顯著優勢，此發現不僅呼應既有文獻${cite1}，更進一步釐清了背後的運作機制。` },
+            { label: '機制解釋開頭', text: `A plausible explanation for this divergence from earlier studies ${cite1} lies in our explicit adjustment for latent ability heterogeneity. ` }
+          ]
+        };
+      }
+      return {
+        outline: [
+          `1. 歸納「${topicName}」既有文獻的主流方法脈絡 ${cite1}${cite2 ? '、' + cite2 : ''}`,
+          `2. 比較不同研究路線的優勢與共同局限（${gapHint}）`,
+          `3. 承轉至本研究如何填補上述研究缺口`
+        ],
+        openers: [
+          { label: '英文文獻綜述開頭', text: `Prior research on ${topicName} has largely evolved along two methodological streams ${cite1}${cite2 ? ' and ' + cite2 : ''}. ` },
+          { label: '中文文獻綜述開頭', text: `回顧「${topicName}」之相關文獻，既有研究主要聚焦於兩條分析路徑${cite1}，然而在${gapHint}方面仍待深化。` },
+          { label: '批判承轉破冰句', text: `While earlier studies ${cite1} established important empirical benchmarks, their reliance on unverified structural assumptions leaves a critical methodological gap. ` }
+        ]
+      };
+    }
+
+    function showWritersBlockRescue(para, fromIdleTimer = false) {
+      const box = document.getElementById('sf-rescue-banner');
+      if (!box || !para) return;
+      const pkg = buildWritersBlockRescue(para);
+      box.classList.remove('hidden');
+      box.innerHTML = `
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <div class="font-bold text-[var(--primary)]">💡 ${fromIdleTimer ? '卡住了嗎？空白段落已停留超過 3 分鐘 — 先用大綱或第一句破冰吧' : '寫作卡關救援：先有第一句，後面就順了'}</div>
+            <div class="text-[11px] text-[var(--muted-foreground)] mt-0.5">根據目前段落角色（${esc(para.role || '文獻回顧')}）與你的文獻／方法資料量身生成，點擊即可插入（支援 Ctrl+Z 復原）。</div>
+          </div>
+          <button id="rb-close" type="button" class="px-2 py-0.5 rounded border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] shrink-0">收合</button>
+        </div>
+        <div class="p-3 rounded-xl bg-[var(--content)] space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold">3 點段落邏輯骨架</span>
+            <button id="rb-ins-outline" type="button" class="px-2.5 py-0.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">插入骨架大綱</button>
+          </div>
+          <ul class="space-y-1 text-[11px] text-[var(--muted-foreground)]">${pkg.outline.map(o => `<li>${esc(o)}</li>`).join('')}</ul>
+        </div>
+        <div class="space-y-1.5">
+          <div class="font-semibold">選擇一句破冰開頭（點擊直接插入）：</div>
+          <div class="space-y-1.5">
+            ${pkg.openers.map((op, i) => `
+              <button type="button" data-rb-open="${i}" class="w-full text-left p-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] transition-colors">
+                <span class="inline-block px-1.5 py-0.5 rounded bg-[var(--content)] text-[10px] font-semibold text-[var(--primary)] mb-1">${esc(op.label)}</span>
+                <div class="leading-relaxed text-[var(--foreground)]">${esc(op.text)}</div>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      `;
+      const insertText = txt => {
+        pushUndo(para);
+        para.text = para.text && para.text.trim() ? para.text.trimEnd() + '\n\n' + txt : txt;
+        persist();
+        box.classList.add('hidden');
+        clearWritersBlockTimer();
+        render();
+        const ed = document.getElementById('ws-editor');
+        if (ed) { ed.focus(); ed.setSelectionRange(ed.value.length, ed.value.length); }
+        toast('已插入破冰內容（可按 Ctrl+Z 復原）', 'success');
+      };
+      document.getElementById('rb-close')?.addEventListener('click', () => {
+        blockRescueDismissedParaId = para.id;
+        box.classList.add('hidden');
+      });
+      document.getElementById('rb-ins-outline')?.addEventListener('click', () => insertText(pkg.outline.join('\n') + '\n\n'));
+      box.querySelectorAll('[data-rb-open]').forEach(b => b.addEventListener('click', () => {
+        const op = pkg.openers[parseInt(b.getAttribute('data-rb-open'), 10)];
+        if (op) insertText(op.text);
+      }));
+    }
+
+    function armWritersBlockTimer(para) {
+      clearWritersBlockTimer();
+      if (!para || ui.editorView !== 'edit') return;
+      if (blockRescueDismissedParaId === para.id) return;
+      if (countWords(para.text) >= 20) return;
+      blockRescueTimer = setTimeout(() => {
+        const curDoc = getDoc();
+        const curP = curDoc.paragraphs.find(x => x.id === para.id);
+        if (curP && countWords(curP.text) < 20) {
+          showWritersBlockRescue(curP, true);
+        }
+      }, 180000);
+    }
+
+    // ======================== HEADER MODALS ========================
+    function openModal(title, bodyHtml, footerHtml = '') {
+      document.getElementById('m-title').textContent = title;
+      document.getElementById('m-body').innerHTML = bodyHtml;
+      const ft = document.getElementById('m-footer');
+      if (footerHtml) { ft.innerHTML = footerHtml; ft.classList.remove('hidden'); ft.classList.add('flex'); }
+      else { ft.innerHTML = ''; ft.classList.add('hidden'); ft.classList.remove('flex'); }
+      document.getElementById('modal').classList.remove('hidden');
+    }
+    function closeModal() { document.getElementById('modal').classList.add('hidden'); }
+
+    document.getElementById('m-close').addEventListener('click', closeModal);
+    document.getElementById('modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
+
+    const UNIFIED_AI_KEY = 'scholarflow_ai_config_v1';
+    function syncUnifiedAiFromStorage() {
+      try {
+        const raw = localStorage.getItem(UNIFIED_AI_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') state.aiConfig = { ...state.aiConfig, ...parsed };
+        }
+      } catch {}
+    }
+    syncUnifiedAiFromStorage();
+
+    // ======================== APA 7TH CITATION & WORD (.DOC) EXPORT ========================
+    function parseAuthorSurname(authorStr) {
+      const s = String(authorStr || '').trim();
+      if (!s) return 'Unknown';
+      if (s.includes(',')) return s.split(',')[0].trim();
+      if (/[\u4e00-\u9fff]/.test(s)) return s;
+      const parts = s.split(/\s+/).filter(Boolean);
+      return parts[parts.length - 1] || s;
+    }
+
+    function formatApa7AuthorEntry(authorStr) {
+      const s = String(authorStr || '').trim();
+      if (!s) return '';
+      if (/[\u4e00-\u9fff]/.test(s)) return s;
+      let surname = '', given = '';
+      if (s.includes(',')) {
+        const idx = s.indexOf(',');
+        surname = s.slice(0, idx).trim();
+        given = s.slice(idx + 1).trim();
+      } else {
+        const parts = s.split(/\s+/).filter(Boolean);
+        surname = parts.pop() || s;
+        given = parts.join(' ');
+      }
+      const initials = given.split(/[\s.-]+/).filter(Boolean).map(w => `${w[0].toUpperCase()}.`).join(' ');
+      return initials ? `${surname}, ${initials}` : surname;
+    }
+
+    function formatApa7InTextItem(paper, fallbackKey) {
+      if (!paper) return fallbackKey;
+      const auths = (paper.authors || []).filter(Boolean);
+      const yr = paper.year || 'n.d.';
+      if (!auths.length) return `${paper.citeKey || fallbackKey}, ${yr}`;
+      if (auths.length === 1) return `${parseAuthorSurname(auths[0])}, ${yr}`;
+      if (auths.length === 2) return `${parseAuthorSurname(auths[0])} & ${parseAuthorSurname(auths[1])}, ${yr}`;
+      return `${parseAuthorSurname(auths[0])} et al., ${yr}`;
+    }
+
+    function formatApa7Reference(paper) {
+      const auths = (paper.authors || []).map(formatApa7AuthorEntry).filter(Boolean);
+      let authPart = 'Unknown Author.';
+      if (auths.length === 1) authPart = auths[0].endsWith('.') ? auths[0] : `${auths[0]}.`;
+      else if (auths.length === 2) authPart = `${auths[0]}, & ${auths[1]}`;
+      else if (auths.length <= 20) authPart = `${auths.slice(0, -1).join(', ')}, & ${auths[auths.length - 1]}`;
+      else authPart = `${auths.slice(0, 19).join(', ')}, ... ${auths[auths.length - 1]}`;
+      const yr = paper.year || 'n.d.';
+      const title = String(paper.title || 'Untitled').replace(/\.$/, '');
+      const venue = paper.venue ? ` *${paper.venue}*.` : '';
+      const doi = paper.doi ? ` https://doi.org/${String(paper.doi).replace(/^https?:\/\/doi\.org\//i, '')}` : '';
+      return `${authPart} (${yr}). ${title}.${venue}${doi}`.trim();
+    }
+
+    function buildApa7Document(doc) {
+      const paperByKey = Object.fromEntries((state.papers || []).map(p => [p.citeKey, p]));
+      const usedKeys = new Set();
+      const convertText = (txt) => String(txt || '').replace(/\[([^\[\]]*@[a-zA-Z0-9_]+[^\[\]]*)\]/g, (_, inner) => {
+        const ks = (inner.match(/@([a-zA-Z0-9_]+)/g) || []).map(k => k.slice(1));
+        if (!ks.length) return _;
+        const entries = ks.map(k => {
+          const p = paperByKey[k];
+          if (p) usedKeys.add(k);
+          return formatApa7InTextItem(p, k);
+        }).sort((a, b) => a.localeCompare(b));
+        return `(${entries.join('; ')})`;
+      });
+      const sections = (doc.paragraphs || []).map(p => ({
+        label: p.label,
+        topic: getTopic(p.topicId)?.name || '',
+        text: convertText(p.text || '')
+      }));
+      const refs = [...usedKeys].map(k => paperByKey[k]).filter(Boolean).map(p => ({
+        sortKey: parseAuthorSurname((p.authors || [])[0] || p.title).toLowerCase(),
+        year: p.year || 0,
+        md: formatApa7Reference(p),
+        html: formatApa7Reference(p).replace(/\*([^*]+)\*/g, '<i>$1</i>')
+      })).sort((a, b) => a.sortKey.localeCompare(b.sortKey) || a.year - b.year);
+      return { title: doc.title, sections, refs };
+    }
+
+    function buildApa7WordHtml(doc) {
+      const apa = buildApa7Document(doc);
+      return `\x3c!DOCTYPE html>
+\x3chtml xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" lang="en">
+\x3chead>
+\x3cmeta charset="UTF-8" />
+\x3ctitle>${esc(apa.title)}\x3c/title>
+\x3cstyle>
+  body { font-family: "Times New Roman", "PMingLiU", serif; font-size: 12pt; line-height: 2.0; color: #000000; margin: 1in; }
+  h1 { font-size: 14pt; text-align: center; font-weight: bold; margin-bottom: 18pt; }
+  h2 { font-size: 12pt; font-weight: bold; margin-top: 14pt; margin-bottom: 4pt; }
+  p { text-indent: 0.5in; margin: 0 0 10pt 0; }
+  .ref-title { text-align: center; font-weight: bold; page-break-before: always; margin-top: 24pt; }
+  .ref-item { text-indent: -0.5in; padding-left: 0.5in; margin-bottom: 6pt; }
+\x3c/style>
+\x3c/head>
+\x3cbody>
+  <h1>${esc(apa.title)}</h1>
+  ${apa.sections.map(s => `<h2>${esc(s.label)}</h2>\n  <p>${esc(s.text).replace(/\n/g, '</p>\n  <p>')}</p>`).join('\n  ')}
+  ${apa.refs.length ? `<h2 class="ref-title">References</h2>\n  ${apa.refs.map(r => `<div class="ref-item">${r.html}</div>`).join('\n  ')}` : ''}
+\x3c/body>
+\x3c/html>`;
+    }
+
+    // Focus mode
+    function setFocusMode(on) {
+      document.body.classList.toggle('sf-focus-mode', !!on);
+      if (on) toast('已進入極簡專注寫作模式（按 Esc 退出）', 'info');
+    }
+    document.getElementById('hdr-focus-btn').addEventListener('click', () => setFocusMode(!document.body.classList.contains('sf-focus-mode')));
+    document.getElementById('sf-focus-exit').addEventListener('click', () => setFocusMode(false));
+
+    document.getElementById('hdr-preview-doc').addEventListener('click', () => {
+      const doc = getActiveDoc();
+      const totalWords = doc.paragraphs.reduce((acc, p) => acc + countWords(p.text), 0);
+      let pvMode = 'apa7';
+      const renderPv = () => {
+        const apa = buildApa7Document(doc);
+        const bodyHtml = `
+          <div class="space-y-4 text-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[var(--content)] border border-[var(--border)]">
+              <div class="flex gap-1.5">
+                <button id="pv-tab-apa" class="px-2.5 py-1 rounded-md font-medium ${pvMode === 'apa7' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--card)] border border-[var(--border)]'}">APA 7th 完稿預覽</button>
+                <button id="pv-tab-raw" class="px-2.5 py-1 rounded-md font-medium ${pvMode === 'raw' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--card)] border border-[var(--border)]'}">原始 [@citeKey] 草稿</button>
+              </div>
+              <span class="mono-num">共 <strong>${doc.paragraphs.length}</strong> 段 · <strong>${totalWords}</strong> 字/詞 · <strong>${apa.refs.length}</strong> 篇參考文獻</span>
+            </div>
+            ${pvMode === 'apa7' ? `
+              <div class="space-y-4 font-serif-academic text-sm leading-relaxed">
+                ${apa.sections.map(s => `
+                  <section class="space-y-1">
+                    <h3 class="font-sans text-xs font-bold text-[var(--muted-foreground)]">${esc(s.label)}${s.topic ? ` · ${esc(s.topic)}` : ''}</h3>
+                    <p class="whitespace-pre-wrap">${esc(s.text || '（空白段落）')}</p>
+                  </section>
+                `).join('')}
+                ${apa.refs.length ? `
+                  <section class="pt-4 border-t border-[var(--border)] space-y-2">
+                    <h3 class="font-sans text-xs font-bold text-center">References (APA 7th)</h3>
+                    ${apa.refs.map(r => `<p class="pl-6 -indent-6 text-xs leading-relaxed">${r.html}</p>`).join('')}
+                  </section>
+                ` : `<div class="p-3 rounded-lg bg-[var(--content)] text-xs text-[var(--muted-foreground)]">段落中尚未引用 <code>[@citeKey]</code>，插入引用後此處將自動生成 APA 7th References。</div>`}
+              </div>
+            ` : `
+              <div class="space-y-4 font-serif-academic text-sm leading-relaxed">
+                ${doc.paragraphs.map(p => `
+                  <section class="space-y-1">
+                    <h3 class="font-sans text-xs font-bold text-[var(--muted-foreground)]">${esc(p.label)} · ${esc(getTopic(p.topicId)?.name || '未定主題')}</h3>
+                    <p class="whitespace-pre-wrap">${esc(p.text || '（空白段落）')}</p>
+                  </section>
+                `).join('')}
+              </div>
+            `}
+          </div>
+        `;
+        openModal(`全文組裝與 APA 7th 預覽：${doc.title}`, bodyHtml, `
+          <button id="pv-copy-apa" class="px-3 py-1.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-medium">複製 APA 7th 全文</button>
+          <button id="pv-dl-word" class="px-3 py-1.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium">匯出 Word (.doc)</button>
+        `);
+        document.getElementById('pv-tab-apa').addEventListener('click', () => { pvMode = 'apa7'; renderPv(); });
+        document.getElementById('pv-tab-raw').addEventListener('click', () => { pvMode = 'raw'; renderPv(); });
+        document.getElementById('pv-copy-apa').addEventListener('click', () => {
+          const txt = apa.sections.map(s => `${s.label}\n${s.text}`).join('\n\n') + (apa.refs.length ? `\n\nReferences\n${apa.refs.map(r => r.md).join('\n')}` : '');
+          copyText(txt, '已複製 APA 7th 全文與參考文獻');
+        });
+        document.getElementById('pv-dl-word').addEventListener('click', () => {
+          dl(buildApa7WordHtml(doc), 'scholarflow_apa7_manuscript.doc', 'application/msword;charset=utf-8');
+          toast('已匯出 APA 7th Word (.doc) 檔（含自動 References）', 'success');
+        });
+      };
+      renderPv();
+    });
+
+    document.getElementById('hdr-export-word').addEventListener('click', () => {
+      const doc = getActiveDoc();
+      dl(buildApa7WordHtml(doc), 'scholarflow_apa7_manuscript.doc', 'application/msword;charset=utf-8');
+      toast('已匯出 APA 7th Word (.doc) 稿件', 'success');
+    });
+
+    document.getElementById('hdr-ai-btn').addEventListener('click', () => {
+      syncUnifiedAiFromStorage();
+      const c = state.aiConfig;
+      openModal('全站統一 AI 引擎設定（跨寫作／PDF／審稿回覆同步）', `
+        <div class="space-y-3 text-xs">
+          <label class="block p-3 rounded-lg border border-[var(--border)] bg-[var(--content)] cursor-pointer">
+            <div class="flex items-center gap-2 font-semibold"><input type="radio" name="am" value="local" ${c.mode !== 'api' ? 'checked' : ''} class="accent-[var(--primary)]" />內建本機 AI 分析引擎（離線免金鑰・即時可用）</div>
+            <div class="text-[var(--muted-foreground)] pl-5 mt-1">即時執行 5 維度評分、中英文語法檢查、修改解釋與逐句推薦改寫。</div>
+          </label>
+          <label class="block p-3 rounded-lg border border-[var(--border)] bg-[var(--content)] cursor-pointer space-y-2">
+            <div class="flex items-center gap-2 font-semibold"><input type="radio" name="am" value="api" ${c.mode === 'api' ? 'checked' : ''} class="accent-[var(--primary)]" />外部 LLM API（設定一次即全站共用）</div>
+            <div class="flex flex-wrap gap-1.5">
+              <button type="button" data-ai-pre="gemini" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">Gemini</button>
+              <button type="button" data-ai-pre="openai" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">OpenAI</button>
+              <button type="button" data-ai-pre="deepseek" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">DeepSeek</button>
+              <button type="button" data-ai-pre="ollama" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">本機 Ollama</button>
+            </div>
+            <input id="cfg-ep" value="${esc(c.endpoint)}" placeholder="API Endpoint URL" class="w-full px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--card)]" />
+            <div class="flex gap-2">
+              <input id="cfg-m" value="${esc(c.model)}" placeholder="Model" class="flex-1 px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--card)]" />
+              <input id="cfg-k" type="password" value="${esc(c.apiKey)}" placeholder="API Key（僅存於本機瀏覽器）" class="flex-1 px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--card)]" />
+            </div>
+          </label>
+        </div>`, `<button id="cfg-save" class="px-4 py-1.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium">儲存並全站同步</button>`);
+      const presets = {
+        gemini: { ep: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', m: 'gemini-2.5-flash' },
+        openai: { ep: 'https://api.openai.com/v1/chat/completions', m: 'gpt-4o-mini' },
+        deepseek: { ep: 'https://api.deepseek.com/v1/chat/completions', m: 'deepseek-chat' },
+        ollama: { ep: 'http://localhost:11434/v1/chat/completions', m: 'llama3.1' }
+      };
+      document.querySelectorAll('[data-ai-pre]').forEach(b => b.addEventListener('click', () => {
+        const pr = presets[b.getAttribute('data-ai-pre')];
+        if (!pr) return;
+        document.querySelector('input[name="am"][value="api"]').checked = true;
+        document.getElementById('cfg-ep').value = pr.ep;
+        document.getElementById('cfg-m').value = pr.m;
+      }));
+      document.getElementById('cfg-save').addEventListener('click', () => {
+        state.aiConfig = { mode: document.querySelector('input[name="am"]:checked')?.value || 'local', endpoint: document.getElementById('cfg-ep').value.trim(), model: document.getElementById('cfg-m').value.trim(), apiKey: document.getElementById('cfg-k').value.trim() };
+        try { localStorage.setItem(UNIFIED_AI_KEY, JSON.stringify(state.aiConfig)); } catch {}
+        persist(); closeModal(); render(); toast('已儲存 AI 設定並同步全站！', 'success');
+      });
+    });
+
+    document.getElementById('hdr-sync-btn').addEventListener('click', () => {
+      openModal('與 ScholarFlow 主工作台同步 / 備份', `
+        <div class="text-xs space-y-3">
+          <p class="text-[var(--muted-foreground)] leading-relaxed">本平台與 <strong>scholar_workbench.html</strong> 共用同一組瀏覽器儲存格式（<code>scholarflow_state_v2</code>）。若你分開開啟或跨裝置使用，可直接透過 JSON 備份檔同步所有主題、標籤、段落與文獻。</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button id="sy-dl" class="p-3 rounded-lg border border-[var(--border)] bg-[var(--content)] font-semibold hover:border-[var(--primary)] text-left">下載 JSON 同步檔</button>
+            <label class="p-3 rounded-lg border border-[var(--border)] bg-[var(--content)] font-semibold hover:border-[var(--primary)] cursor-pointer text-left">匯入 JSON 同步檔<input id="sy-up" type="file" accept=".json" class="hidden" /></label>
+          </div>
+        </div>`);
+      document.getElementById('sy-dl').addEventListener('click', () => dl(JSON.stringify(state, null, 2), 'scholarflow_v2_sync.json', 'application/json'));
+      document.getElementById('sy-up').addEventListener('change', e => {
+        const f = e.target.files[0]; if (!f) return;
+        const r = new FileReader(); r.onload = () => { try { state = normalizeState(JSON.parse(String(r.result))); persist(); closeModal(); render(); toast('同步匯入成功', 'success'); } catch (err) { toast('JSON 格式錯誤', 'error'); } };
+        r.readAsText(f);
+      });
+    });
+
+    document.getElementById('hdr-export-md').addEventListener('click', () => {
+      const doc = getActiveDoc();
+      const apa = buildApa7Document(doc);
+      const md = `# ${apa.title}\n\n` + apa.sections.map(s => `## ${s.label}\n\n${s.text}`).join('\n\n') + (apa.refs.length ? `\n\n## References\n\n${apa.refs.map(r => `- ${r.md}`).join('\n')}` : '');
+      dl(md, 'scholarflow_apa7_paragraphs.md', 'text/markdown;charset=utf-8');
+    });
+
+    document.getElementById('hdr-export-tex').addEventListener('click', () => {
+      const doc = getActiveDoc();
+      const body = doc.paragraphs.map(p => `\\subsection{${p.label}}\n${p.text.replace(/\[([^\[\]]*@[a-zA-Z0-9_]+[^\[\]]*)\]/g, (_, inner) => { const ks = (inner.match(/@([a-zA-Z0-9_]+)/g) || []).map(k => k.slice(1)); return ks.length ? `\\cite{${ks.join(',')}}` : _; })}`).join('\n\n');
+      dl(`\\documentclass[12pt]{article}\n\\begin{document}\n\\title{${doc.title}}\n\\maketitle\n\n${body}\n\n\\bibliography{references}\n\\end{document}`, 'scholarflow_paragraphs.tex', 'application/x-tex;charset=utf-8');
+    });
+
+    document.addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        if (window.__SF_EMBEDDED__ && window.parent && window.parent !== window) {
+          e.preventDefault();
+          window.parent.postMessage({ type: 'sf-open-cmdk' }, '*');
+        }
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'j') {
+        if (window.__SF_EMBEDDED__ && window.parent && window.parent !== window) {
+          e.preventDefault();
+          window.parent.postMessage({ type: 'sf-open-aichat' }, '*');
+        }
+        return;
+      }
+      if (e.key === 'Escape') {
+        if (document.body.classList.contains('sf-focus-mode')) setFocusMode(false);
+        else closeModal();
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && document.activeElement?.id !== 'ws-editor') {
+        const doc = getActiveDoc();
+        const para = doc?.paragraphs?.find(p => p.id === state.activeParaId);
+        if (e.shiftKey) { if (redoPara(para)) e.preventDefault(); }
+        else { if (undoPara(para)) e.preventDefault(); }
+      }
+    });
+    window.addEventListener('storage', e => {
+      if (e.key === STORAGE_KEY) { state = loadState(); syncUnifiedAiFromStorage(); render(); toast('已同步其他分頁的最新研究資料'); }
+      if (e.key === UNIFIED_AI_KEY) { syncUnifiedAiFromStorage(); render(); }
+    });
+    window.addEventListener('message', e => {
+      const d = e && e.data;
+      if (d && d.type === 'sf-focus-topic') {
+        const tid = (!d.topicId || d.topicId === 'all') ? 'all' : d.topicId;
+        if (tid === 'all' || state.topics.some(t => t.id === tid)) {
+          ui.topicFilter = tid;
+          render();
+        }
+      }
+    });
+
+    document.addEventListener('click', e => {
+      const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+      if (!a) return;
+      const href = a.getAttribute('href') || '';
+      if (/^\.\/(scholar_hub|project_manager|scholar_workbench|pdf_reader|sketch_board|ai_writing_studio|rebuttal_studio)\.html/.test(href)) {
+        if (window.__SF_EMBEDDED__ && window.parent && window.parent !== window) {
+          e.preventDefault();
+          window.parent.postMessage({ type: 'sf-nav', href }, '*');
+          return;
+        }
+        try {
+          if (window.parent && window.parent !== window && typeof window.parent.__SF_HOST_NAV__ === 'function') {
+            e.preventDefault();
+            window.parent.__SF_HOST_NAV__(href);
+          }
+        } catch (_) {}
+      }
+    });
+
+    try {
+      const sp = new URLSearchParams(window.__SF_QUERY__ || window.location.search || '');
+      const tp = sp.get('topic');
+      const pid = sp.get('para');
+      const ck = sp.get('cite');
+      if (tp && state.topics.some(t => t.id === tp)) ui.topicFilter = tp;
+      if (pid) {
+        const doc = getActiveDoc();
+        if (doc && doc.paragraphs.some(p => p.id === pid)) state.activeParaId = pid;
+      }
+      if (ck) {
+        const doc = getActiveDoc();
+        const para = doc?.paragraphs?.find(p => p.id === state.activeParaId) || doc?.paragraphs?.[0];
+        if (para) {
+          pushUndo(para);
+          para.text = (para.text ? para.text.trimEnd() + ' ' : '') + `[@${ck}]`;
+          persist();
+          setTimeout(() => toast(`已從其他平台帶入引用 [@${ck}]`, 'success'), 150);
+        }
+      }
+    } catch (e) {}
+    render();
+  })();
+  </script>
+<script id="sf-theme-sync">
+    (function () {
+      const TK = "scholarflow_theme_v1";
+      function getT() {
+        if (window.__SF_THEME__) return window.__SF_THEME__;
+        try { const v = localStorage.getItem(TK); if (v === "light" || v === "dark") return v; } catch {}
+        return "";
+      }
+      function applyT(t) {
+        if (t === "light" || t === "dark") document.documentElement.setAttribute("data-sf-theme", t);
+        const btn = document.getElementById("sf-theme-btn");
+        if (btn) btn.textContent = (document.documentElement.getAttribute("data-sf-theme") === "dark") ? "☀ 亮色" : "☾ 暗色";
+      }
+      const initT = getT();
+      if (initT) applyT(initT);
+      window.addEventListener("message", e => {
+        if (e && e.data && e.data.type === "sf-theme") applyT(e.data.theme);
+      });
+      window.addEventListener("storage", e => {
+        if (e.key === TK && (e.newValue === "light" || e.newValue === "dark")) applyT(e.newValue);
+      });
+      function mountBtn() {
+        if (window.__SF_EMBEDDED__) return;
+        const nav = document.getElementById("sf-switcher");
+        if (!nav || document.getElementById("sf-theme-btn")) return;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.id = "sf-theme-btn";
+        btn.title = "切換亮色／暗色顯示模式";
+        btn.className = "ml-auto px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-[var(--primary)] shrink-0 cursor-pointer";
+        const cur = document.documentElement.getAttribute("data-sf-theme") || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        btn.textContent = cur === "dark" ? "☀ 亮色" : "☾ 暗色";
+        btn.addEventListener("click", () => {
+          const isDark = document.documentElement.getAttribute("data-sf-theme") === "dark" || (!document.documentElement.getAttribute("data-sf-theme") && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+          const next = isDark ? "light" : "dark";
+          try { localStorage.setItem(TK, next); } catch {}
+          applyT(next);
+        });
+        nav.appendChild(btn);
+      }
+      if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mountBtn);
+      else mountBtn();
+    })();
+</script>
+</body>
+</html>

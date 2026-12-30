@@ -1,0 +1,1633 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ScholarFlow Reader — AI 優先 PDF 精讀整理與自動入庫</title>
+  <meta name="description" content="AI-First PDF / TXT / MD 學術論文精讀整理器：先透過 AI 清洗與結構化精讀，輸出 AI 整理版閱讀報告，並自動填入與同步寫入對應平台資料。" />
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      font-size: 14px;
+      line-height: 1.65;
+      letter-spacing: 0.01em;
+      -webkit-font-smoothing: antialiased;
+    }
+    .font-serif-academic { font-family: Georgia, "Times New Roman", "Noto Serif TC", "Songti TC", serif; }
+    .mono-num { font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .scrollbar-thin::-webkit-scrollbar { width: 7px; height: 7px; }
+    .scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+    textarea:focus, input:focus, select:focus { outline: none; border-color: var(--primary); }
+    .fade-in { animation: fadeIn 180ms ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+    .drop-active { border-color: var(--primary) !important; background-color: var(--content) !important; }
+    .ai-pulse { animation: aiPulse 1.2s ease-in-out infinite; }
+    @keyframes aiPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+  </style>
+<style id="sf-theme-vars">
+    :root[data-sf-theme="light"] {
+      color-scheme: light;
+      --background: #f8fafc !important;
+      --content: #f1f5f9 !important;
+      --card: #ffffff !important;
+      --sidebar: #f8fafc !important;
+      --border: #e2e8f0 !important;
+      --foreground: #0f172a !important;
+      --muted-foreground: #475569 !important;
+      --primary: #2563eb !important;
+      --primary-foreground: #ffffff !important;
+      --link: #1d4ed8 !important;
+      --success: #15803d !important;
+      --warning: #b45309 !important;
+      --error: #dc2626 !important;
+      --destructive: #dc2626 !important;
+      --chart-1: #2563eb !important;
+      --chart-2: #16a34a !important;
+      --chart-3: #ea580c !important;
+      --chart-4: #7c3aed !important;
+      --chart-5: #0891b2 !important;
+      --chart-6: #64748b !important;
+    }
+    :root[data-sf-theme="dark"] {
+      color-scheme: dark;
+      --background: #0b1120 !important;
+      --content: #111827 !important;
+      --card: #151e31 !important;
+      --sidebar: #0f172a !important;
+      --border: #263248 !important;
+      --foreground: #f1f5f9 !important;
+      --muted-foreground: #94a3b8 !important;
+      --primary: #60a5fa !important;
+      --primary-foreground: #0b1120 !important;
+      --link: #93c5fd !important;
+      --success: #4ade80 !important;
+      --warning: #fbbf24 !important;
+      --error: #f87171 !important;
+      --destructive: #f87171 !important;
+      --chart-1: #60a5fa !important;
+      --chart-2: #4ade80 !important;
+      --chart-3: #fb923c !important;
+      --chart-4: #a78bfa !important;
+      --chart-5: #22d3ee !important;
+      --chart-6: #94a3b8 !important;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] min-h-screen">
+  <nav id="sf-switcher" data-sf-current="pdf_reader" aria-label="跨平台切換列" class="sticky top-0 z-40 bg-[var(--content)] border-b border-[var(--border)] px-3 py-1.5 flex items-center gap-1.5 overflow-x-auto whitespace-nowrap text-xs"></nav>
+  <script>
+  (function(){
+    var bar = document.getElementById('sf-switcher'); if (!bar) return;
+    var cur = bar.getAttribute('data-sf-current');
+    var defs = [
+      { id: 'project_manager', name: '研究專案管理', file: 'project_manager.html', status: 'live' },
+      { id: 'workbench', name: '文獻工作台', file: 'scholar_workbench.html', status: 'live' },
+      { id: 'pdf_reader', name: 'AI 精讀提取', file: 'pdf_reader.html', status: 'live' },
+      { id: 'sketch_board', name: '自由白板', file: 'sketch_board.html', status: 'live' },
+      { id: 'draft_architect', name: '初稿架構台', file: 'draft_architect.html', status: 'live' },
+      { id: 'writer', name: 'AI 寫作台', file: 'ai_writing_studio.html', status: 'live' },
+      { id: 'rebuttal_studio', name: '審稿回覆', file: 'rebuttal_studio.html', status: 'live' },
+      { id: 'analytics_studio', name: '數據統計台', file: 'analytics_studio.html', status: 'live' }
+    ];
+    try {
+      var raw = localStorage.getItem('scholarflow_platform_registry_v1');
+      if (raw) {
+        var reg = JSON.parse(raw);
+        if (reg && Array.isArray(reg.platforms)) {
+          var live = reg.platforms.filter(function(p){ return p.status === 'live' && p.file; });
+          if (live.length) defs = live.map(function(p){
+            return { id: p.id, name: String(p.name || p.id).replace(/^ScholarFlow\s*/,'').slice(0, 12), file: p.file, status: 'live' };
+          });
+        }
+      }
+    } catch(e){}
+    function mk(id, label, href, isHub) {
+      var a = document.createElement('a');
+      a.href = href; a.textContent = label;
+      a.title = '切換至：' + label;
+      var active = cur === id;
+      a.className = 'px-2.5 py-1 rounded-md shrink-0 transition-colors ' + (active
+        ? 'bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold'
+        : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--card)] border border-transparent hover:border-[var(--border)]');
+      if (isHub) a.className += ' mr-1';
+      return a;
+    }
+    var brand = document.createElement('span');
+    brand.textContent = 'ScholarFlow';
+    brand.className = 'font-bold text-[var(--foreground)] pr-2 mr-1 border-r border-[var(--border)] shrink-0';
+    bar.appendChild(brand);
+    bar.appendChild(mk('hub', '整合首頁', './scholar_hub.html', true));
+    defs.forEach(function(p){ bar.appendChild(mk(p.id, p.name, './' + p.file, false)); });
+  })();
+  </script>
+  <div class="flex flex-col min-h-[calc(100vh-37px)]">
+    <!-- Top Header -->
+    <header class="sticky top-[37px] z-30 bg-[var(--sidebar)] border-b border-[var(--border)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center font-serif-academic font-bold">✦</div>
+        <div>
+          <h1 class="text-sm font-bold leading-tight">ScholarFlow Reader</h1>
+          <p class="text-xs text-[var(--muted-foreground)]">AI 優先 PDF 精讀整理 → 輸出 AI 整理版 → 自動填入對應平台資料</p>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5 text-xs">
+        <a href="./scholar_workbench.html?tab=library" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">查看文獻庫 →</a>
+        <button id="hdr-load-sample" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">載入示範論文</button>
+        <button id="hdr-ai-btn" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">AI 引擎設定</button>
+      </div>
+    </header>
+
+    <main id="reader-root" class="flex-1 max-w-[1440px] w-full mx-auto px-4 py-5 md:px-8 md:py-6 space-y-5 fade-in"></main>
+  </div>
+
+  <!-- Modal -->
+  <div id="modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/50" role="dialog" aria-modal="true">
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl w-full max-w-xl max-h-[88vh] flex flex-col overflow-hidden shadow-xl">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-[var(--border)] bg-[var(--sidebar)]">
+        <h2 id="m-title" class="text-sm font-bold"></h2>
+        <button id="m-close" class="px-2 py-1 rounded border border-[var(--border)] text-xs">關閉</button>
+      </div>
+      <div id="m-body" class="p-4 overflow-y-auto scrollbar-thin space-y-3 flex-1"></div>
+      <div id="m-footer" class="hidden px-4 py-3 border-t border-[var(--border)] bg-[var(--sidebar)] justify-end gap-2"></div>
+    </div>
+  </div>
+  <div id="toast-root" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+  (function () {
+    'use strict';
+
+    const STORAGE_KEY = 'scholarflow_state_v2';
+    const UNIFIED_AI_KEY = 'scholarflow_ai_config_v1';
+    const UNIFIED_ITEMS_KEY = 'scholarflow_unified_items_v1';
+    const READER_PREFS_KEY = 'scholarflow_reader_prefs_v1';
+
+    const SAMPLE_RAW_PAPER = `Automated Evidence Extraction and Cross-Topic Synthesis in Doctoral Literature Reviews
+Lin, Wei-Ting; Chen, Mei-Hua; Ho, Kevin
+2025
+Journal of Scholarly Information Workflows
+DOI: 10.1000/scholarflow.example.2025.042
+
+Abstract
+Doctoral researchers often spend excessive time manually screening PDF articles, extracting structured claims, and reorganizing overlapping literature across dissertation chapters. This study aims to evaluate an automated schema-guided extraction workflow paired with cross-topic bridge tagging. We conducted a controlled experiment with n = 48 PhD candidates across three interdisciplinary fields, comparing manual spreadsheet note-taking against structured extraction and knowledge graph mapping over 30 academic papers. Results show that total literature synthesis time decreased by 37% (p < 0.001), while cross-topic citation recall improved from 0.62 to 0.86. However, our evaluation is limited to English journal articles from two universities and relies on clean machine-readable PDFs rather than scanned documents.
+
+Introduction
+Managing dozens to hundreds of interdisciplinary publications requires scholars to distinguish topic-exclusive findings from shared bridge papers. Without structured extraction templates, researchers frequently re-read the same PDFs multiple times during drafting.
+
+Methods
+Participants were randomly assigned to either a control group (free-form PDF highlights and spreadsheets) or an intervention group (structured extraction cards capturing research question, methodology, findings, limitations, and verbatim quotes). Time-on-task logs and Cohen's kappa inter-rater agreement scores were recorded across all 30 papers.
+
+Results
+The intervention group completed full synthesis matrices 37% faster (mean 4.2 h vs. 6.7 h, p < 0.001). Notably, 28% of papers were identified as cross-topic bridge studies relevant to more than one chapter. Inter-rater consistency rose from 0.59 to 0.83.
+
+Discussion and Limitations
+These findings demonstrate that coupling extraction directly to research topic tags reduces duplicate effort during academic writing. Nevertheless, limitations include the two-university sample, lack of long-term dissertation defense tracking, and reduced accuracy on scanned legacy PDFs lacking embedded text layers. Future work should integrate OCR pipelines and live reviewer rebuttal traceability.`;
+
+    function createDefaultState() {
+      return {
+        isSample: true,
+        citeStyle: 'apa',
+        aiConfig: { mode: 'local', endpoint: 'http://localhost:11434/v1/chat/completions', model: 'llama3.1', apiKey: '' },
+        topics: [
+          { id: 'top_slr', name: '系統性文獻綜述與提取', colorVar: '--chart-1', keywords: ['literature review', 'systematic review', 'extraction', 'screening', 'synthesis', '文獻綜述', '資訊提取', '篩選'] },
+          { id: 'top_write', name: '學術寫作與引用工作流', colorVar: '--chart-2', keywords: ['writing', 'dissertation', 'citation', 'matrix', 'drafting', '學術寫作', '引用', '矩陣'] },
+          { id: 'top_graph', name: '跨領域檢索與知識圖譜', colorVar: '--chart-3', keywords: ['knowledge graph', 'interdisciplinary', 'bridge', 'boolean', 'search', '知識圖譜', '跨領域'] }
+        ],
+        projects: {},
+        papers: [],
+        docs: [],
+        savedQueries: [],
+        todos: []
+      };
+    }
+
+    function loadPrefs() {
+      try {
+        const raw = localStorage.getItem(READER_PREFS_KEY);
+        if (raw) {
+          const p = JSON.parse(raw);
+          if (p && typeof p === 'object') {
+            return {
+              autoCommitOnRead: !!p.autoCommitOnRead,
+              targets: {
+                library: p.targets?.library !== false,
+                projectKnowledge: p.targets?.projectKnowledge !== false,
+                unifiedNoteTodo: p.targets?.unifiedNoteTodo !== false,
+                writingDraft: !!p.targets?.writingDraft
+              }
+            };
+          }
+        }
+      } catch (e) {}
+      return {
+        autoCommitOnRead: false,
+        targets: { library: true, projectKnowledge: true, unifiedNoteTodo: true, writingDraft: false }
+      };
+    }
+    function savePrefs() {
+      try {
+        localStorage.setItem(READER_PREFS_KEY, JSON.stringify({
+          autoCommitOnRead: ui.autoCommitOnRead,
+          targets: ui.targets
+        }));
+      } catch (e) {}
+    }
+
+    let state = loadState();
+    const initPrefs = loadPrefs();
+    let ui = {
+      sourceTab: 'ai_organized', // 'ai_organized' | 'upload' | 'sections' | 'paste'
+      fileName: '示範論文（範例｜非真實文獻）.txt',
+      rawText: SAMPLE_RAW_PAPER,
+      parseNotice: '',
+      searchTerm: '',
+      extracted: null,
+      aiStatus: {
+        stage: 0, // 0 idle, 1 reading, 2 organizing, 3 formatting, 4 autofilling, 5 done
+        running: false,
+        engine: 'local', // 'local' | 'api'
+        engineLabel: '內建 AI 語意精讀引擎（離線即時）',
+        fallbackNote: '',
+        lastRunAt: 0,
+        filledFieldCount: 0,
+        lastCommitSummary: null
+      },
+      autoCommitOnRead: initPrefs.autoCommitOnRead,
+      targets: initPrefs.targets
+    };
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const p = JSON.parse(raw);
+          if (p && typeof p === 'object') {
+            if (!Array.isArray(p.topics)) p.topics = [];
+            if (!Array.isArray(p.papers)) p.papers = [];
+            if (!Array.isArray(p.docs)) p.docs = [];
+            if (!p.projects || typeof p.projects !== 'object') p.projects = {};
+            if (!p.aiConfig) p.aiConfig = { mode: 'local', endpoint: 'http://localhost:11434/v1/chat/completions', model: 'llama3.1', apiKey: '' };
+            return p;
+          }
+        }
+      } catch (e) {}
+      return createDefaultState();
+    }
+    function persistState() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+    }
+    function uid(pre) { return `${pre}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`; }
+    function esc(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+    function toast(msg, type = 'info') {
+      const root = document.getElementById('toast-root');
+      if (!root) return;
+      const d = document.createElement('div');
+      d.className = `pointer-events-auto px-3.5 py-2 rounded-lg bg-[var(--card)] border ${type === 'error' ? 'border-[var(--error)]' : type === 'success' ? 'border-[var(--success)]' : type === 'warn' ? 'border-[var(--warning)]' : 'border-[var(--border)]'} shadow-lg text-xs font-medium fade-in`;
+      d.textContent = msg; root.appendChild(d);
+      setTimeout(() => { d.style.opacity = '0'; d.style.transition = 'opacity 180ms'; setTimeout(() => d.remove(), 200); }, 2800);
+    }
+    function copyText(txt, msg = '已複製') {
+      if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(txt).then(() => toast(msg, 'success')).catch(() => fbCopy(txt, msg));
+      else fbCopy(txt, msg);
+    }
+    function fbCopy(txt, msg) {
+      const ta = document.createElement('textarea'); ta.value = txt; ta.style.position = 'fixed'; ta.style.left = '-9999px';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); toast(msg, 'success'); } catch (e) { toast('請手動複製', 'error'); }
+      ta.remove();
+    }
+    function dl(content, filename, mime = 'text/markdown;charset=utf-8') {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click();
+      setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 100);
+      toast(`已下載 ${filename}`, 'success');
+    }
+
+    // ======================== PURE-JS PDF TEXT EXTRACTOR ========================
+    function decodePdfLiteral(s) {
+      return s
+        .replace(/\\n/g, '\n').replace(/\\r/g, '\r').replace(/\\t/g, '\t')
+        .replace(/\\\(/g, '(').replace(/\\\)/g, ')').replace(/\\\\/g, '\\')
+        .replace(/\\([0-7]{1,3})/g, (_, oct) => String.fromCharCode(parseInt(oct, 8)));
+    }
+
+    function extractTextFromPdfContentStream(str) {
+      const parts = [];
+      const btRe = /BT([\s\S]*?)ET/g;
+      let m;
+      while ((m = btRe.exec(str)) !== null) {
+        const block = m[1];
+        const tjRe = /\(([^\\()]*(?:\\.[^\\()]*)*)\)\s*Tj/g;
+        let t;
+        while ((t = tjRe.exec(block)) !== null) parts.push(decodePdfLiteral(t[1]));
+        const arrRe = /\[([\s\S]*?)\]\s*TJ/g;
+        let a;
+        while ((a = arrRe.exec(block)) !== null) {
+          const innerRe = /\(([^\\()]*(?:\\.[^\\()]*)*)\)/g;
+          let s;
+          let seg = '';
+          while ((s = innerRe.exec(a[1])) !== null) seg += decodePdfLiteral(s[1]);
+          if (seg) parts.push(seg);
+        }
+        parts.push('\n');
+      }
+      return parts.join(' ').replace(/[ \t]{2,}/g, ' ').replace(/\n\s*\n+/g, '\n\n').trim();
+    }
+
+    async function inflateBytes(bytes) {
+      if (typeof DecompressionStream === 'undefined') return null;
+      for (const fmt of ['deflate', 'deflate-raw']) {
+        try {
+          const ds = new DecompressionStream(fmt);
+          const writer = ds.writable.getWriter();
+          writer.write(bytes);
+          writer.close();
+          const out = await new Response(ds.readable).arrayBuffer();
+          return new Uint8Array(out);
+        } catch (e) {}
+      }
+      return null;
+    }
+
+    async function extractPdfText(arrayBuffer) {
+      const bytes = new Uint8Array(arrayBuffer);
+      const latin = new TextDecoder('latin1').decode(bytes);
+      const collected = [];
+      const streamRe = /stream\r?\n/g;
+      let m;
+      let streamCount = 0;
+      while ((m = streamRe.exec(latin)) !== null && streamCount < 180) {
+        const start = m.index + m[0].length;
+        const end = latin.indexOf('endstream', start);
+        if (end === -1) break;
+        streamCount++;
+        const dictHeader = latin.slice(Math.max(0, m.index - 220), m.index);
+        let rawEnd = end;
+        while (rawEnd > start && (bytes[rawEnd - 1] === 10 || bytes[rawEnd - 1] === 13)) rawEnd--;
+        const slice = bytes.slice(start, rawEnd);
+        let decoded = '';
+        if (/\/FlateDecode/i.test(dictHeader)) {
+          const inf = await inflateBytes(slice);
+          if (inf) decoded = new TextDecoder('latin1').decode(inf);
+        } else {
+          decoded = latin.slice(start, rawEnd);
+        }
+        if (decoded && decoded.includes('BT') && decoded.includes('ET')) {
+          const txt = extractTextFromPdfContentStream(decoded);
+          if (txt.length > 10) collected.push(txt);
+        }
+      }
+      const joined = collected.join('\n\n').replace(/[^\x09\x0A\x0D\x20-\x7E\u4e00-\u9fff\u00A0-\u024F—–“”‘’•·]+/g, ' ').trim();
+      return joined;
+    }
+
+    // ======================== AI CLEANING & SEMANTIC ORGANIZER ========================
+    function cleanRawPdfText(raw) {
+      return String(raw || '')
+        .replace(/\r\n/g, '\n')
+        .replace(/([a-zA-Z])-\n([a-zA-Z])/g, '$1$2')
+        .replace(/^\s*(?:Page\s*\d+|\d+\s*\/\s*\d+|-\s*\d+\s*-)\s*$/gim, '')
+        .replace(/[ \t]{2,}/g, ' ')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
+    }
+
+    function splitSections(raw) {
+      const text = cleanRawPdfText(raw);
+      if (!text) return [];
+      const lines = text.split(/\r?\n/);
+      const headings = /^(?:\d+(?:\.\d+)?\s+)?(abstract|摘要|introduction|前言|緒論|background|related work|literature review|文獻回顧|theoretical framework|methods?|methodology|research design|研究方法|experiments?|results?|findings|研究結果|evaluation|discussion|discussion and limitations|討論|limitations?|局限性|conclusion|conclusions|結論|implications|references|參考文獻)\b/i;
+      const secs = [];
+      let cur = { title: '標題與基本資訊 (Header)', body: [] };
+      for (const line of lines) {
+        const tr = line.trim();
+        if (tr.length > 0 && tr.length < 56 && headings.test(tr)) {
+          if (cur.body.join('\n').trim()) secs.push({ title: cur.title, text: cur.body.join('\n').trim() });
+          cur = { title: tr, body: [] };
+        } else {
+          cur.body.push(line);
+        }
+      }
+      if (cur.body.join('\n').trim()) secs.push({ title: cur.title, text: cur.body.join('\n').trim() });
+      return secs;
+    }
+
+    function inferAcademicTags(text) {
+      const hay = String(text || '').toLowerCase();
+      const rules = [
+        { tag: '實驗研究', re: /\b(controlled experiment|rct|randomized|randomly assigned|intervention group|control group)\b|實驗設計|控制組/i },
+        { tag: '系統性綜述', re: /\b(systematic review|meta-analysis|prisma|literature review|synthesis)\b|系統性綜述|文獻回顧/i },
+        { tag: '因果推斷', re: /\b(causal|did|difference-in-differences|propensity|instrumental variable|counterfactual)\b|因果推斷|雙重差分/i },
+        { tag: '教育測量/IRT', re: /\b(irt|item response|psychometric|dif|reliability|validity|assessment|cohen'?s kappa)\b|信度|效度|教育測量/i },
+        { tag: 'AI/機器學習', re: /\b(llm|large language model|machine learning|neural|automated|explainable ai|xai|knowledge graph)\b|人工智慧|自動化|知識圖譜/i },
+        { tag: '量化分析', re: /\b(p\s*[<≤=]\s*0\.\d+|regression|anova|statistically significant|n\s*=\s*\d+)\b|顯著|迴歸/i },
+        { tag: '質性/混合方法', re: /\b(interview|ethnograph|grounded theory|thematic analysis|mixed methods|case study)\b|訪談|個案研究|混合方法/i },
+        { tag: '學術工作流', re: /\b(doctoral|phd|dissertation|citation|workflow|writing|rebuttal)\b|博士|學術寫作|引用/i }
+      ];
+      const tags = ['AI精讀'];
+      rules.forEach(r => { if (r.re.test(hay)) tags.push(r.tag); });
+      return Array.from(new Set(tags)).slice(0, 6);
+    }
+
+    function inferStudyType(text) {
+      const hay = String(text || '').toLowerCase();
+      if (/randomly assigned|controlled experiment|intervention group|rct/.test(hay)) return '隨機對照實驗研究（RCT / 實驗介入）';
+      if (/systematic review|meta-analysis|prisma/.test(hay)) return '系統性文獻綜述 / 後設分析';
+      if (/causal|propensity|difference-in-differences|instrumental/.test(hay)) return '因果推斷實證研究';
+      if (/interview|grounded theory|thematic analysis|qualitative/.test(hay)) return '質性 / 混合方法研究';
+      if (/simulation|monte carlo|algorithm|framework|architecture/.test(hay)) return '方法論 / 系統架構與模擬研究';
+      return '實證學術研究論文';
+    }
+
+    function splitSentences(str) {
+      const cleaned = String(str || '').replace(/\s+/g, ' ').trim();
+      if (!cleaned) return [];
+      // Split on CJK sentence endings or Western punctuation followed by whitespace (never inside decimals like 0.001)
+      return cleaned
+        .split(/(?<=[。！？])|(?<!\d)(?<=[.!?])\s+(?=[A-Z\u4e00-\u9fff"“‘(（])/)
+        .map(s => s.trim())
+        .filter(Boolean);
+    }
+
+    function summarizeSentencePool(secText, maxSents = 2) {
+      const sents = splitSentences(secText).filter(s => s.length >= 12);
+      if (!sents.length) return String(secText || '').replace(/\s+/g, ' ').trim().slice(0, 220);
+      return sents.slice(0, maxSents).join(' ');
+    }
+
+    function localAiOrganizePaper(rawText, fallbackName = '') {
+      const text = cleanRawPdfText(rawText);
+      if (!text) return null;
+      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const secs = splitSections(text);
+      const findSec = re => secs.find(s => re.test(s.title))?.text || '';
+
+      const title = lines[0] && lines[0].length < 180 ? lines[0] : (fallbackName.replace(/\.(pdf|txt|md)$/i, '') || 'Untitled Paper');
+      const authorLine = lines.slice(1, 5).find(l => /[;,]/.test(l) && !/\d{4}/.test(l) && !/^DOI/i.test(l) && l.length < 150) || '';
+      const authors = authorLine ? authorLine.split(/[;；]/).map(s => s.trim()).filter(Boolean) : [];
+      const yearMatch = text.slice(0, 900).match(/\b(19|20)\d{2}\b/);
+      const year = yearMatch ? parseInt(yearMatch[0], 10) : new Date().getFullYear();
+      const doiMatch = text.match(/\b10\.\d{4,9}\/[-._;()/:A-Z0-9]+\b/i);
+      const doi = doiMatch ? doiMatch[0].replace(/[.,;)]+$/, '') : '';
+      const venueLine = lines.slice(1, 8).find(l => /(Journal|Proceedings|Conference|Workshop|Transactions|Letters|Review|Quarterly|Education|Measurement|學報|期刊)/i.test(l) && l.length < 150) || '';
+
+      const absText = findSec(/abstract|摘要/i) || text.slice(0, 1500);
+      const sents = splitSentences(text).filter(s => s.length >= 16);
+
+      const pick = (re, secText, excludeRe = null) => {
+        const pool = (secText ? splitSentences(secText) : sents).filter(s => s.length >= 14);
+        const matched = pool.filter(s => re.test(s) && (!excludeRe || !excludeRe.test(s)));
+        return matched.slice(0, 2).join(' ') || (secText ? pool.slice(0, 2).join(' ') : '');
+      };
+
+      const researchQuestion = pick(/(aims? to|objective|purpose|investigate|examine|propose|research question|address|目的|探討|旨在|本文提出)/i, absText, /^(we evaluated|however|nevertheless)/i);
+      const methodology = pick(/(conducted|evaluated|experiment|participants|dataset|survey|interview|random|controlled|assigned|assessments|model|採用|實驗|方法|訪談|問卷|資料集|樣本)/i, findSec(/method|research design|研究方法/i) || absText, /^(however|nevertheless|results? show)/i);
+      const keyFindings = pick(/(results? show|demonstrat|decreas|increas|improv|dropped|outperform|significant|p\s*[<≤=]\s*0\.\d+|notably|結果顯示|表明|顯著|降低|提升|發現)/i, findSec(/result|findings|研究結果/i) || absText);
+      const limitations = pick(/(limit|limitation|restricted to|lack of|assumes?|scanned|two-university|however|nevertheless|caveat|局限|限制|不足|尚待)/i, findSec(/limit|discussion|討論|局限/i) || text);
+      const researchGap = pick(/(future work|should integrate|should extend|remains? to be|lack of|gap|next step|未來|研究缺口|進一步)/i, findSec(/discussion|conclusion|結論|討論/i) || text);
+
+      const metricMatches = text.match(/(?:n\s*=\s*\d+|\d+(?:\.\d+)?%|p\s*[<≤=]\s*0\.\d+|0\.\d{2}\s*(?:to|→|-)\s*0\.\d{2}|mean\s+\d+(?:\.\d+)?\s*[a-zA-Z]*|κ\s*=\s*0\.\d+|r\s*=\s*0\.\d+)/gi) || [];
+      const keyMetrics = Array.from(new Set(metricMatches)).slice(0, 10);
+
+      const hay = `${title} ${absText} ${methodology} ${keyFindings}`.toLowerCase();
+      const matchedTopicIds = [];
+      const matchReasons = [];
+      (state.topics || []).forEach(t => {
+        const hits = (t.keywords || []).filter(k => k && hay.includes(k.toLowerCase()));
+        if (hits.length >= 1) {
+          matchedTopicIds.push(t.id);
+          matchReasons.push(`${t.name}（命中：${hits.slice(0, 3).join('/')}）`);
+        }
+      });
+      if (!matchedTopicIds.length && state.topics.length) {
+        matchedTopicIds.push(state.topics[0].id);
+        matchReasons.push(`${state.topics[0].name}（預設歸類，可手動調整）`);
+      }
+
+      const firstFindingSent = splitSentences(keyFindings)[0] || keyFindings;
+      const firstRqSent = splitSentences(researchQuestion)[0] || researchQuestion;
+      const firstMethodSent = splitSentences(methodology)[0] || methodology;
+      const keyQuote = firstFindingSent ? `"${firstFindingSent.trim()}"` : '';
+      const tags = inferAcademicTags(text);
+      const studyType = inferStudyType(text);
+
+      // Build structured section summaries for the AI-organized edition
+      const sectionSummaries = secs
+        .filter(s => !/^標題與基本資訊/.test(s.title) && !/references|參考文獻/i.test(s.title))
+        .map(s => ({
+          heading: s.title,
+          summary: summarizeSentencePool(s.text, 2),
+          wordCount: s.text.split(/\s+/).filter(Boolean).length
+        }));
+
+      const firstAuthor = authors[0] ? (authors[0].includes(',') ? authors[0].split(',')[0] : authors[0].split(/\s+/).pop()) : 'Authors';
+      const tldr = firstFindingSent
+        ? `本篇屬「${studyType}」：${firstRqSent ? firstRqSent + ' ' : ''}核心實證顯示：${firstFindingSent}${keyMetrics.length ? `（關鍵指標：${keyMetrics.slice(0, 3).join('、')}）` : ''}。`
+        : `本篇屬「${studyType}」，聚焦於「${title}」，已完成結構化語意切分與要點整理。`;
+
+      const tempCite = generateCiteKey({ authors, year, title });
+      const relatedWorkDraft = `${firstAuthor}${authors.length > 1 ? ' et al.' : ''} (${year}) [@${tempCite}] 針對相關研究問題進行了${studyType.replace(/（.*?）/g, '')}，${firstMethodSent ? `其研究設計採用 ${firstMethodSent}，` : ''}結果指出 ${keyFindings || '具有顯著實證成效'}。然而，${limitations || '該研究仍存在樣本與情境限制'}，這亦突顯本研究後續可切入之缺口（${researchGap || '跨情境驗證與自動化流程整合'}）。`;
+
+      const followUpTodo = researchGap
+        ? `追蹤 [@${tempCite}] 研究缺口並評估納入自身論文設計：${researchGap.slice(0, 110)}`
+        : `核對 [@${tempCite}] 的方法與數據指標，並決定是否引用至 Related Work`;
+
+      const ex = {
+        title, authors, year, venue: venueLine, doi,
+        tags,
+        studyType,
+        tldr,
+        abstract: absText.slice(0, 1200),
+        researchQuestion, methodology, keyFindings, limitations, researchGap, keyQuote,
+        keyMetrics,
+        topicIds: matchedTopicIds,
+        matchReasons,
+        sections: secs,
+        sectionSummaries,
+        relatedWorkDraft,
+        followUpTodo,
+        aiEngineUsed: 'local'
+      };
+      ex.organizedMarkdown = buildOrganizedMarkdown(ex);
+      return ex;
+    }
+
+    function buildOrganizedMarkdown(ex) {
+      const topicNames = (ex.topicIds || []).map(id => state.topics.find(t => t.id === id)?.name).filter(Boolean).join(' / ') || '未指定';
+      const secBlock = (ex.sectionSummaries || []).length
+        ? ex.sectionSummaries.map(s => `### ${s.heading}\n${s.summary}`).join('\n\n')
+        : '（原文未含明確章節標題，已由 AI 整合於上方結構化摘要）';
+      return `# ✨ AI 精讀整理版：${ex.title}
+
+- **作者**：${(ex.authors || []).join('; ') || '未偵測'}
+- **年份**：${ex.year || '未偵測'}
+- **期刊 / 會議**：${ex.venue || '未偵測'}
+- **DOI**：${ex.doi || '未偵測'}
+- **研究類型**：${ex.studyType || '學術論文'}
+- **AI 標籤**：${(ex.tags || []).map(t => '#' + t).join(' ')}
+- **關聯研究主題**：${topicNames}
+
+## 🎯 一句話核心結論 (TL;DR)
+${ex.tldr || ex.keyFindings}
+
+## 🔍 研究問題 (Research Question)
+${ex.researchQuestion || '（待補充）'}
+
+## 🧭 研究方法與樣本 (Methodology & Data)
+${ex.methodology || '（待補充）'}
+
+## 📊 主要發現與關鍵數據 (Key Findings)
+${ex.keyFindings || '（待補充）'}
+${ex.keyMetrics?.length ? `\n**關鍵指標**：${ex.keyMetrics.map(m => '`' + m + '`').join(' · ')}` : ''}
+
+## ⚠️ 局限性與研究缺口
+- **局限性**：${ex.limitations || '（待補充）'}
+- **研究缺口 / 延伸方向**：${ex.researchGap || '（待補充）'}
+
+## 📑 章節重點導讀
+${secBlock}
+
+## 💬 可引用原文金句
+> ${ex.keyQuote || '（待補充）'}
+
+## ✍️ AI 建議 Related Work 合成句
+${ex.relatedWorkDraft || ''}
+
+## 📌 AI 建議延伸待辦
+- [ ] ${ex.followUpTodo || ''}
+`;
+    }
+
+    function parseJsonFromLlm(content) {
+      if (!content) return null;
+      let cleaned = String(content).trim();
+      const fence = cleaned.match(/```(?:json)?\s*([\s\S]*?)```/i);
+      if (fence) cleaned = fence[1].trim();
+      const firstBrace = cleaned.indexOf('{');
+      const lastBrace = cleaned.lastIndexOf('}');
+      if (firstBrace !== -1 && lastBrace > firstBrace) {
+        cleaned = cleaned.slice(firstBrace, lastBrace + 1);
+      }
+      try { return JSON.parse(cleaned); } catch (e) { return null; }
+    }
+
+    function countFilledFields(ex) {
+      if (!ex) return 0;
+      const checks = [
+        ex.title, (ex.authors || []).length, ex.year, ex.venue, ex.doi,
+        (ex.tags || []).length, (ex.topicIds || []).length,
+        ex.researchQuestion, ex.methodology, ex.keyFindings,
+        ex.limitations, ex.researchGap, ex.keyQuote
+      ];
+      return checks.filter(Boolean).length;
+    }
+
+    async function runAiOrganizeAndAutofill(rawText, fileName, opts = {}) {
+      const cleaned = cleanRawPdfText(rawText);
+      if (!cleaned) {
+        ui.extracted = null;
+        ui.aiStatus.stage = 0;
+        ui.aiStatus.running = false;
+        render();
+        return null;
+      }
+
+      syncUnifiedAiPdf();
+      const cfg = state.aiConfig || { mode: 'local' };
+      const useExternal = cfg.mode === 'api' && !!cfg.endpoint;
+
+      ui.aiStatus.running = true;
+      ui.aiStatus.stage = 2;
+      ui.aiStatus.fallbackNote = '';
+      ui.aiStatus.engine = useExternal ? 'api' : 'local';
+      ui.aiStatus.engineLabel = useExternal ? `外部 LLM (${cfg.model || 'API'})` : '內建 AI 語意精讀引擎（離線即時）';
+      render();
+
+      // Always compute local baseline first so nothing is ever lost
+      const baseEx = localAiOrganizePaper(cleaned, fileName);
+      let finalEx = baseEx;
+
+      if (useExternal) {
+        try {
+          const topicList = (state.topics || []).map(t => t.name).join('、');
+          const headers = { 'Content-Type': 'application/json' };
+          if (cfg.apiKey) headers['Authorization'] = `Bearer ${cfg.apiKey}`;
+          const r = await fetch(cfg.endpoint, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              model: cfg.model || 'llama3.1',
+              temperature: 0.15,
+              messages: [
+                {
+                  role: 'system',
+                  content: `你是博士級學術論文精讀 AI。請先清洗與理解論文，並嚴格只輸出一個 JSON 物件（不要任何多餘文字），鍵名必須包含：
+title (string), authors (string[]), year (number), venue (string), doi (string), studyType (string, 繁體中文), tags (string[], 3-6個繁體中文標籤), tldr (string, 繁體中文一句話核心結論), researchQuestion (string, 繁體中文), methodology (string, 繁體中文), keyFindings (string, 繁體中文含數據), limitations (string, 繁體中文), researchGap (string, 繁體中文), keyQuote (string, 原文最關鍵一句), keyMetrics (string[]), sectionSummaries (array of {heading, summary}), relatedWorkDraft (string, 繁體中文可直接放進論文文獻回顧的段落), followUpTodo (string, 繁體中文給博士生的下一步行動), matchedTopicNames (string[], 從以下主題挑選最相符者：${topicList || '無'})。`
+                },
+                { role: 'user', content: cleaned.slice(0, 9000) }
+              ]
+            })
+          });
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          const data = await r.json();
+          const content = data.choices?.[0]?.message?.content || '';
+          const parsed = parseJsonFromLlm(content);
+          if (!parsed) throw new Error('LLM 未回傳有效 JSON');
+
+          const matchedIds = Array.isArray(parsed.matchedTopicNames) && parsed.matchedTopicNames.length
+            ? (state.topics || []).filter(t => parsed.matchedTopicNames.some(n => t.name.includes(n) || String(n).includes(t.name))).map(t => t.id)
+            : baseEx.topicIds;
+
+          finalEx = {
+            ...baseEx,
+            title: parsed.title || baseEx.title,
+            authors: Array.isArray(parsed.authors) && parsed.authors.length ? parsed.authors : baseEx.authors,
+            year: parseInt(parsed.year, 10) || baseEx.year,
+            venue: parsed.venue || baseEx.venue,
+            doi: parsed.doi || baseEx.doi,
+            studyType: parsed.studyType || baseEx.studyType,
+            tags: Array.isArray(parsed.tags) && parsed.tags.length ? parsed.tags : baseEx.tags,
+            tldr: parsed.tldr || baseEx.tldr,
+            researchQuestion: parsed.researchQuestion || baseEx.researchQuestion,
+            methodology: parsed.methodology || baseEx.methodology,
+            keyFindings: parsed.keyFindings || baseEx.keyFindings,
+            limitations: parsed.limitations || baseEx.limitations,
+            researchGap: parsed.researchGap || baseEx.researchGap,
+            keyQuote: parsed.keyQuote || baseEx.keyQuote,
+            keyMetrics: Array.isArray(parsed.keyMetrics) && parsed.keyMetrics.length ? parsed.keyMetrics : baseEx.keyMetrics,
+            sectionSummaries: Array.isArray(parsed.sectionSummaries) && parsed.sectionSummaries.length ? parsed.sectionSummaries : baseEx.sectionSummaries,
+            relatedWorkDraft: parsed.relatedWorkDraft || baseEx.relatedWorkDraft,
+            followUpTodo: parsed.followUpTodo || baseEx.followUpTodo,
+            topicIds: matchedIds.length ? matchedIds : baseEx.topicIds,
+            aiEngineUsed: 'api'
+          };
+          finalEx.organizedMarkdown = buildOrganizedMarkdown(finalEx);
+          ui.aiStatus.engine = 'api';
+          ui.aiStatus.engineLabel = `外部 LLM (${cfg.model || 'API'})`;
+        } catch (err) {
+          ui.aiStatus.engine = 'local';
+          ui.aiStatus.engineLabel = '內建 AI 語意精讀引擎（已自動降級）';
+          ui.aiStatus.fallbackNote = `外部 LLM 暫時無法連線（${err.message}），已無縫切換至內建 AI 精讀引擎完成整理與自動填表。`;
+        }
+      }
+
+      ui.extracted = finalEx;
+      ui.aiStatus.stage = 5;
+      ui.aiStatus.running = false;
+      ui.aiStatus.lastRunAt = Date.now();
+      ui.aiStatus.filledFieldCount = countFilledFields(finalEx);
+      ui.sourceTab = 'ai_organized';
+      render();
+
+      if (opts.autoCommit) {
+        commitAiDataToPlatforms({ silentModal: false });
+      } else if (!opts.silentToast) {
+        toast(`✨ AI 精讀整理完成，已自動填入 ${ui.aiStatus.filledFieldCount}/13 個對應欄位！`, 'success');
+      }
+      return finalEx;
+    }
+
+    function generateCiteKey(ex) {
+      const a = (ex.authors && ex.authors[0]) || 'paper';
+      const sn = (a.includes(',') ? a.split(',')[0] : a.trim().split(/\s+/).pop()).toLowerCase().replace(/[^a-z0-9]/g, '') || 'ref';
+      const tw = (ex.title || 'study').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').trim().split(/\s+/).find(w => w.length > 3 && !['this', 'that', 'with', 'from', 'into'].includes(w)) || 'study';
+      let base = `${sn}${ex.year || 2026}${tw}`, k = base, i = 2;
+      const used = new Set((state.papers || []).map(p => p.citeKey));
+      while (used.has(k)) k = `${base}_${i++}`;
+      return k;
+    }
+
+    // ======================== CROSS-PLATFORM AI AUTO-WRITE ========================
+    function syncFieldsToEx() {
+      const ex = ui.extracted;
+      if (!ex) return;
+      const v = id => document.getElementById(id)?.value;
+      if (v('ex-title') !== undefined) ex.title = v('ex-title').trim() || ex.title;
+      if (v('ex-authors') !== undefined) ex.authors = v('ex-authors').split(/[;；]/).map(s => s.trim()).filter(Boolean);
+      if (v('ex-year') !== undefined) ex.year = parseInt(v('ex-year'), 10) || ex.year;
+      if (v('ex-venue') !== undefined) ex.venue = v('ex-venue').trim();
+      if (v('ex-doi') !== undefined) ex.doi = v('ex-doi').trim();
+      if (v('ex-tags') !== undefined) ex.tags = Array.from(new Set(v('ex-tags').split(/[,，、;；]/).map(s => s.trim().replace(/^#/, '')).filter(Boolean)));
+      const topicChks = document.querySelectorAll('.ex-topic-chk');
+      if (topicChks.length) ex.topicIds = Array.from(document.querySelectorAll('.ex-topic-chk:checked')).map(c => c.value);
+      if (v('ex-rq') !== undefined) ex.researchQuestion = v('ex-rq').trim();
+      if (v('ex-mt') !== undefined) ex.methodology = v('ex-mt').trim();
+      if (v('ex-kf') !== undefined) ex.keyFindings = v('ex-kf').trim();
+      if (v('ex-lm') !== undefined) ex.limitations = v('ex-lm').trim();
+      if (v('ex-gp') !== undefined) ex.researchGap = v('ex-gp').trim();
+      if (v('ex-qt') !== undefined) ex.keyQuote = v('ex-qt').trim();
+      ex.organizedMarkdown = buildOrganizedMarkdown(ex);
+    }
+
+    function commitAiDataToPlatforms(opts = {}) {
+      const ex = ui.extracted;
+      if (!ex) return toast('請先載入並透過 AI 整理論文', 'warn');
+      syncFieldsToEx();
+
+      // Reload latest shared state before mutating so we never clobber other tabs
+      state = loadState();
+      const now = Date.now();
+      const results = [];
+      let ck = generateCiteKey(ex);
+      let paperId = '';
+
+      // 1. Write to 文獻研究工作台 (state.papers)
+      if (ui.targets.library) {
+        const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]/g, '');
+        const normDoi = String(ex.doi || '').trim().toLowerCase();
+        const normTitle = norm(ex.title);
+        const dup = (state.papers || []).find(p => (normDoi && String(p.doi || '').trim().toLowerCase() === normDoi) || (normTitle && norm(p.title) === normTitle));
+        if (dup) {
+          ck = dup.citeKey || ck;
+          paperId = dup.id;
+          dup.topicIds = Array.from(new Set([...(dup.topicIds || []), ...(ex.topicIds || [])]));
+          dup.tags = Array.from(new Set([...(dup.tags || []), ...(ex.tags || ['AI精讀'])]));
+          dup.status = 'read';
+          dup.extract = {
+            researchQuestion: ex.researchQuestion || dup.extract?.researchQuestion || '',
+            methodology: ex.methodology || dup.extract?.methodology || '',
+            keyFindings: ex.keyFindings || dup.extract?.keyFindings || '',
+            limitations: ex.limitations || dup.extract?.limitations || '',
+            researchGap: ex.researchGap || dup.extract?.researchGap || '',
+            keyQuote: ex.keyQuote || dup.extract?.keyQuote || ''
+          };
+          dup.aiOrganizedMarkdown = ex.organizedMarkdown;
+          dup.aiMeta = { autoAssigned: true, lastRunAt: now, reason: `由 Reader AI 整理並自動合併更新；${ex.matchReasons?.join('；') || ''}` };
+          results.push({ platform: '文獻研究工作台', detail: `已去重合併更新 [@${ck}]（含 AI 整理版與 6 欄要點）`, href: './scholar_workbench.html?tab=library' });
+        } else {
+          paperId = uid('p');
+          const paper = {
+            id: paperId, citeKey: ck, title: ex.title, authors: ex.authors, year: ex.year, venue: ex.venue,
+            volume: '', issue: '', pages: '', doi: ex.doi, url: '', type: 'article', status: 'read', starred: false, citations: 0,
+            topicIds: ex.topicIds,
+            aiMeta: { autoAssigned: true, lastRunAt: now, reason: `由 Reader AI 整理自動入庫；${ex.matchReasons?.join('；') || '待確認主題'}` },
+            tags: ex.tags && ex.tags.length ? ex.tags : ['AI精讀', 'PDF提取'],
+            abstract: ex.abstract,
+            extract: {
+              researchQuestion: ex.researchQuestion,
+              methodology: ex.methodology,
+              keyFindings: ex.keyFindings,
+              limitations: ex.limitations,
+              researchGap: ex.researchGap,
+              keyQuote: ex.keyQuote
+            },
+            aiOrganizedMarkdown: ex.organizedMarkdown,
+            addedAt: now
+          };
+          state.papers.unshift(paper);
+          results.push({ platform: '文獻研究工作台', detail: `已新增精讀文獻 [@${ck}]（狀態：已精讀）`, href: './scholar_workbench.html?tab=library' });
+        }
+      }
+
+      // 2. Write to 研究專案 → 研究資料 (state.projects[topicId].knowledgeItems)
+      if (ui.targets.projectKnowledge) {
+        const targetTopicIds = (ex.topicIds && ex.topicIds.length) ? ex.topicIds : (state.topics[0] ? [state.topics[0].id] : []);
+        let addedKnowledgeCount = 0;
+        if (!state.projects || typeof state.projects !== 'object') state.projects = {};
+        targetTopicIds.forEach(tid => {
+          if (!state.projects[tid]) state.projects[tid] = { milestones: [], knowledgeItems: [] };
+          if (!Array.isArray(state.projects[tid].knowledgeItems)) state.projects[tid].knowledgeItems = [];
+          const items = state.projects[tid].knowledgeItems;
+          const findingTitle = `[AI精讀] ${ex.title.slice(0, 48)}`;
+          const exists = items.some(it => it.title === findingTitle);
+          if (!exists) {
+            items.unshift({
+              id: uid('kn'),
+              categoryId: 'kc_finding',
+              title: findingTitle,
+              summary: ex.tldr || ex.keyFindings || ex.abstract.slice(0, 260),
+              tags: Array.from(new Set([...(ex.tags || []), 'AI整理'])).slice(0, 5),
+              source: `${(ex.authors || [])[0] || 'Unknown'} (${ex.year || ''}) [@${ck}]`,
+              pinned: false,
+              extraFields: [
+                { key: '研究方法', val: ex.methodology || '—' },
+                { key: '關鍵指標', val: (ex.keyMetrics || []).slice(0, 4).join('、') || '—' },
+                { key: '研究缺口', val: ex.researchGap || '—' }
+              ],
+              updatedAt: now
+            });
+            addedKnowledgeCount++;
+          }
+        });
+        if (addedKnowledgeCount > 0) {
+          results.push({ platform: '研究專案 → 研究資料', detail: `已自動寫入 ${addedKnowledgeCount} 張「關鍵發現」研究資料卡`, href: './project_manager.html' });
+        } else {
+          results.push({ platform: '研究專案 → 研究資料', detail: '對應專案已存在同篇 AI 精讀資料卡（略過重複）', href: './project_manager.html' });
+        }
+      }
+
+      // 3. Write to 統一筆記與待辦中心 (scholarflow_unified_items_v1)
+      if (ui.targets.unifiedNoteTodo) {
+        try {
+          const rawU = localStorage.getItem(UNIFIED_ITEMS_KEY);
+          const unifiedList = rawU ? JSON.parse(rawU) : [];
+          const list = Array.isArray(unifiedList) ? unifiedList : [];
+          const primaryTopicId = (ex.topicIds && ex.topicIds[0]) || '';
+          const noteId = uid('itm');
+          const todoId = uid('itm');
+          const noteTitle = `AI 精讀筆記：${ex.title.slice(0, 54)}`;
+          const todoTitle = ex.followUpTodo || `延伸追蹤 [@${ck}] 研究缺口`;
+
+          const noteItem = {
+            id: noteId,
+            itemType: 'note',
+            title: noteTitle,
+            text: noteTitle,
+            content: ex.organizedMarkdown,
+            notes: ex.organizedMarkdown,
+            status: 'open',
+            processed: false,
+            priority: 'medium',
+            dueDate: '',
+            topicId: primaryTopicId,
+            tags: Array.from(new Set([...(ex.tags || []), 'AI精讀筆記'])).slice(0, 5),
+            links: [
+              { targetType: 'item', targetId: todoId, label: todoTitle.slice(0, 32) },
+              ...(paperId ? [{ targetType: 'paper', targetId: paperId, label: `[@${ck}]` }] : [])
+            ],
+            pinned: false,
+            kindHint: 'note',
+            createdAt: now,
+            updatedAt: now
+          };
+
+          const todoItem = {
+            id: todoId,
+            itemType: 'todo',
+            title: todoTitle,
+            text: todoTitle,
+            content: `由 ScholarFlow Reader AI 精讀「${ex.title}」自動衍生。\n\n研究缺口：${ex.researchGap || '待進一步確認'}`,
+            notes: `由 ScholarFlow Reader AI 精讀「${ex.title}」自動衍生。`,
+            status: 'open',
+            processed: false,
+            priority: 'medium',
+            dueDate: '',
+            topicId: primaryTopicId,
+            tags: ['AI延伸待辦', ...(ex.tags || []).slice(0, 2)],
+            links: [
+              { targetType: 'item', targetId: noteId, label: noteTitle.slice(0, 32) }
+            ],
+            pinned: false,
+            kindHint: 'todo',
+            createdAt: now,
+            updatedAt: now
+          };
+
+          list.unshift(todoItem, noteItem);
+          localStorage.setItem(UNIFIED_ITEMS_KEY, JSON.stringify(list));
+          results.push({ platform: '統一筆記與待辦中心', detail: '已自動建立 1 篇「AI 精讀筆記」＋ 1 筆「雙向連結延伸待辦」', href: './scholar_hub.html' });
+        } catch (e) {
+          results.push({ platform: '統一筆記與待辦中心', detail: '寫入失敗（儲存空間受限）', href: './scholar_hub.html' });
+        }
+      }
+
+      // 4. Write to AI 段落寫作台 (state.docs)
+      if (ui.targets.writingDraft) {
+        if (!Array.isArray(state.docs)) state.docs = [];
+        if (!state.docs.length) {
+          state.docs.push({ id: uid('doc'), title: 'AI 精讀自動生成文獻回顧集', updatedAt: now, paragraphs: [] });
+        }
+        const doc = state.docs[0];
+        if (!Array.isArray(doc.paragraphs)) doc.paragraphs = [];
+        doc.paragraphs.unshift({
+          id: uid('para'),
+          label: `Related Work｜[@${ck}] AI 合成草稿`,
+          role: '文獻回顧',
+          topicId: (ex.topicIds && ex.topicIds[0]) || '',
+          secondaryTopicIds: (ex.topicIds || []).slice(1),
+          tags: ['AI生成草稿', '文獻回顧', ...(ex.tags || []).slice(0, 2)],
+          status: '待潤飾',
+          text: ex.relatedWorkDraft || buildOrganizedMarkdown(ex).slice(0, 400),
+          updatedAt: now
+        });
+        doc.updatedAt = now;
+        results.push({ platform: 'AI 段落寫作台', detail: `已自動生成含 [@${ck}] 引用的 Related Work 草稿段落`, href: `./ai_writing_studio.html?cite=${encodeURIComponent(ck)}` });
+      }
+
+      persistState();
+      ui.aiStatus.lastCommitSummary = { ck, at: now, results };
+      render();
+      toast(`✨ AI 已自動將資料寫入 ${results.length} 個對應平台！`, 'success');
+
+      if (!opts.silentModal) {
+        document.getElementById('m-title').textContent = `✨ AI 自動資料輸入完成：[@${ck}]`;
+        document.getElementById('m-body').innerHTML = `
+          <p class="text-xs leading-relaxed">論文「<strong>${esc(ex.title)}</strong>」已透過 AI 完成精讀整理，並自動寫入以下 <strong>${results.length}</strong> 個對應平台資料：</p>
+          <div class="space-y-2 text-xs">
+            ${results.map(r => `
+              <div class="p-2.5 rounded-lg border border-[var(--border)] bg-[var(--content)] flex items-center justify-between gap-2">
+                <div>
+                  <div class="font-semibold text-[var(--foreground)]">✓ ${esc(r.platform)}</div>
+                  <div class="text-[var(--muted-foreground)]">${esc(r.detail)}</div>
+                </div>
+                <a href="${esc(r.href)}" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] shrink-0 font-medium">前往 →</a>
+              </div>
+            `).join('')}
+          </div>`;
+        const ft = document.getElementById('m-footer');
+        ft.innerHTML = `<button id="pdf-stay-btn" type="button" class="px-3 py-1.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium">繼續精讀下一篇</button>`;
+        document.getElementById('pdf-stay-btn')?.addEventListener('click', () => document.getElementById('modal')?.classList.add('hidden'));
+        ft.classList.remove('hidden'); ft.classList.add('flex');
+        document.getElementById('modal').classList.remove('hidden');
+      }
+    }
+
+    function renderHighlightedPreview(text, term) {
+      if (!text) return '<span class="text-[var(--muted-foreground)]">尚未載入任何文字內容。</span>';
+      if (!term.trim()) return esc(text).replace(/\n/g, '<br/>');
+      const re = new RegExp(`(${term.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
+      return esc(text).replace(re, '<mark class="bg-[var(--warning)]/35 text-[var(--foreground)] rounded px-0.5">$1</mark>').replace(/\n/g, '<br/>');
+    }
+
+    function renderPipelineBar() {
+      const st = ui.aiStatus;
+      const steps = [
+        { num: 1, label: '① 讀取 PDF / 原文', done: st.stage >= 2 || !!ui.rawText, active: st.stage === 1 },
+        { num: 2, label: '② AI 清洗與語意精讀', done: st.stage >= 3, active: st.running && st.stage === 2 },
+        { num: 3, label: '③ 輸出 AI 整理版', done: st.stage >= 4, active: st.running && st.stage === 3 },
+        { num: 4, label: '④ AI 自動填入對應資料', done: st.stage >= 5, active: st.running && st.stage === 4 }
+      ];
+      return `
+        <section id="ai-pipeline-bar" class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <span class="px-2.5 py-1 rounded-full font-semibold ${st.running ? 'bg-[var(--warning)]/20 text-[var(--warning)] ai-pulse' : 'bg-[var(--primary)]/15 text-[var(--link)]'}">
+                ${st.running ? '⏳ AI 正在解析與整理論文…' : `✨ ${esc(st.engineLabel)}`}
+              </span>
+              ${st.filledFieldCount ? `<span class="text-[var(--success)] font-medium">✓ 已自動填入 ${st.filledFieldCount}/13 欄位</span>` : ''}
+              ${st.lastCommitSummary ? `<span class="text-[var(--muted-foreground)]">· 已寫入 ${st.lastCommitSummary.results.length} 個平台 [@${esc(st.lastCommitSummary.ck)}]</span>` : ''}
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--content)] cursor-pointer select-none" title="勾選後，每次上傳 PDF 或貼上新論文，AI 會自動完成整理並直接寫入下方已勾選的平台資料">
+                <input id="chk-auto-commit" type="checkbox" class="accent-[var(--primary)]" ${ui.autoCommitOnRead ? 'checked' : ''} />
+                <span>⚡ 讀取 PDF 後全自動寫入平台</span>
+              </label>
+              <button id="btn-ai-pipeline-run" class="px-3 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold hover:opacity-95 disabled:opacity-50" ${st.running ? 'disabled' : ''}>
+                ${st.running ? 'AI 整理中…' : '✨ 重新 AI 整理並自動填表'}
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
+            ${steps.map(s => `
+              <div class="px-3 py-2 rounded-lg border flex items-center justify-between gap-2 ${s.active ? 'border-[var(--primary)] bg-[var(--primary)]/10 font-semibold' : s.done ? 'border-[var(--success)]/45 bg-[var(--content)]' : 'border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)]'}">
+                <span>${s.label}</span>
+                <span class="mono-num text-[11px] font-bold ${s.done ? 'text-[var(--success)]' : s.active ? 'text-[var(--link)] ai-pulse' : ''}">${s.active ? '進行中' : s.done ? '✓' : '待命'}</span>
+              </div>
+            `).join('')}
+          </div>
+
+          ${st.fallbackNote ? `<div class="px-3 py-2 rounded-lg border border-[var(--warning)]/60 bg-[var(--content)] text-xs text-[var(--warning)]">${esc(st.fallbackNote)}</div>` : ''}
+
+          <!-- Compact Always-Ready PDF Upload Strip -->
+          <label id="drop-zone" class="flex flex-wrap items-center justify-between gap-3 border-2 border-dashed border-[var(--border)] rounded-xl px-4 py-3 cursor-pointer hover:border-[var(--primary)] transition-colors bg-[var(--background)]">
+            <div class="flex items-center gap-3">
+              <span class="text-lg">📄</span>
+              <div>
+                <div class="text-xs font-semibold">拖放或點擊上傳 <code>.pdf</code> / <code>.txt</code> / <code>.md</code> — 讀取後自動先經 AI 整理</div>
+                <div class="text-[11px] text-[var(--muted-foreground)]">目前檔案：<strong class="text-[var(--foreground)]">${esc(ui.fileName)}</strong>${ui.parseNotice ? ` · ${esc(ui.parseNotice)}` : ''}</div>
+              </div>
+            </div>
+            <span class="px-3 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-xs font-medium hover:border-[var(--primary)]">選擇檔案</span>
+            <input id="file-inp" type="file" accept=".pdf,.txt,.md" class="hidden" />
+          </label>
+        </section>
+      `;
+    }
+
+    function renderAiOrganizedView(ex) {
+      if (!ex) return '<div class="p-10 text-center text-xs text-[var(--muted-foreground)]">上傳 PDF 或貼上論文後，AI 將自動產出結構化整理版。</div>';
+      const topicChips = (ex.topicIds || []).map(id => {
+        const t = state.topics.find(x => x.id === id);
+        return t ? `<span class="px-2 py-0.5 rounded-full border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full" style="background:var(${t.colorVar})"></span>${esc(t.name)}</span>` : '';
+      }).filter(Boolean).join('');
+
+      return `
+        <article id="ai-organized-view" class="space-y-4 text-xs leading-relaxed">
+          <!-- Title & Meta Banner -->
+          <div class="p-4 rounded-xl border border-[var(--primary)]/35 bg-[var(--content)] space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="px-2 py-0.5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold text-[11px]">✨ AI 精讀整理版</span>
+              <div class="flex items-center gap-1.5">
+                <button id="btn-copy-ai-md" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">複製整理版 MD</button>
+                <button id="btn-dl-ai-md" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">下載 .md</button>
+              </div>
+            </div>
+            <h2 class="text-base font-bold font-serif-academic leading-snug text-[var(--foreground)]">${esc(ex.title)}</h2>
+            <div class="text-[var(--muted-foreground)] flex flex-wrap gap-x-3 gap-y-1">
+              ${ex.authors?.length ? `<span>👤 ${esc(ex.authors.join('; '))}</span>` : ''}
+              ${ex.year ? `<span class="mono-num">📅 ${esc(ex.year)}</span>` : ''}
+              ${ex.venue ? `<span>🏛 ${esc(ex.venue)}</span>` : ''}
+              ${ex.doi ? `<span class="font-mono">DOI: ${esc(ex.doi)}</span>` : ''}
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 pt-1">
+              <span class="px-2 py-0.5 rounded-full bg-[var(--card)] border border-[var(--border)] font-medium">${esc(ex.studyType || '學術論文')}</span>
+              ${(ex.tags || []).map(t => `<span class="px-2 py-0.5 rounded-full bg-[var(--primary)]/10 text-[var(--link)]">#${esc(t)}</span>`).join('')}
+              ${topicChips}
+            </div>
+          </div>
+
+          <!-- TL;DR -->
+          <div class="p-3.5 rounded-xl border border-[var(--success)]/45 bg-[var(--background)] space-y-1">
+            <div class="font-bold text-[var(--success)]">🎯 一句話核心結論（TL;DR）</div>
+            <p class="text-[var(--foreground)] leading-relaxed">${esc(ex.tldr || ex.keyFindings)}</p>
+          </div>
+
+          <!-- Structured Cards -->
+          <div class="grid grid-cols-1 gap-3">
+            <div class="p-3.5 rounded-xl border border-[var(--border)] bg-[var(--background)] space-y-1">
+              <div class="font-bold text-[var(--link)]">🔍 研究問題與動機</div>
+              <p>${esc(ex.researchQuestion || '（AI 未在原文偵測到明確研究問題，可於右側補充）')}</p>
+            </div>
+            <div class="p-3.5 rounded-xl border border-[var(--border)] bg-[var(--background)] space-y-1">
+              <div class="font-bold text-[var(--link)]">🧭 研究方法與樣本設計</div>
+              <p>${esc(ex.methodology || '（待補充）')}</p>
+            </div>
+            <div class="p-3.5 rounded-xl border border-[var(--border)] bg-[var(--background)] space-y-2">
+              <div class="font-bold text-[var(--link)]">📊 主要實證發現與關鍵指標</div>
+              <p>${esc(ex.keyFindings || '（待補充）')}</p>
+              ${ex.keyMetrics?.length ? `<div class="flex flex-wrap gap-1.5 pt-1">${ex.keyMetrics.map(m => `<span class="px-2 py-0.5 rounded-full bg-[var(--content)] border border-[var(--primary)]/40 text-[var(--link)] mono-num">${esc(m)}</span>`).join('')}</div>` : ''}
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div class="p-3.5 rounded-xl border border-[var(--border)] bg-[var(--background)] space-y-1">
+                <div class="font-bold text-[var(--warning)]">⚠️ 局限性</div>
+                <p>${esc(ex.limitations || '（待補充）')}</p>
+              </div>
+              <div class="p-3.5 rounded-xl border border-[var(--border)] bg-[var(--background)] space-y-1">
+                <div class="font-bold text-[var(--chart-4)]">💡 研究缺口與延伸方向</div>
+                <p>${esc(ex.researchGap || '（待補充）')}</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Section-by-Section AI Digest -->
+          ${ex.sectionSummaries?.length ? `
+            <div class="p-3.5 rounded-xl border border-[var(--border)] bg-[var(--background)] space-y-2.5">
+              <div class="font-bold text-[var(--foreground)]">📑 章節逐段 AI 精煉導讀（共 ${ex.sectionSummaries.length} 節）</div>
+              <div class="space-y-2">
+                ${ex.sectionSummaries.map(s => `
+                  <div class="p-2.5 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-1">
+                    <div class="font-semibold text-[var(--link)]">${esc(s.heading)}</div>
+                    <div class="text-[var(--foreground)]">${esc(s.summary)}</div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+
+          <!-- Quote & Related Work & Follow-up Todo -->
+          <div class="p-3.5 rounded-xl border border-[var(--border)] bg-[var(--background)] space-y-2.5">
+            <div>
+              <div class="font-bold text-[var(--foreground)] mb-1">💬 可引用原文金句</div>
+              <blockquote class="pl-3 border-l-2 border-[var(--primary)] font-serif-academic italic text-[var(--foreground)]">${esc(ex.keyQuote || '（尚無金句）')}</blockquote>
+            </div>
+            <div class="pt-2 border-t border-[var(--border)]">
+              <div class="font-bold text-[var(--foreground)] mb-1">✍️ AI 預擬 Related Work 合成句</div>
+              <p class="p-2.5 rounded-lg bg-[var(--content)]">${esc(ex.relatedWorkDraft || '')}</p>
+            </div>
+            <div class="pt-2 border-t border-[var(--border)]">
+              <div class="font-bold text-[var(--foreground)] mb-1">📌 AI 建議延伸待辦（將同步至統一待辦中心）</div>
+              <div class="p-2.5 rounded-lg bg-[var(--content)]">☐ ${esc(ex.followUpTodo || '')}</div>
+            </div>
+          </div>
+        </article>
+      `;
+    }
+
+    function render() {
+      const root = document.getElementById('reader-root');
+      const ex = ui.extracted;
+      const secs = ex?.sections || splitSections(ui.rawText);
+
+      root.innerHTML = `
+        ${renderPipelineBar()}
+
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+          <!-- Left: AI Organized Edition (Default) / Raw Text / Sections / Paste -->
+          <section class="xl:col-span-6 bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden flex flex-col">
+            <div class="px-4 py-2.5 bg-[var(--sidebar)] border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div class="flex flex-wrap rounded border border-[var(--border)] p-0.5 bg-[var(--content)] gap-0.5">
+                <button data-st="ai_organized" class="px-2.5 py-1 rounded font-semibold ${ui.sourceTab === 'ai_organized' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : ''}">✨ AI 整理版</button>
+                <button data-st="upload" class="px-2.5 py-1 rounded font-medium ${ui.sourceTab === 'upload' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : ''}">原始 PDF 文本</button>
+                <button data-st="sections" class="px-2.5 py-1 rounded font-medium ${ui.sourceTab === 'sections' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : ''}">章節切分 (${secs.length})</button>
+                <button data-st="paste" class="px-2.5 py-1 rounded font-medium ${ui.sourceTab === 'paste' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : ''}">貼上 / 編輯原文</button>
+              </div>
+            </div>
+
+            <div class="p-4 space-y-3 flex-1 max-h-[780px] overflow-y-auto scrollbar-thin">
+              ${ui.sourceTab === 'ai_organized' ? renderAiOrganizedView(ex) : ui.sourceTab === 'upload' ? `
+                <div class="flex items-center gap-2 text-xs">
+                  <input id="txt-search" type="search" value="${esc(ui.searchTerm)}" placeholder="在論文原文中高亮搜尋關鍵字或數據…" class="flex-1 px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--content)]" />
+                  <button id="btn-run-extract" class="px-3 py-1.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-medium shrink-0">✨ 送交 AI 整理</button>
+                </div>
+                <div class="p-3.5 rounded-lg border border-[var(--border)] bg-[var(--background)] font-serif-academic text-xs leading-relaxed max-h-[640px] overflow-y-auto scrollbar-thin">
+                  ${renderHighlightedPreview(ui.rawText, ui.searchTerm)}
+                </div>
+              ` : ui.sourceTab === 'sections' ? `
+                <div class="space-y-2.5">
+                  ${secs.length ? secs.map(s => `
+                    <div class="p-3 rounded-lg border border-[var(--border)] bg-[var(--content)] space-y-1">
+                      <div class="text-xs font-bold text-[var(--link)]">${esc(s.title)}</div>
+                      <div class="text-xs font-serif-academic leading-relaxed whitespace-pre-wrap">${esc(s.text)}</div>
+                    </div>
+                  `).join('') : '<p class="text-xs text-[var(--muted-foreground)] text-center py-6">尚無可切分的章節內容。</p>'}
+                </div>
+              ` : `
+                <div class="space-y-2.5 text-xs">
+                  <p class="text-[var(--muted-foreground)]">直接貼上論文原文或 PDF 複製內容，點擊下方按鈕後會<strong>先經過 AI 精讀整理</strong>，再自動產出整理版並填入右側所有對應資料欄位。</p>
+                  <textarea id="raw-editor" class="w-full h-[520px] p-3 rounded-lg border border-[var(--border)] bg-[var(--content)] font-mono text-xs leading-relaxed">${esc(ui.rawText)}</textarea>
+                  <div class="flex justify-end">
+                    <button id="btn-apply-paste" class="px-4 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold">✨ 透過 AI 整理並自動填表</button>
+                  </div>
+                </div>
+              `}
+            </div>
+          </section>
+
+          <!-- Right: AI Auto-Filled Form & Cross-Platform Auto-Write -->
+          <section class="xl:col-span-6 bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden">
+            <div class="px-4 py-2.5 bg-[var(--sidebar)] border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div class="flex items-center gap-2">
+                <span class="font-bold">🤖 AI 自動填入表單與跨平台資料寫入</span>
+                ${ex ? `<span class="px-2 py-0.5 rounded-full bg-[var(--success)]/15 text-[var(--success)] text-[11px] font-semibold">AI 已自動填入</span>` : ''}
+              </div>
+              <div class="flex gap-1.5">
+                <button id="btn-exp-md" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">匯出整理版 MD</button>
+              </div>
+            </div>
+
+            ${ex ? `
+              <div class="p-4 space-y-3 text-xs">
+                <div>
+                  <label class="flex items-center justify-between text-[var(--muted-foreground)] mb-1"><span>論文標題</span><span class="text-[10px] text-[var(--success)]">✦ AI 已填入</span></label>
+                  <input id="ex-title" value="${esc(ex.title)}" class="w-full px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] font-semibold" />
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <div class="sm:col-span-2"><label class="block text-[var(--muted-foreground)] mb-1">作者（分號分隔）</label><input id="ex-authors" value="${esc((ex.authors || []).join('; '))}" class="w-full px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--content)]" /></div>
+                  <div><label class="block text-[var(--muted-foreground)] mb-1">年份</label><input id="ex-year" type="number" value="${esc(ex.year || '')}" class="w-full px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] mono-num" /></div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div><label class="block text-[var(--muted-foreground)] mb-1">期刊 / 會議</label><input id="ex-venue" value="${esc(ex.venue || '')}" class="w-full px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--content)]" /></div>
+                  <div>
+                    <div class="flex items-center justify-between mb-1">
+                      <label class="text-[var(--muted-foreground)]">DOI</label>
+                      <button id="btn-doi-enrich" type="button" class="text-[11px] text-[var(--link)] hover:underline">Crossref / OpenAlex 補齊</button>
+                    </div>
+                    <input id="ex-doi" value="${esc(ex.doi || '')}" class="w-full px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] font-mono" />
+                  </div>
+                </div>
+
+                <div>
+                  <label class="flex items-center justify-between text-[var(--muted-foreground)] mb-1"><span>AI 自動分類標籤（逗號分隔，可自由增刪）</span><span class="text-[10px] text-[var(--success)]">✦ AI 推論</span></label>
+                  <input id="ex-tags" value="${esc((ex.tags || []).join(', '))}" class="w-full px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--content)]" />
+                </div>
+
+                <!-- Auto-matched research topics -->
+                <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-1.5">
+                  <div class="flex items-center justify-between">
+                    <span class="font-semibold">AI 自動配對研究主題（${ex.topicIds.length >= 2 ? '跨主題共用' : ex.topicIds.length === 1 ? '主題專屬' : '未匹配'}）</span>
+                    <span class="text-[var(--muted-foreground)]">同步至文獻與研究專案</span>
+                  </div>
+                  <div class="flex flex-wrap gap-2">
+                    ${state.topics.map(t => `
+                      <label class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer">
+                        <input type="checkbox" class="ex-topic-chk accent-[var(--primary)]" value="${t.id}" ${ex.topicIds.includes(t.id) ? 'checked' : ''} />
+                        <span class="w-2 h-2 rounded-full" style="background:var(${t.colorVar})"></span>
+                        <span>${esc(t.name)}</span>
+                      </label>
+                    `).join('')}
+                  </div>
+                  ${ex.matchReasons?.length ? `<div class="text-[var(--muted-foreground)]">${esc(ex.matchReasons.join('；'))}</div>` : ''}
+                </div>
+
+                ${ex.keyMetrics?.length ? `
+                  <div class="space-y-1">
+                    <div class="text-[var(--muted-foreground)] font-semibold">AI 偵測關鍵數據 / 指標（點擊複製）</div>
+                    <div class="flex flex-wrap gap-1.5">${ex.keyMetrics.map(m => `<button data-copy-m="${esc(m)}" class="px-2 py-0.5 rounded-full bg-[var(--content)] border border-[var(--primary)]/50 text-[var(--link)] mono-num hover:border-[var(--primary)]">${esc(m)}</button>`).join('')}</div>
+                  </div>
+                ` : ''}
+
+                <div class="grid grid-cols-1 gap-2.5">
+                  <div><label class="block text-[var(--muted-foreground)] mb-1">研究問題 (Research Question)</label><textarea id="ex-rq" rows="2" class="w-full p-2 rounded border border-[var(--border)] bg-[var(--content)]">${esc(ex.researchQuestion)}</textarea></div>
+                  <div><label class="block text-[var(--muted-foreground)] mb-1">研究方法與樣本 (Methodology & Data)</label><textarea id="ex-mt" rows="2" class="w-full p-2 rounded border border-[var(--border)] bg-[var(--content)]">${esc(ex.methodology)}</textarea></div>
+                  <div><label class="block text-[var(--muted-foreground)] mb-1">主要發現與數據 (Key Findings)</label><textarea id="ex-kf" rows="2" class="w-full p-2 rounded border border-[var(--border)] bg-[var(--content)]">${esc(ex.keyFindings)}</textarea></div>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div><label class="block text-[var(--muted-foreground)] mb-1">局限性 (Limitations)</label><textarea id="ex-lm" rows="2" class="w-full p-2 rounded border border-[var(--border)] bg-[var(--content)]">${esc(ex.limitations)}</textarea></div>
+                    <div><label class="block text-[var(--muted-foreground)] mb-1">研究缺口 / 未來方向</label><textarea id="ex-gp" rows="2" class="w-full p-2 rounded border border-[var(--border)] bg-[var(--content)]">${esc(ex.researchGap)}</textarea></div>
+                  </div>
+                  <div><label class="block text-[var(--muted-foreground)] mb-1">可引用原文金句</label><textarea id="ex-qt" rows="2" class="w-full p-2 rounded border border-[var(--border)] bg-[var(--content)] font-serif-academic">${esc(ex.keyQuote)}</textarea></div>
+                </div>
+
+                <!-- Cross-Platform Auto-Write Destination Selector -->
+                <div class="p-3.5 rounded-xl border border-[var(--primary)]/40 bg-[var(--content)] space-y-2">
+                  <div class="font-bold text-[var(--foreground)]">🚀 AI 自動輸入對應平台資料（勾選要同步寫入的平台）</div>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <label class="p-2 rounded-lg border border-[var(--border)] bg-[var(--card)] flex items-start gap-2 cursor-pointer">
+                      <input type="checkbox" data-target="library" class="mt-0.5 accent-[var(--primary)]" ${ui.targets.library ? 'checked' : ''} />
+                      <div><div class="font-semibold">📚 文獻研究工作台</div><div class="text-[11px] text-[var(--muted-foreground)]">去重合併入庫、標記已精讀與標籤</div></div>
+                    </label>
+                    <label class="p-2 rounded-lg border border-[var(--border)] bg-[var(--card)] flex items-start gap-2 cursor-pointer">
+                      <input type="checkbox" data-target="projectKnowledge" class="mt-0.5 accent-[var(--primary)]" ${ui.targets.projectKnowledge ? 'checked' : ''} />
+                      <div><div class="font-semibold">🧭 研究專案 → 研究資料</div><div class="text-[11px] text-[var(--muted-foreground)]">自動新增「關鍵發現」知識卡片</div></div>
+                    </label>
+                    <label class="p-2 rounded-lg border border-[var(--border)] bg-[var(--card)] flex items-start gap-2 cursor-pointer">
+                      <input type="checkbox" data-target="unifiedNoteTodo" class="mt-0.5 accent-[var(--primary)]" ${ui.targets.unifiedNoteTodo ? 'checked' : ''} />
+                      <div><div class="font-semibold">📝 統一筆記與待辦中心</div><div class="text-[11px] text-[var(--muted-foreground)]">寫入 AI 整理筆記＋雙向關聯待辦</div></div>
+                    </label>
+                    <label class="p-2 rounded-lg border border-[var(--border)] bg-[var(--card)] flex items-start gap-2 cursor-pointer">
+                      <input type="checkbox" data-target="writingDraft" class="mt-0.5 accent-[var(--primary)]" ${ui.targets.writingDraft ? 'checked' : ''} />
+                      <div><div class="font-semibold">✍️ AI 段落寫作台</div><div class="text-[11px] text-[var(--muted-foreground)]">自動生成 Related Work 引用草稿</div></div>
+                    </label>
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border)]">
+                  <div class="flex flex-wrap gap-1.5">
+                    <button id="btn-copy-prompt" class="px-3 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">複製精讀 Prompt</button>
+                    <button id="btn-exp-bib" class="px-3 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">匯出 BibTeX</button>
+                  </div>
+                  <button id="btn-push-lib" class="px-4 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold hover:opacity-95">✨ AI 自動輸入至已選平台資料</button>
+                </div>
+              </div>
+            ` : `<div class="p-10 text-center text-xs text-[var(--muted-foreground)]">上傳或貼上論文內容後，AI 將自動完成整理並填入對應欄位。</div>`}
+          </section>
+        </div>
+      `;
+
+      // Bind Tabs & Copy Chips
+      root.querySelectorAll('[data-st]').forEach(b => b.addEventListener('click', () => {
+        if (ui.sourceTab === 'paste') {
+          const ed = document.getElementById('raw-editor');
+          if (ed) ui.rawText = ed.value;
+        }
+        ui.sourceTab = b.getAttribute('data-st');
+        render();
+      }));
+      root.querySelectorAll('[data-copy-m]').forEach(b => b.addEventListener('click', () => copyText(b.getAttribute('data-copy-m'), `已複製 ${b.getAttribute('data-copy-m')}`)));
+
+      // Bind Target Checkboxes & Auto-commit toggle
+      root.querySelectorAll('[data-target]').forEach(chk => chk.addEventListener('change', () => {
+        const key = chk.getAttribute('data-target');
+        ui.targets[key] = chk.checked;
+        savePrefs();
+      }));
+      document.getElementById('chk-auto-commit')?.addEventListener('change', e => {
+        ui.autoCommitOnRead = e.target.checked;
+        savePrefs();
+        toast(ui.autoCommitOnRead ? '已開啟：讀取 PDF 後自動 AI 整理並寫入已選平台' : '已關閉全自動寫入（改為 AI 預填後手動確認）');
+      });
+      document.getElementById('btn-ai-pipeline-run')?.addEventListener('click', () => {
+        runAiOrganizeAndAutofill(ui.rawText, ui.fileName, { autoCommit: ui.autoCommitOnRead });
+      });
+
+      // Copy / Download AI Organized Edition
+      document.getElementById('btn-copy-ai-md')?.addEventListener('click', () => {
+        if (!ex) return;
+        syncFieldsToEx();
+        copyText(ex.organizedMarkdown, '已複製 AI 精讀整理版 Markdown');
+      });
+      document.getElementById('btn-dl-ai-md')?.addEventListener('click', () => {
+        if (!ex) return;
+        syncFieldsToEx();
+        dl(ex.organizedMarkdown, `${ex.title.slice(0, 32).replace(/[^\w\u4e00-\u9fff-]+/g, '_')}_AI精讀版.md`);
+      });
+
+      // File Upload → Stage 1 Parse → Stage 2-4 AI Organize & Autofill
+      const handleFile = async file => {
+        if (!file) return;
+        ui.fileName = file.name;
+        ui.parseNotice = '';
+        ui.aiStatus.stage = 1;
+        ui.aiStatus.running = true;
+        render();
+
+        if (/\.pdf$/i.test(file.name)) {
+          toast('① 正在讀取 PDF 文字層，接著自動交由 AI 整理…');
+          const buf = await file.arrayBuffer();
+          const txt = await extractPdfText(buf);
+          if (txt.length > 60) {
+            ui.rawText = txt;
+            ui.parseNotice = `已解析 ${file.name}（約 ${txt.length} 字元），並已完成 AI 整理`;
+          } else {
+            ui.rawText = '';
+            ui.parseNotice = `⚠ 無法從 ${file.name} 提取足夠的可讀文字（可能是掃描圖片型 PDF 或特殊字型編碼），請切換至「貼上 / 編輯原文」貼上文字再由 AI 整理。`;
+            ui.aiStatus.running = false;
+            ui.aiStatus.stage = 0;
+            ui.sourceTab = 'paste';
+            render();
+            return;
+          }
+        } else {
+          ui.rawText = await file.text();
+          ui.parseNotice = `已載入 ${file.name}，並完成 AI 整理`;
+        }
+        await runAiOrganizeAndAutofill(ui.rawText, file.name, { autoCommit: ui.autoCommitOnRead });
+      };
+
+      const fileInp = document.getElementById('file-inp');
+      if (fileInp) fileInp.addEventListener('change', e => handleFile(e.target.files[0]));
+      const dz = document.getElementById('drop-zone');
+      if (dz) {
+        dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drop-active'); });
+        dz.addEventListener('dragleave', () => dz.classList.remove('drop-active'));
+        dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('drop-active'); handleFile(e.dataTransfer.files[0]); });
+      }
+
+      const ts = document.getElementById('txt-search');
+      if (ts) ts.addEventListener('input', () => {
+        const pos = ts.selectionStart;
+        ui.searchTerm = ts.value;
+        render();
+        const ag = document.getElementById('txt-search');
+        if (ag) { ag.focus(); ag.setSelectionRange(pos, pos); }
+      });
+
+      document.getElementById('btn-run-extract')?.addEventListener('click', () => {
+        runAiOrganizeAndAutofill(ui.rawText, ui.fileName, { autoCommit: ui.autoCommitOnRead });
+      });
+
+      document.getElementById('btn-apply-paste')?.addEventListener('click', () => {
+        const ed = document.getElementById('raw-editor');
+        ui.rawText = ed ? ed.value : ui.rawText;
+        ui.fileName = '手動貼上論文原文.txt';
+        ui.parseNotice = '已由貼上原文送交 AI 整理';
+        runAiOrganizeAndAutofill(ui.rawText, ui.fileName, { autoCommit: ui.autoCommitOnRead });
+      });
+
+      document.getElementById('btn-copy-prompt')?.addEventListener('click', () => {
+        copyText(`請以博士生指導助理的角色精讀以下論文，並以繁體中文輸出：1) 一句話結論；2) 研究問題；3) 方法論與資料樣本；4) 主要發現與關鍵統計數據；5) 局限性；6) 研究缺口與延伸題目建議；7) 可直接引用的原文金句與 Related Work 合成句。\n\n${ui.rawText.slice(0, 6500)}`, '已複製精讀 Prompt');
+      });
+
+      document.getElementById('btn-exp-md')?.addEventListener('click', () => {
+        if (!ex) return;
+        syncFieldsToEx();
+        dl(ex.organizedMarkdown, `${ex.title.slice(0, 32).replace(/[^\w\u4e00-\u9fff-]+/g, '_')}_AI精讀版.md`);
+      });
+
+      document.getElementById('btn-doi-enrich')?.addEventListener('click', async () => {
+        if (!ex) return;
+        syncFieldsToEx();
+        const doi = (ex.doi || '').trim();
+        const title = (ex.title || '').trim();
+        if (!doi && !title) { toast('請先填入 DOI 或論文標題', 'warn'); return; }
+        const btn = document.getElementById('btn-doi-enrich');
+        btn.textContent = '查詢中…';
+        try {
+          let meta = null;
+          if (doi) {
+            const r = await fetch(`https://api.crossref.org/works/${encodeURIComponent(doi)}`);
+            if (r.ok) {
+              const m = (await r.json()).message;
+              meta = {
+                title: Array.isArray(m.title) ? m.title[0] : m.title,
+                authors: (m.author || []).map(a => [a.family, a.given].filter(Boolean).join(', ')).filter(Boolean),
+                year: m.published?.['date-parts']?.[0]?.[0] || m['published-print']?.['date-parts']?.[0]?.[0],
+                venue: Array.isArray(m['container-title']) ? m['container-title'][0] : m['container-title'],
+                doi: m.DOI || doi
+              };
+            }
+          }
+          if (!meta && title) {
+            const oa = await fetch(`https://api.openalex.org/works?search=${encodeURIComponent(title)}&per-page=1`);
+            if (oa.ok) {
+              const w = (await oa.json()).results?.[0];
+              if (w) {
+                meta = {
+                  title: w.display_name || w.title,
+                  authors: (w.authorships || []).map(a => a.author?.display_name).filter(Boolean),
+                  year: w.publication_year,
+                  venue: w.primary_location?.source?.display_name || '',
+                  doi: String(w.doi || '').replace(/^https?:\/\/doi\.org\//i, '')
+                };
+              }
+            }
+          }
+          if (!meta) throw new Error('查無相符結果');
+          if (meta.title) ex.title = meta.title;
+          if (meta.authors?.length) ex.authors = meta.authors;
+          if (meta.year) ex.year = meta.year;
+          if (meta.venue) ex.venue = meta.venue;
+          if (meta.doi) ex.doi = meta.doi;
+          ex.organizedMarkdown = buildOrganizedMarkdown(ex);
+          render();
+          toast('已自動補齊文獻元資料！', 'success');
+        } catch (err) {
+          btn.textContent = 'Crossref / OpenAlex 補齊';
+          toast(`自動補齊失敗：${err.message}`, 'warn');
+        }
+      });
+
+      document.getElementById('btn-exp-bib')?.addEventListener('click', () => {
+        if (!ex) return;
+        syncFieldsToEx();
+        const ck = generateCiteKey(ex);
+        const bib = `@article{${ck},\n  title = {${ex.title}},\n  author = {${(ex.authors || []).join(' and ')}},\n  year = {${ex.year || ''}},\n  journal = {${ex.venue || ''}},\n  doi = {${ex.doi || ''}}\n}\n`;
+        dl(bib, `${ck}.bib`, 'application/x-bibtex;charset=utf-8');
+        toast(`已匯出 ${ck}.bib`, 'success');
+      });
+
+      document.getElementById('btn-push-lib')?.addEventListener('click', () => commitAiDataToPlatforms({ silentModal: false }));
+    }
+
+    // Header actions
+    document.getElementById('hdr-load-sample').addEventListener('click', () => {
+      ui.fileName = '示範論文（範例｜非真實文獻）.txt';
+      ui.rawText = SAMPLE_RAW_PAPER;
+      ui.parseNotice = '';
+      runAiOrganizeAndAutofill(ui.rawText, ui.fileName, { autoCommit: false });
+    });
+    document.getElementById('m-close').addEventListener('click', () => document.getElementById('modal').classList.add('hidden'));
+
+    function syncUnifiedAiPdf() {
+      try {
+        const raw = localStorage.getItem(UNIFIED_AI_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') state.aiConfig = { ...state.aiConfig, ...parsed };
+        }
+      } catch {}
+    }
+    syncUnifiedAiPdf();
+    window.addEventListener('storage', e => { if (e.key === UNIFIED_AI_KEY) syncUnifiedAiPdf(); });
+
+    document.getElementById('hdr-ai-btn').addEventListener('click', () => {
+      syncUnifiedAiPdf();
+      const c = state.aiConfig;
+      document.getElementById('m-title').textContent = '全站統一 AI 引擎設定（Reader 優先呼叫）';
+      document.getElementById('m-body').innerHTML = `
+        <div class="space-y-3 text-xs">
+          <label class="block p-3 rounded-lg border border-[var(--border)] bg-[var(--content)]"><div class="flex items-center gap-2 font-semibold"><input type="radio" name="am" value="local" ${c.mode !== 'api' ? 'checked' : ''} class="accent-[var(--primary)]" />內建 AI 語意精讀引擎（零設定、離線即時整理與填表）</div></label>
+          <label class="block p-3 rounded-lg border border-[var(--border)] bg-[var(--content)] space-y-2">
+            <div class="flex items-center gap-2 font-semibold"><input type="radio" name="am" value="api" ${c.mode === 'api' ? 'checked' : ''} class="accent-[var(--primary)]" />外部 LLM API（優先使用 LLM 深度整理並自動 JSON 填表；連線失敗自動降級）</div>
+            <input id="c-ep" value="${esc(c.endpoint)}" placeholder="API Endpoint" class="w-full px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--card)]" />
+            <div class="flex gap-2"><input id="c-m" value="${esc(c.model)}" placeholder="Model" class="flex-1 px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--card)]" /><input id="c-k" type="password" value="${esc(c.apiKey)}" placeholder="API Key" class="flex-1 px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--card)]" /></div>
+          </label>
+        </div>`;
+      const ft = document.getElementById('m-footer');
+      ft.innerHTML = `<button id="c-save" class="px-4 py-1.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium">儲存並全站同步</button>`;
+      ft.classList.remove('hidden'); ft.classList.add('flex');
+      document.getElementById('modal').classList.remove('hidden');
+      document.getElementById('c-save').addEventListener('click', () => {
+        state.aiConfig = { mode: document.querySelector('input[name="am"]:checked')?.value || 'local', endpoint: document.getElementById('c-ep').value.trim(), model: document.getElementById('c-m').value.trim(), apiKey: document.getElementById('c-k').value.trim() };
+        try { localStorage.setItem(UNIFIED_AI_KEY, JSON.stringify(state.aiConfig)); } catch {}
+        persistState(); document.getElementById('modal').classList.add('hidden');
+        toast('已儲存 AI 設定並同步全站', 'success');
+        runAiOrganizeAndAutofill(ui.rawText, ui.fileName, { autoCommit: false, silentToast: true });
+      });
+    });
+
+    document.addEventListener('click', e => {
+      const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+      if (!a) return;
+      const href = a.getAttribute('href') || '';
+      if (/^\.\/[a-z0-9_]+\.html/i.test(href)) {
+        if (window.__SF_EMBEDDED__ && window.parent && window.parent !== window) {
+          e.preventDefault();
+          window.parent.postMessage({ type: 'sf-nav', href }, '*');
+          return;
+        }
+        try {
+          if (window.parent && window.parent !== window && typeof window.parent.__SF_HOST_NAV__ === 'function') {
+            e.preventDefault();
+            window.parent.__SF_HOST_NAV__(href);
+          }
+        } catch (_) {}
+      }
+    });
+
+    window.addEventListener('storage', e => {
+      if (e.key === STORAGE_KEY) { state = loadState(); render(); toast('已同步其他分頁的最新研究資料'); }
+    });
+    window.addEventListener('message', e => {
+      const d = e && e.data;
+      if (d && d.type === 'sf-focus-topic' && d.topicId && d.topicId !== 'all') {
+        if (ui.extracted && state.topics.some(t => t.id === d.topicId)) {
+          if (!ui.extracted.topicIds.includes(d.topicId)) ui.extracted.topicIds.push(d.topicId);
+          render();
+        }
+      }
+    });
+    document.addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        if (window.__SF_EMBEDDED__ && window.parent && window.parent !== window) {
+          e.preventDefault();
+          window.parent.postMessage({ type: 'sf-open-cmdk' }, '*');
+        }
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'j') {
+        if (window.__SF_EMBEDDED__ && window.parent && window.parent !== window) {
+          e.preventDefault();
+          window.parent.postMessage({ type: 'sf-open-aichat' }, '*');
+        }
+        return;
+      }
+      if (e.key === 'Escape') document.getElementById('modal').classList.add('hidden');
+    });
+
+    // Run initial AI-First organization on default sample paper
+    runAiOrganizeAndAutofill(ui.rawText, ui.fileName, { autoCommit: false, silentToast: true }).then(() => {
+      try {
+        const tid = new URLSearchParams(window.__SF_QUERY__ || window.location.search || '').get('topic');
+        if (tid && ui.extracted && state.topics.some(t => t.id === tid)) {
+          if (!ui.extracted.topicIds.includes(tid)) ui.extracted.topicIds.push(tid);
+          render();
+          const tname = state.topics.find(t => t.id === tid)?.name;
+          if (tname) setTimeout(() => toast(`已自動關聯研究主題「${tname}」`, 'success'), 150);
+        }
+      } catch (e) {}
+    });
+  })();
+  </script>
+<script id="sf-theme-sync">
+    (function () {
+      const TK = "scholarflow_theme_v1";
+      function getT() {
+        if (window.__SF_THEME__) return window.__SF_THEME__;
+        try { const v = localStorage.getItem(TK); if (v === "light" || v === "dark") return v; } catch {}
+        return "";
+      }
+      function applyT(t) {
+        if (t === "light" || t === "dark") document.documentElement.setAttribute("data-sf-theme", t);
+        const btn = document.getElementById("sf-theme-btn");
+        if (btn) btn.textContent = (document.documentElement.getAttribute("data-sf-theme") === "dark") ? "☀ 亮色" : "☾ 暗色";
+      }
+      const initT = getT();
+      if (initT) applyT(initT);
+      window.addEventListener("message", e => {
+        if (e && e.data && e.data.type === "sf-theme") applyT(e.data.theme);
+      });
+      window.addEventListener("storage", e => {
+        if (e.key === TK && (e.newValue === "light" || e.newValue === "dark")) applyT(e.newValue);
+      });
+      function mountBtn() {
+        if (window.__SF_EMBEDDED__) return;
+        const nav = document.getElementById("sf-switcher");
+        if (!nav || document.getElementById("sf-theme-btn")) return;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.id = "sf-theme-btn";
+        btn.title = "切換亮色／暗色顯示模式";
+        btn.className = "ml-auto px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-[var(--primary)] shrink-0 cursor-pointer";
+        const cur = document.documentElement.getAttribute("data-sf-theme") || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        btn.textContent = cur === "dark" ? "☀ 亮色" : "☾ 暗色";
+        btn.addEventListener("click", () => {
+          const isDark = document.documentElement.getAttribute("data-sf-theme") === "dark" || (!document.documentElement.getAttribute("data-sf-theme") && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+          const next = isDark ? "light" : "dark";
+          try { localStorage.setItem(TK, next); } catch {}
+          applyT(next);
+        });
+        nav.appendChild(btn);
+      }
+      if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mountBtn);
+      else mountBtn();
+    })();
+</script>
+</body>
+</html>

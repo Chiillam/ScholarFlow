@@ -1,0 +1,2133 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ScholarFlow 自由白板（Excalidraw 風格手繪畫布）</title>
+  <meta name="description" content="類 Excalidraw 手繪風格自由白板，支援自由畫筆、矩形、橢圓、菱形、箭頭、直線、文字、橡皮擦、復原重做、多畫布管理與 PNG/SVG/.excalidraw 匯出。" />
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; overflow: hidden; height: 100%; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    .mono-num { font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .dot-grid {
+      background-image: radial-gradient(color-mix(in srgb, var(--muted-foreground) 26%, transparent) 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+    .tool-btn { transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease; }
+    .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+    #sb-sidebar { transition: width 180ms ease; }
+    #sb-sidebar.sf-collapsed { width: 0 !important; min-width: 0 !important; border-right-width: 0 !important; overflow: hidden !important; opacity: 0; pointer-events: none; }
+  </style>
+  <style id="sf-theme-vars">
+    :root[data-sf-theme="light"] {
+      color-scheme: light;
+      --background: #f8fafc !important;
+      --content: #f1f5f9 !important;
+      --card: #ffffff !important;
+      --sidebar: #f8fafc !important;
+      --border: #e2e8f0 !important;
+      --foreground: #0f172a !important;
+      --muted-foreground: #475569 !important;
+      --primary: #2563eb !important;
+      --primary-foreground: #ffffff !important;
+      --link: #1d4ed8 !important;
+      --success: #15803d !important;
+      --warning: #b45309 !important;
+      --error: #dc2626 !important;
+      --destructive: #dc2626 !important;
+      --chart-1: #2563eb !important;
+      --chart-2: #16a34a !important;
+      --chart-3: #ea580c !important;
+      --chart-4: #7c3aed !important;
+      --chart-5: #0891b2 !important;
+      --chart-6: #64748b !important;
+    }
+    :root[data-sf-theme="dark"] {
+      color-scheme: dark;
+      --background: #0b1120 !important;
+      --content: #111827 !important;
+      --card: #151e31 !important;
+      --sidebar: #0f172a !important;
+      --border: #263248 !important;
+      --foreground: #f1f5f9 !important;
+      --muted-foreground: #94a3b8 !important;
+      --primary: #60a5fa !important;
+      --primary-foreground: #0b1120 !important;
+      --link: #93c5fd !important;
+      --success: #4ade80 !important;
+      --warning: #fbbf24 !important;
+      --error: #f87171 !important;
+      --destructive: #f87171 !important;
+      --chart-1: #60a5fa !important;
+      --chart-2: #4ade80 !important;
+      --chart-3: #fb923c !important;
+      --chart-4: #a78bfa !important;
+      --chart-5: #22d3ee !important;
+      --chart-6: #94a3b8 !important;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] h-screen flex flex-col">
+  <nav id="sf-switcher" data-sf-current="sketch_board" aria-label="跨平台切換列" class="shrink-0 z-40 bg-[var(--content)] border-b border-[var(--border)] px-4 py-2 flex items-center gap-2 overflow-x-auto whitespace-nowrap text-xs"></nav>
+
+  <!-- Top Bar: Direct Official Excalidraw + Offline Fallback Switch -->
+  <header class="shrink-0 z-30 bg-[var(--card)] border-b border-[var(--border)] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+    <div class="flex items-center gap-2">
+      <div class="inline-flex p-0.5 rounded-xl border border-[var(--border)] bg-[var(--content)]">
+        <button id="mode-official" type="button" class="px-3 py-1 rounded-lg font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">官方 Excalidraw</button>
+        <button id="mode-offline" type="button" class="px-3 py-1 rounded-lg font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]">離線手繪備援</button>
+      </div>
+      <span id="official-hint" class="text-[var(--muted-foreground)] hidden md:inline">直接調用 excalidraw.com（若預覽沙盒限制外網，可改開新分頁或切換離線備援）</span>
+    </div>
+
+    <!-- Official Excalidraw Quick Actions -->
+    <div id="official-actions" class="flex items-center gap-1.5">
+      <button id="btn-excal-reload" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">重新載入</button>
+      <button id="btn-excal-full" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">全螢幕</button>
+      <a href="https://excalidraw.com" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">新分頁開啟 Excalidraw ↗</a>
+    </div>
+
+    <!-- Offline Mode Controls (hidden by default) -->
+    <div id="offline-controls" class="hidden flex-1 flex flex-wrap items-center justify-between gap-2">
+      <button id="btn-toggle-sb" title="收合／展開畫布清單" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">☰ 畫布</button>
+      <div id="tool-bar" class="flex items-center gap-1 p-1 rounded-xl border border-[var(--border)] bg-[var(--content)] overflow-x-auto">
+        <button data-tool="select" title="選取／框選／拖曳已選物件 (V)" class="tool-btn px-2.5 py-1.5 rounded-lg font-medium">↖ 選取</button>
+        <button data-tool="hand" title="抓手平移畫布空間 (H 或按住空白鍵)" class="tool-btn px-2.5 py-1.5 rounded-lg font-medium">✋ 平移</button>
+        <button data-tool="pencil" title="自由手繪筆 (P)" class="tool-btn px-2.5 py-1.5 rounded-lg font-medium">✎ 畫筆</button>
+        <button data-tool="rect" title="矩形 (R)" class="tool-btn px-2.5 py-1.5 rounded-lg font-medium">▭ 矩形</button>
+        <button data-tool="ellipse" title="橢圓／潛在變項 (O)" class="tool-btn px-2.5 py-1.5 rounded-lg font-medium">◯ 橢圓</button>
+        <button data-tool="diamond" title="菱形 (D)" class="tool-btn px-2.5 py-1.5 rounded-lg font-medium">◇ 菱形</button>
+        <button data-tool="arrow" title="箭頭 (A)" class="tool-btn px-2.5 py-1.5 rounded-lg font-medium">→ 箭頭</button>
+        <button data-tool="line" title="直線 (L)" class="tool-btn px-2.5 py-1.5 rounded-lg font-medium">╱ 線段</button>
+        <button data-tool="text" title="文字 (T)" class="tool-btn px-2.5 py-1.5 rounded-lg font-medium">T 文字</button>
+        <button data-tool="eraser" title="橡皮擦 (E)" class="tool-btn px-2.5 py-1.5 rounded-lg font-medium">⌫ 擦除</button>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button id="btn-undo" title="復原 (Ctrl+Z)" class="px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">↶</button>
+        <button id="btn-redo" title="重做 (Ctrl+Y)" class="px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">↷</button>
+        <button id="btn-exp-png" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">PNG</button>
+        <button id="btn-exp-svg" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">SVG</button>
+        <button id="btn-exp-excal" title="匯出相容官方 Excalidraw 的 .excalidraw 檔案" class="px-2.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">.excalidraw</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Official Excalidraw Embed View (Default) -->
+  <section id="official-stage" class="flex-1 min-h-0 w-full relative bg-[var(--background)]">
+    <iframe
+      id="excalidraw-frame"
+      src="https://excalidraw.com"
+      title="Excalidraw 官方白板"
+      allow="clipboard-read; clipboard-write; fullscreen"
+      allowfullscreen
+      referrerpolicy="no-referrer"
+      class="w-full h-full border-0 block"
+    ></iframe>
+  </section>
+
+  <!-- Offline Fallback Whiteboard Workspace (Hidden by default) -->
+  <div id="offline-stage" class="hidden flex-1 flex min-h-0 relative">
+    <!-- Left Collapsible Boards + Style Sidebar -->
+    <aside id="sb-sidebar" class="w-60 shrink-0 bg-[var(--sidebar)] border-r border-[var(--border)] flex flex-col overflow-hidden text-xs">
+      <!-- Style Controls -->
+      <div class="p-3 border-b border-[var(--border)] space-y-2.5">
+        <div class="font-bold">畫筆樣式</div>
+        <div class="flex items-center gap-1.5" id="color-swatches"></div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <select id="st-width" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)]">
+            <option value="1.8">細線</option>
+            <option value="2.8" selected>中等線寬</option>
+            <option value="4.5">粗線</option>
+          </select>
+          <select id="st-dash" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)]">
+            <option value="solid" selected>實線</option>
+            <option value="dashed">虛線</option>
+          </select>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <select id="st-fill" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)]">
+            <option value="none" selected>無填色</option>
+            <option value="tint">淡彩填色</option>
+          </select>
+          <select id="st-rough" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)]">
+            <option value="1" selected>手繪草圖風</option>
+            <option value="0">俐落幾何風</option>
+          </select>
+        </div>
+        <div class="flex items-center justify-between pt-1">
+          <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="chk-grid" type="checkbox" checked class="accent-[var(--primary)]" /><span>顯示點陣格線</span></label>
+          <button id="btn-clear-board" class="text-[var(--destructive)] hover:underline">清空</button>
+        </div>
+      </div>
+
+      <!-- Saved Boards -->
+      <div class="p-3 border-b border-[var(--border)] flex items-center justify-between">
+        <span class="font-bold">我的白板畫布</span>
+        <button id="btn-new-board" class="px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">+ 新畫布</button>
+      </div>
+      <div id="board-list" class="flex-1 overflow-y-auto scrollbar-thin p-2.5 space-y-1.5"></div>
+
+      <!-- Import / Official Excalidraw link -->
+      <div class="p-2.5 border-t border-[var(--border)] space-y-1.5 text-[11px]">
+        <label class="block w-full text-center py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] cursor-pointer">
+          匯入 .excalidraw 檔案
+          <input id="inp-import-excal" type="file" accept=".excalidraw,.json" class="hidden" />
+        </label>
+        <a href="https://excalidraw.com" target="_blank" rel="noopener noreferrer" class="block w-full text-center py-1 text-[var(--link)] hover:underline">開啟官方 Excalidraw.com ↗</a>
+      </div>
+    </aside>
+
+    <!-- Infinite-feel Interactive Canvas -->
+    <div id="canvas-wrap" class="flex-1 relative overflow-hidden bg-[var(--background)] dot-grid select-none">
+      <canvas id="draw-canvas" class="block w-full h-full touch-none"></canvas>
+
+      <!-- Floating Text Input Overlay -->
+      <textarea id="text-overlay" rows="1" placeholder="輸入文字後按 Enter 或點擊空白處…" class="hidden absolute z-20 px-2 py-1 rounded border border-[var(--primary)] bg-[var(--card)] text-[var(--foreground)] shadow-lg resize-none text-sm leading-snug"></textarea>
+
+      <!-- Floating Selected Object Action Bar (Only visible when 1+ elements are selected) -->
+      <div id="sel-action-bar" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-20 max-w-[96%] flex flex-col gap-1.5 px-2.5 py-1.5 rounded-xl bg-[var(--card)]/95 border border-[var(--primary)]/50 shadow-lg text-xs">
+        <div class="flex flex-wrap items-center justify-center gap-1">
+          <span id="sel-meta" class="px-1.5 text-[11px] font-semibold text-[var(--muted-foreground)] mono-num">已選取</span>
+          <span class="text-[var(--border)]">|</span>
+          <button id="btn-el-shrink" type="button" title="縮小選取物件 (-15%，快捷鍵 -)" class="px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] font-medium">− 縮小</button>
+          <button id="btn-el-grow" type="button" title="放大選取物件 (+15%，快捷鍵 +)" class="px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] font-medium">＋ 放大</button>
+          <button id="btn-el-edit-text" type="button" title="編輯文字（或雙擊文字）" class="hidden px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">✎ 改字</button>
+          <button id="btn-el-group" type="button" title="組合選取的組件，支援無限層級嵌套 (Ctrl/Cmd + G)" class="hidden px-2 py-1 rounded-lg border border-[var(--primary)] bg-[var(--primary)]/15 text-[var(--primary)] hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)] font-semibold">⊕ 組合</button>
+          <button id="btn-el-ungroup" type="button" title="解除最外層組合 (Ctrl/Cmd + Shift + G)" class="hidden px-2 py-1 rounded-lg border border-[var(--chart-4)]/60 bg-[var(--content)] text-[var(--chart-4)] hover:border-[var(--chart-4)] font-semibold">⊘ 解除組合</button>
+          <button id="btn-el-dup" type="button" title="複製選取物件 (Ctrl/Cmd + D)" class="px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">⧉ 複製</button>
+          <button id="btn-el-front" type="button" title="移到最上層" class="px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">⬆ 置頂</button>
+          <button id="btn-el-back" type="button" title="移到最底層" class="px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">⬇ 置底</button>
+          <button id="btn-el-del" type="button" title="刪除 (Delete)" class="px-2 py-1 rounded-lg border border-[var(--destructive)]/40 text-[var(--destructive)] hover:bg-[var(--content)]">🗑 刪除</button>
+        </div>
+        <!-- Alignment, Distribution & Match Size Row (Shown when >= 2 logical units selected) -->
+        <div id="sel-align-row" class="hidden pt-1 border-t border-[var(--border)] flex flex-wrap items-center justify-center gap-1 text-[11px]">
+          <span class="text-[var(--muted-foreground)] font-semibold px-1">對齊：</span>
+          <button data-align="left" type="button" title="靠左對齊" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">⫤ 靠左</button>
+          <button data-align="centerX" type="button" title="水平置中對齊" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">⫯ 水平置中</button>
+          <button data-align="right" type="button" title="靠右對齊" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">⫥ 靠右</button>
+          <span class="text-[var(--border)]">|</span>
+          <button data-align="top" type="button" title="靠上對齊" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">⫠ 靠上</button>
+          <button data-align="centerY" type="button" title="垂直置中對齊" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">⫰ 垂直置中</button>
+          <button data-align="bottom" type="button" title="靠下對齊" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">⫟ 靠下</button>
+          <span class="text-[var(--border)]">|</span>
+          <button data-align="distH" id="btn-dist-h" type="button" title="水平等距分佈（需選取 3 個以上組件）" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">⫴ 水平等距</button>
+          <button data-align="distV" id="btn-dist-v" type="button" title="垂直等距分佈（需選取 3 個以上組件）" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">⫵ 垂直等距</button>
+          <span class="text-[var(--border)]">|</span>
+          <button data-align="matchW" type="button" title="統一為最大寬度" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">↔ 等寬</button>
+          <button data-align="matchH" type="button" title="統一為最大高度" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">↕ 等高</button>
+        </div>
+      </div>
+
+      <!-- Bottom-Right Zoom & Help Pill -->
+      <div class="absolute bottom-3 right-3 z-20 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[var(--card)]/95 border border-[var(--border)] shadow text-xs">
+        <button id="btn-zoom-out" title="畫布縮小" class="px-1.5 hover:text-[var(--primary)]">−</button>
+        <button id="btn-zoom-reset" title="重設為 100%" class="mono-num min-w-[42px] text-center hover:text-[var(--primary)]">100%</button>
+        <button id="btn-zoom-in" title="畫布放大" class="px-1.5 hover:text-[var(--primary)]">+</button>
+        <button id="btn-zoom-fit" title="適應所有圖形並置中" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] text-[11px]">⊞ 適應</button>
+        <span class="text-[var(--border)]">|</span>
+        <span id="el-count" class="text-[var(--muted-foreground)] mono-num">0 物件</span>
+      </div>
+
+      <!-- Bottom-Left Quick Tip -->
+      <div class="hidden sm:flex absolute bottom-3 left-3 z-20 items-center gap-2 px-3 py-1.5 rounded-xl bg-[var(--card)]/90 border border-[var(--border)] text-[11px] text-[var(--muted-foreground)]">
+        <span>先點選或空白處框選物件再拖曳移動 · <code>Shift</code>加選 · <code>Ctrl+G</code>無限組合 / <code>Ctrl+Shift+G</code>解組 · <code>H</code>或<code>Space</code>平移畫布</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-root" class="fixed bottom-12 right-4 z-[60] flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+  // Standalone dynamic cross-platform switcher
+  (function () {
+    const REG_KEY = 'scholarflow_platform_registry_v1';
+    const FALLBACK = [
+      { id: 'project_manager', name: '研究專案與路線圖', file: 'project_manager.html', status: 'live' },
+      { id: 'workbench', name: '文獻工作台', file: 'scholar_workbench.html', status: 'live' },
+      { id: 'pdf_reader', name: 'PDF 提取器', file: 'pdf_reader.html', status: 'live' },
+      { id: 'writer', name: 'AI 段落寫作', file: 'ai_writing_studio.html', status: 'live' },
+      { id: 'rebuttal_studio', name: '審稿回覆', file: 'rebuttal_studio.html', status: 'live' },
+      { id: 'sketch_board', name: '自由白板', file: 'sketch_board.html', status: 'live' }
+    ];
+    function renderSwitcher() {
+      const nav = document.getElementById('sf-switcher');
+      if (!nav) return;
+      if (window.__SF_EMBEDDED__) { nav.style.display = 'none'; return; }
+      let platforms = FALLBACK;
+      try {
+        const raw = localStorage.getItem(REG_KEY);
+        if (raw) {
+          const r = JSON.parse(raw);
+          if (Array.isArray(r.platforms) && r.platforms.length) platforms = r.platforms.filter(p => p.status === 'live' && p.file);
+        }
+      } catch {}
+      const cur = nav.getAttribute('data-sf-current') || '';
+      nav.innerHTML = `
+        <a href="./scholar_hub.html" class="px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] font-semibold shrink-0">⌂ Hub 總覽</a>
+        <span class="text-[var(--muted-foreground)]">|</span>
+        ${platforms.map(p => {
+          const active = p.id === cur;
+          const shortName = p.name.replace(/^ScholarFlow\s*/, '');
+          return `<a href="./${p.file}" class="px-2.5 py-1 rounded-md border shrink-0 transition-colors ${active ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-semibold' : 'bg-[var(--card)] border-[var(--border)] hover:border-[var(--primary)]'}">${shortName}</a>`;
+        }).join('')}
+      `;
+    }
+    renderSwitcher();
+    window.addEventListener('storage', e => { if (e.key === REG_KEY) renderSwitcher(); });
+  })();
+  </script>
+
+  <script>
+  (function () {
+    'use strict';
+
+    const STORAGE_KEY = 'scholarflow_state_v2';
+    const SB_KEY = 'scholarflow_sketch_sb_collapsed';
+    const PALETTE = [
+      { id: 'ink', label: '主筆色（隨明暗自動調整）', hex: 'auto' },
+      { id: 'blue', label: '學術藍', hex: '#2563eb' },
+      { id: 'green', label: '森林綠', hex: '#16a34a' },
+      { id: 'orange', label: '暖橘', hex: '#ea580c' },
+      { id: 'purple', label: '構念紫', hex: '#7c3aed' },
+      { id: 'red', label: '標記紅', hex: '#dc2626' }
+    ];
+
+    const uid = (p = 'el') => `${p}_${Math.random().toString(36).slice(2, 9)}`;
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    function createStarterBoard() {
+      return {
+        id: uid('brd'),
+        name: '自由草圖畫布 1',
+        updatedAt: Date.now(),
+        elements: [
+          { id: uid('el'), type: 'ellipse', x: 110, y: 120, w: 170, h: 74, stroke: '#7c3aed', fill: 'tint', strokeWidth: 2.5, dash: 'solid', rough: 1, seed: 11 },
+          { id: uid('el'), type: 'text', x: 145, y: 152, text: '潛在構念 θ', stroke: 'auto', fontSize: 16, seed: 12 },
+          { id: uid('el'), type: 'arrow', x: 288, y: 157, x2: 395, y2: 157, stroke: '#2563eb', strokeWidth: 2.5, dash: 'solid', rough: 1, seed: 13 },
+          { id: uid('el'), type: 'rect', x: 405, y: 120, w: 185, h: 74, stroke: '#2563eb', fill: 'tint', strokeWidth: 2.5, dash: 'solid', rough: 1, seed: 14 },
+          { id: uid('el'), type: 'text', x: 432, y: 152, text: 'XAI 解釋對齊', stroke: 'auto', fontSize: 16, seed: 15 },
+          { id: uid('el'), type: 'text', x: 110, y: 235, text: '提示：先點選或於空白處拖曳框選物件，再拖曳已選物件移動；支援 Ctrl+G 無限組合、解組與對齊！', stroke: '#64748b', fontSize: 13, seed: 16 }
+        ]
+      };
+    }
+
+    function loadState() {
+      let s = {};
+      try { const r = localStorage.getItem(STORAGE_KEY); if (r) s = JSON.parse(r); } catch {}
+      if (!Array.isArray(s.boards) || !s.boards.length) s.boards = [createStarterBoard()];
+      return s;
+    }
+    function saveState() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+    }
+
+    let state = loadState();
+    let ui = {
+      activeBoardId: state.boards[0].id,
+      tool: 'select',
+      stroke: 'auto',
+      fill: 'none',
+      strokeWidth: 2.8,
+      dash: 'solid',
+      rough: 1,
+      showGrid: true,
+      selectedIds: [],
+      zoom: 1,
+      panX: 0,
+      panY: 0,
+      sbCollapsed: (() => { try { return localStorage.getItem(SB_KEY) === '1'; } catch { return false; } })()
+    };
+
+    const history = { undo: [], redo: [] };
+    function getBoard() {
+      let b = state.boards.find(x => x.id === ui.activeBoardId);
+      if (!b) { b = state.boards[0]; ui.activeBoardId = b.id; }
+      return b;
+    }
+    function pushHistory() {
+      const b = getBoard();
+      history.undo.push(JSON.stringify(b.elements));
+      if (history.undo.length > 40) history.undo.shift();
+      history.redo = [];
+    }
+
+    function toast(msg, type = 'info') {
+      const root = document.getElementById('toast-root');
+      const d = document.createElement('div');
+      d.className = `pointer-events-auto px-3 py-1.5 rounded-lg bg-[var(--card)] border ${type === 'success' ? 'border-[var(--success)]' : 'border-[var(--primary)]'} shadow-lg text-xs`;
+      d.textContent = msg;
+      root.appendChild(d);
+      setTimeout(() => { d.style.opacity = '0'; d.style.transition = 'opacity 180ms'; setTimeout(() => d.remove(), 200); }, 2100);
+    }
+
+    // Seeded pseudo-random for stable Excalidraw-like sketchy strokes
+    function mulberry32(a) {
+      return function () {
+        let t = a += 0x6D2B79F5;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function resolveStrokeColor(stroke, forLightExport = false) {
+      if (stroke && stroke !== 'auto') return stroke;
+      if (forLightExport) return '#0f172a';
+      const cs = getComputedStyle(document.documentElement);
+      return cs.getPropertyValue('--foreground').trim() || '#0f172a';
+    }
+
+    function drawRoughLine(ctx, x1, y1, x2, y2, rough, seed) {
+      if (!rough) {
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+        return;
+      }
+      const rnd = mulberry32(seed || 1);
+      const len = Math.hypot(x2 - x1, y2 - y1);
+      const jit = Math.min(2.6, Math.max(0.7, len * 0.012));
+      for (let pass = 0; pass < 2; pass++) {
+        const j = () => (rnd() - 0.5) * jit * 2;
+        const mx = (x1 + x2) / 2 + j();
+        const my = (y1 + y2) / 2 + j();
+        ctx.beginPath();
+        ctx.moveTo(x1 + j() * 0.5, y1 + j() * 0.5);
+        ctx.quadraticCurveTo(mx, my, x2 + j() * 0.5, y2 + j() * 0.5);
+        ctx.stroke();
+      }
+    }
+
+    function drawElement(ctx, el, opts = {}) {
+      const col = resolveStrokeColor(el.stroke, opts.lightExport);
+      ctx.save();
+      ctx.strokeStyle = col;
+      ctx.fillStyle = col;
+      ctx.lineWidth = el.strokeWidth || 2.5;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.setLineDash(el.dash === 'dashed' ? [8, 6] : []);
+
+      const rough = el.rough !== 0;
+      const seed = el.seed || 7;
+
+      if (el.type === 'rect') {
+        const x = Math.min(el.x, el.x + el.w), y = Math.min(el.y, el.y + el.h);
+        const w = Math.abs(el.w), h = Math.abs(el.h);
+        if (el.fill === 'tint') {
+          ctx.save(); ctx.globalAlpha = 0.13; ctx.fillStyle = col;
+          ctx.fillRect(x, y, w, h); ctx.restore();
+        }
+        drawRoughLine(ctx, x, y, x + w, y, rough, seed);
+        drawRoughLine(ctx, x + w, y, x + w, y + h, rough, seed + 1);
+        drawRoughLine(ctx, x + w, y + h, x, y + h, rough, seed + 2);
+        drawRoughLine(ctx, x, y + h, x, y, rough, seed + 3);
+      } else if (el.type === 'ellipse') {
+        const cx = el.x + el.w / 2, cy = el.y + el.h / 2;
+        const rx = Math.abs(el.w) / 2, ry = Math.abs(el.h) / 2;
+        if (el.fill === 'tint') {
+          ctx.save(); ctx.globalAlpha = 0.13; ctx.fillStyle = col;
+          ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+        }
+        const passes = rough ? 2 : 1;
+        const rnd = mulberry32(seed);
+        for (let p = 0; p < passes; p++) {
+          ctx.beginPath();
+          const steps = 36;
+          for (let i = 0; i <= steps; i++) {
+            const a = (i / steps) * Math.PI * 2;
+            const jx = rough ? (rnd() - 0.5) * 2.2 : 0;
+            const jy = rough ? (rnd() - 0.5) * 2.2 : 0;
+            const px = cx + Math.cos(a) * rx + jx;
+            const py = cy + Math.sin(a) * ry + jy;
+            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+        }
+      } else if (el.type === 'diamond') {
+        const cx = el.x + el.w / 2, cy = el.y + el.h / 2;
+        const pts = [[cx, el.y], [el.x + el.w, cy], [cx, el.y + el.h], [el.x, cy]];
+        if (el.fill === 'tint') {
+          ctx.save(); ctx.globalAlpha = 0.13; ctx.fillStyle = col;
+          ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+          pts.slice(1).forEach(pt => ctx.lineTo(pt[0], pt[1]));
+          ctx.closePath(); ctx.fill(); ctx.restore();
+        }
+        for (let i = 0; i < 4; i++) {
+          const a = pts[i], b = pts[(i + 1) % 4];
+          drawRoughLine(ctx, a[0], a[1], b[0], b[1], rough, seed + i);
+        }
+      } else if (el.type === 'line' || el.type === 'arrow') {
+        drawRoughLine(ctx, el.x, el.y, el.x2, el.y2, rough, seed);
+        if (el.type === 'arrow') {
+          const ang = Math.atan2(el.y2 - el.y, el.x2 - el.x);
+          const head = 13;
+          ctx.setLineDash([]);
+          drawRoughLine(ctx, el.x2, el.y2, el.x2 - head * Math.cos(ang - 0.45), el.y2 - head * Math.sin(ang - 0.45), rough, seed + 5);
+          drawRoughLine(ctx, el.x2, el.y2, el.x2 - head * Math.cos(ang + 0.45), el.y2 - head * Math.sin(ang + 0.45), rough, seed + 6);
+        }
+      } else if (el.type === 'pencil' && Array.isArray(el.points) && el.points.length > 1) {
+        ctx.beginPath();
+        ctx.moveTo(el.points[0][0], el.points[0][1]);
+        for (let i = 1; i < el.points.length - 1; i++) {
+          const mx = (el.points[i][0] + el.points[i + 1][0]) / 2;
+          const my = (el.points[i][1] + el.points[i + 1][1]) / 2;
+          ctx.quadraticCurveTo(el.points[i][0], el.points[i][1], mx, my);
+        }
+        const last = el.points[el.points.length - 1];
+        ctx.lineTo(last[0], last[1]);
+        ctx.stroke();
+      } else if (el.type === 'text') {
+        ctx.setLineDash([]);
+        ctx.font = `600 ${el.fontSize || 16}px "Segoe UI", "PingFang TC", "Noto Sans TC", sans-serif`;
+        ctx.textBaseline = 'top';
+        String(el.text || '').split('\n').forEach((line, idx) => {
+          ctx.fillText(line, el.x, el.y + idx * ((el.fontSize || 16) * 1.35));
+        });
+      }
+
+      ctx.restore();
+    }
+
+    function getBounds(el) {
+      if (el.type === 'rect' || el.type === 'ellipse' || el.type === 'diamond') {
+        return { x: Math.min(el.x, el.x + el.w), y: Math.min(el.y, el.y + el.h), w: Math.abs(el.w), h: Math.abs(el.h) };
+      }
+      if (el.type === 'line' || el.type === 'arrow') {
+        return { x: Math.min(el.x, el.x2), y: Math.min(el.y, el.y2), w: Math.max(12, Math.abs(el.x2 - el.x)), h: Math.max(12, Math.abs(el.y2 - el.y)) };
+      }
+      if (el.type === 'pencil' && el.points?.length) {
+        const xs = el.points.map(p => p[0]), ys = el.points.map(p => p[1]);
+        const minX = Math.min(...xs), minY = Math.min(...ys);
+        return { x: minX, y: minY, w: Math.max(10, Math.max(...xs) - minX), h: Math.max(10, Math.max(...ys) - minY) };
+      }
+      const lines = String(el.text || '').split('\n');
+      const fs = el.fontSize || 16;
+      const maxUnits = Math.max(2, ...lines.map(l => {
+        let u = 0;
+        for (const ch of l) u += ch.charCodeAt(0) > 255 ? 1.05 : 0.6;
+        return u;
+      }));
+      return { x: el.x, y: el.y, w: Math.max(28, maxUnits * fs), h: Math.max(fs * 1.35, lines.length * fs * 1.35) };
+    }
+
+    function getCombinedBounds(els) {
+      if (!els || !els.length) return null;
+      const bbs = els.map(getBounds);
+      const minX = Math.min(...bbs.map(b => b.x));
+      const minY = Math.min(...bbs.map(b => b.y));
+      const maxX = Math.max(...bbs.map(b => b.x + b.w));
+      const maxY = Math.max(...bbs.map(b => b.y + b.h));
+      return { x: minX, y: minY, w: Math.max(10, maxX - minX), h: Math.max(10, maxY - minY) };
+    }
+
+    function getBoxResizeHandles(bb) {
+      if (!bb) return [];
+      const pad = 5 / Math.max(0.35, ui.zoom || 1);
+      const x1 = bb.x - pad, y1 = bb.y - pad;
+      const x2 = bb.x + bb.w + pad, y2 = bb.y + bb.h + pad;
+      const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+      return [
+        { id: 'nw', x: x1, y: y1, cursor: 'nwse-resize' },
+        { id: 'n',  x: mx, y: y1, cursor: 'ns-resize' },
+        { id: 'ne', x: x2, y: y1, cursor: 'nesw-resize' },
+        { id: 'e',  x: x2, y: my, cursor: 'ew-resize' },
+        { id: 'se', x: x2, y: y2, cursor: 'nwse-resize' },
+        { id: 's',  x: mx, y: y2, cursor: 'ns-resize' },
+        { id: 'sw', x: x1, y: y2, cursor: 'nesw-resize' },
+        { id: 'w',  x: x1, y: my, cursor: 'ew-resize' }
+      ];
+    }
+
+    function getSelectionHandles(selEls) {
+      if (!selEls || !selEls.length) return [];
+      if (selEls.length === 1 && (selEls[0].type === 'line' || selEls[0].type === 'arrow')) {
+        const el = selEls[0];
+        return [
+          { id: 'p1', x: el.x, y: el.y, cursor: 'grab' },
+          { id: 'p2', x: el.x2, y: el.y2, cursor: 'grab' }
+        ];
+      }
+      return getBoxResizeHandles(getCombinedBounds(selEls));
+    }
+
+    function hitSelectionHandle(selEls, wx, wy) {
+      if (!selEls || !selEls.length) return null;
+      const tol = 9 / Math.max(0.35, ui.zoom || 1);
+      return getSelectionHandles(selEls).find(h => Math.abs(wx - h.x) <= tol && Math.abs(wy - h.y) <= tol) || null;
+    }
+
+    function rectsIntersect(a, b) {
+      return a.x <= b.x + b.w && a.x + a.w >= b.x && a.y <= b.y + b.h && a.y + a.h >= b.y;
+    }
+
+    function pointInRect(px, py, r, pad = 6) {
+      return r && px >= r.x - pad && px <= r.x + r.w + pad && py >= r.y - pad && py <= r.y + r.h + pad;
+    }
+
+    // Infinite Nested Grouping Helpers (groupIds: [innermost, ..., outermost])
+    function getGroupIds(el) {
+      return Array.isArray(el?.groupIds) ? el.groupIds.filter(Boolean) : [];
+    }
+    function getOutermostGroupId(el) {
+      const g = getGroupIds(el);
+      return g.length ? g[g.length - 1] : null;
+    }
+    function expandSelectionWithGroups(ids, elements) {
+      const idSet = new Set(ids);
+      const outerGroups = new Set();
+      elements.forEach(el => {
+        if (idSet.has(el.id)) {
+          const og = getOutermostGroupId(el);
+          if (og) outerGroups.add(og);
+        }
+      });
+      if (outerGroups.size) {
+        elements.forEach(el => {
+          const og = getOutermostGroupId(el);
+          if (og && outerGroups.has(og)) idSet.add(el.id);
+        });
+      }
+      return elements.filter(el => idSet.has(el.id)).map(el => el.id);
+    }
+    function getSelectionUnits(selEls) {
+      // Partitions selected elements into top-level logical units (each outermost group is 1 unit; ungrouped element is 1 unit)
+      const byGroup = new Map();
+      const units = [];
+      selEls.forEach(el => {
+        const og = getOutermostGroupId(el);
+        if (og) {
+          if (!byGroup.has(og)) {
+            const u = { key: `grp:${og}`, groupId: og, elements: [] };
+            byGroup.set(og, u);
+            units.push(u);
+          }
+          byGroup.get(og).elements.push(el);
+        } else {
+          units.push({ key: `el:${el.id}`, groupId: null, elements: [el] });
+        }
+      });
+      units.forEach(u => { u.bounds = getCombinedBounds(u.elements); });
+      return units;
+    }
+
+    function applyMultiElementResize(els, origElsMap, origBB, handleId, pt, keepAspect) {
+      const MIN = 14;
+      let left = origBB.x, top = origBB.y, right = origBB.x + origBB.w, bottom = origBB.y + origBB.h;
+      if (handleId.includes('w')) left = Math.min(pt.x, right - MIN);
+      if (handleId.includes('e')) right = Math.max(pt.x, left + MIN);
+      if (handleId.includes('n')) top = Math.min(pt.y, bottom - MIN);
+      if (handleId.includes('s')) bottom = Math.max(pt.y, top + MIN);
+
+      let nw = Math.max(MIN, right - left);
+      let nh = Math.max(MIN, bottom - top);
+      if (keepAspect && origBB.w > 0 && origBB.h > 0) {
+        const aspect = origBB.w / origBB.h;
+        if (handleId === 'n' || handleId === 's') {
+          nw = Math.max(MIN, nh * aspect);
+          const cx = origBB.x + origBB.w / 2;
+          left = cx - nw / 2; right = cx + nw / 2;
+        } else if (handleId === 'e' || handleId === 'w') {
+          nh = Math.max(MIN, nw / aspect);
+          const cy = origBB.y + origBB.h / 2;
+          top = cy - nh / 2; bottom = cy + nh / 2;
+        } else {
+          const sc = Math.max(nw / origBB.w, nh / origBB.h);
+          nw = Math.max(MIN, origBB.w * sc);
+          nh = Math.max(MIN, origBB.h * sc);
+          if (handleId.includes('w')) left = right - nw; else right = left + nw;
+          if (handleId.includes('n')) top = bottom - nh; else bottom = top + nh;
+        }
+      }
+      const sx = nw / Math.max(1, origBB.w);
+      const sy = nh / Math.max(1, origBB.h);
+      const mapX = x => left + (x - origBB.x) * sx;
+      const mapY = y => top + (y - origBB.y) * sy;
+
+      els.forEach(el => {
+        const orig = origElsMap.get(el.id);
+        if (!orig) return;
+        if (el.type === 'rect' || el.type === 'ellipse' || el.type === 'diamond') {
+          const ox = Math.min(orig.x, orig.x + orig.w), oy = Math.min(orig.y, orig.y + orig.h);
+          el.x = mapX(ox);
+          el.y = mapY(oy);
+          el.w = Math.max(8, Math.abs(orig.w) * sx);
+          el.h = Math.max(8, Math.abs(orig.h) * sy);
+        } else if (el.type === 'line' || el.type === 'arrow') {
+          el.x = mapX(orig.x); el.y = mapY(orig.y);
+          el.x2 = mapX(orig.x2); el.y2 = mapY(orig.y2);
+        } else if (el.type === 'pencil' && Array.isArray(orig.points)) {
+          el.points = orig.points.map(p => [mapX(p[0]), mapY(p[1])]);
+        } else if (el.type === 'text') {
+          el.x = mapX(orig.x); el.y = mapY(orig.y);
+          el.fontSize = Math.max(10, Math.min(120, Math.round((orig.fontSize || 16) * Math.sqrt(sx * sy))));
+        }
+      });
+    }
+
+    function applyElementResize(el, origEl, origBB, handleId, pt, keepAspect) {
+      if (el.type === 'line' || el.type === 'arrow') {
+        let tx = pt.x, ty = pt.y;
+        if (keepAspect) {
+          const ax = handleId === 'p1' ? origEl.x2 : origEl.x;
+          const ay = handleId === 'p1' ? origEl.y2 : origEl.y;
+          const ang = Math.atan2(ty - ay, tx - ax);
+          const snapped = Math.round(ang / (Math.PI / 12)) * (Math.PI / 12);
+          const dist = Math.hypot(tx - ax, ty - ay);
+          tx = ax + Math.cos(snapped) * dist;
+          ty = ay + Math.sin(snapped) * dist;
+        }
+        if (handleId === 'p1') { el.x = tx; el.y = ty; }
+        else { el.x2 = tx; el.y2 = ty; }
+        return;
+      }
+
+      const MIN = 14;
+      let left = origBB.x, top = origBB.y, right = origBB.x + origBB.w, bottom = origBB.y + origBB.h;
+      if (handleId.includes('w')) left = Math.min(pt.x, right - MIN);
+      if (handleId.includes('e')) right = Math.max(pt.x, left + MIN);
+      if (handleId.includes('n')) top = Math.min(pt.y, bottom - MIN);
+      if (handleId.includes('s')) bottom = Math.max(pt.y, top + MIN);
+
+      let nw = Math.max(MIN, right - left);
+      let nh = Math.max(MIN, bottom - top);
+
+      if ((keepAspect || el.type === 'text') && origBB.w > 0 && origBB.h > 0) {
+        const aspect = origBB.w / origBB.h;
+        if (handleId === 'n' || handleId === 's') {
+          nw = Math.max(MIN, nh * aspect);
+          const cx = origBB.x + origBB.w / 2;
+          left = cx - nw / 2; right = cx + nw / 2;
+        } else if (handleId === 'e' || handleId === 'w') {
+          nh = Math.max(MIN, nw / aspect);
+          const cy = origBB.y + origBB.h / 2;
+          top = cy - nh / 2; bottom = cy + nh / 2;
+        } else {
+          const sx = nw / origBB.w, sy = nh / origBB.h;
+          const sc = Math.max(sx, sy);
+          nw = Math.max(MIN, origBB.w * sc);
+          nh = Math.max(MIN, origBB.h * sc);
+          if (handleId.includes('w')) left = right - nw; else right = left + nw;
+          if (handleId.includes('n')) top = bottom - nh; else bottom = top + nh;
+        }
+      }
+
+      if (el.type === 'rect' || el.type === 'ellipse' || el.type === 'diamond') {
+        el.x = left; el.y = top; el.w = nw; el.h = nh;
+      } else if (el.type === 'pencil' && Array.isArray(origEl.points)) {
+        const ow = Math.max(1, origBB.w), oh = Math.max(1, origBB.h);
+        el.points = origEl.points.map(p => [
+          left + ((p[0] - origBB.x) / ow) * nw,
+          top + ((p[1] - origBB.y) / oh) * nh
+        ]);
+      } else if (el.type === 'text') {
+        const scale = Math.max(0.35, Math.min(6, nh / Math.max(1, origBB.h)));
+        el.fontSize = Math.max(10, Math.min(120, Math.round((origEl.fontSize || 16) * scale)));
+        el.x = left; el.y = top;
+      }
+    }
+
+    function scaleElementByFactor(el, factor) {
+      if (!el || !Number.isFinite(factor) || factor <= 0) return;
+      const bb = getBounds(el);
+      const cx = bb.x + bb.w / 2;
+      const cy = bb.y + bb.h / 2;
+      if (el.type === 'rect' || el.type === 'ellipse' || el.type === 'diamond') {
+        const nw = Math.max(14, Math.min(3000, Math.abs(el.w) * factor));
+        const nh = Math.max(14, Math.min(3000, Math.abs(el.h) * factor));
+        el.x = cx - nw / 2; el.y = cy - nh / 2; el.w = nw; el.h = nh;
+      } else if (el.type === 'line' || el.type === 'arrow') {
+        const mx = (el.x + el.x2) / 2, my = (el.y + el.y2) / 2;
+        el.x = mx + (el.x - mx) * factor;
+        el.y = my + (el.y - my) * factor;
+        el.x2 = mx + (el.x2 - mx) * factor;
+        el.y2 = my + (el.y2 - my) * factor;
+      } else if (el.type === 'pencil' && Array.isArray(el.points)) {
+        el.points = el.points.map(p => [cx + (p[0] - cx) * factor, cy + (p[1] - cy) * factor]);
+      } else if (el.type === 'text') {
+        const oldFs = el.fontSize || 16;
+        const nextFs = Math.max(10, Math.min(120, Math.round(oldFs * factor) || (factor > 1 ? oldFs + 2 : oldFs - 2)));
+        const actualF = nextFs / oldFs;
+        el.fontSize = nextFs;
+        el.x = cx - (bb.w * actualF) / 2;
+        el.y = cy - (bb.h * actualF) / 2;
+      }
+    }
+
+    function hitTest(el, px, py) {
+      if (el.type === 'line' || el.type === 'arrow') {
+        const dx = el.x2 - el.x, dy = el.y2 - el.y;
+        const l2 = dx * dx + dy * dy;
+        if (l2 < 1) return Math.hypot(px - el.x, py - el.y) <= 12;
+        const t = Math.max(0, Math.min(1, ((px - el.x) * dx + (py - el.y) * dy) / l2));
+        return Math.hypot(px - (el.x + t * dx), py - (el.y + t * dy)) <= 12;
+      }
+      const b = getBounds(el);
+      return px >= b.x - 10 && px <= b.x + b.w + 10 && py >= b.y - 10 && py <= b.y + b.h + 10;
+    }
+
+    function moveElement(el, dx, dy) {
+      if (el.type === 'pencil' && el.points) {
+        el.points = el.points.map(p => [p[0] + dx, p[1] + dy]);
+      } else if (el.type === 'line' || el.type === 'arrow') {
+        el.x += dx; el.y += dy; el.x2 += dx; el.y2 += dy;
+      } else {
+        el.x += dx; el.y += dy;
+      }
+    }
+
+    // Export standalone SVG from board elements
+    function exportBoardSvg(board) {
+      const els = board.elements || [];
+      let minX = 0, minY = 0, maxX = 900, maxY = 540;
+      if (els.length) {
+        const bbs = els.map(getBounds);
+        minX = Math.min(...bbs.map(b => b.x)) - 30;
+        minY = Math.min(...bbs.map(b => b.y)) - 30;
+        maxX = Math.max(...bbs.map(b => b.x + b.w)) + 30;
+        maxY = Math.max(...bbs.map(b => b.y + b.h)) + 30;
+      }
+      const W = Math.max(300, Math.round(maxX - minX));
+      const H = Math.max(200, Math.round(maxY - minY));
+      const parts = els.map(el => {
+        const col = resolveStrokeColor(el.stroke, true);
+        const sw = el.strokeWidth || 2.5;
+        const dash = el.dash === 'dashed' ? 'stroke-dasharray="8 6"' : '';
+        const fillAttr = el.fill === 'tint' ? `fill="${col}" fill-opacity="0.13"` : 'fill="none"';
+        if (el.type === 'rect') {
+          const x = Math.min(el.x, el.x + el.w) - minX, y = Math.min(el.y, el.y + el.h) - minY;
+          return `<rect x="${x}" y="${y}" width="${Math.abs(el.w)}" height="${Math.abs(el.h)}" rx="6" stroke="${col}" stroke-width="${sw}" ${dash} ${fillAttr} />`;
+        }
+        if (el.type === 'ellipse') {
+          return `<ellipse cx="${el.x + el.w / 2 - minX}" cy="${el.y + el.h / 2 - minY}" rx="${Math.abs(el.w) / 2}" ry="${Math.abs(el.h) / 2}" stroke="${col}" stroke-width="${sw}" ${dash} ${fillAttr} />`;
+        }
+        if (el.type === 'diamond') {
+          const cx = el.x + el.w / 2 - minX, cy = el.y + el.h / 2 - minY;
+          return `<polygon points="${cx},${el.y - minY} ${el.x + el.w - minX},${cy} ${cx},${el.y + el.h - minY} ${el.x - minX},${cy}" stroke="${col}" stroke-width="${sw}" ${dash} ${fillAttr} />`;
+        }
+        if (el.type === 'line' || el.type === 'arrow') {
+          const x1 = el.x - minX, y1 = el.y - minY, x2 = el.x2 - minX, y2 = el.y2 - minY;
+          let head = '';
+          if (el.type === 'arrow') {
+            const ang = Math.atan2(y2 - y1, x2 - x1);
+            head = `<path d="M ${x2 - 13 * Math.cos(ang - 0.45)} ${y2 - 13 * Math.sin(ang - 0.45)} L ${x2} ${y2} L ${x2 - 13 * Math.cos(ang + 0.45)} ${y2 - 13 * Math.sin(ang + 0.45)}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linecap="round" />`;
+          }
+          return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="${sw}" ${dash} stroke-linecap="round" />${head}`;
+        }
+        if (el.type === 'pencil' && el.points?.length > 1) {
+          const d = el.points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${(p[0] - minX).toFixed(1)} ${(p[1] - minY).toFixed(1)}`).join(' ');
+          return `<path d="${d}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" ${dash} />`;
+        }
+        if (el.type === 'text') {
+          return `<text x="${el.x - minX}" y="${el.y - minY + (el.fontSize || 16)}" font-size="${el.fontSize || 16}" font-weight="600" fill="${col}" font-family="system-ui, sans-serif">${esc(el.text)}</text>`;
+        }
+        return '';
+      }).join('\n  ');
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" style="background:#ffffff">\n  <rect width="${W}" height="${H}" fill="#ffffff"/>\n  ${parts}\n</svg>`;
+    }
+
+    // Export compatible .excalidraw JSON format
+    function buildExcalidrawJson(board) {
+      const mapped = (board.elements || []).map(el => {
+        const col = resolveStrokeColor(el.stroke, true);
+        const groupIds = getGroupIds(el);
+        if (el.type === 'pencil') {
+          const pts = el.points || [[0, 0]];
+          const x0 = pts[0][0], y0 = pts[0][1];
+          return {
+            id: el.id, type: 'freedraw', x: x0, y: y0, width: 100, height: 100, angle: 0,
+            strokeColor: col, backgroundColor: 'transparent', fillStyle: 'solid',
+            strokeWidth: el.strokeWidth || 2, strokeStyle: el.dash || 'solid', roughness: el.rough ? 1 : 0,
+            opacity: 100, points: pts.map(p => [p[0] - x0, p[1] - y0]), seed: el.seed || 1, groupIds, isDeleted: false
+          };
+        }
+        if (el.type === 'line' || el.type === 'arrow') {
+          return {
+            id: el.id, type: el.type, x: el.x, y: el.y, width: el.x2 - el.x, height: el.y2 - el.y, angle: 0,
+            strokeColor: col, backgroundColor: 'transparent', fillStyle: 'solid',
+            strokeWidth: el.strokeWidth || 2, strokeStyle: el.dash || 'solid', roughness: el.rough ? 1 : 0,
+            opacity: 100, points: [[0, 0], [el.x2 - el.x, el.y2 - el.y]], endArrowhead: el.type === 'arrow' ? 'arrow' : null,
+            seed: el.seed || 1, groupIds, isDeleted: false
+          };
+        }
+        if (el.type === 'text') {
+          return {
+            id: el.id, type: 'text', x: el.x, y: el.y, width: 200, height: 28, angle: 0,
+            strokeColor: col, backgroundColor: 'transparent', fillStyle: 'solid',
+            strokeWidth: 1, roughness: 0, opacity: 100, text: el.text || '', fontSize: el.fontSize || 16,
+            fontFamily: 1, textAlign: 'left', verticalAlign: 'top', seed: el.seed || 1, groupIds, isDeleted: false
+          };
+        }
+        return {
+          id: el.id, type: el.type === 'rect' ? 'rectangle' : el.type,
+          x: Math.min(el.x, el.x + el.w), y: Math.min(el.y, el.y + el.h),
+          width: Math.abs(el.w), height: Math.abs(el.h), angle: 0,
+          strokeColor: col, backgroundColor: el.fill === 'tint' ? col + '22' : 'transparent',
+          fillStyle: 'hachure', strokeWidth: el.strokeWidth || 2, strokeStyle: el.dash || 'solid',
+          roughness: el.rough ? 1 : 0, opacity: 100, seed: el.seed || 1, groupIds, isDeleted: false
+        };
+      });
+      return JSON.stringify({ type: 'excalidraw', version: 2, source: 'ScholarFlow', elements: mapped, appState: { viewBackgroundColor: '#ffffff' } }, null, 2);
+    }
+
+    const canvas = document.getElementById('draw-canvas');
+    const ctx = canvas.getContext('2d');
+    const wrap = document.getElementById('canvas-wrap');
+
+    function resizeCanvas() {
+      const dpr = window.devicePixelRatio || 1;
+      const r = wrap.getBoundingClientRect();
+      canvas.width = Math.max(1, Math.floor(r.width * dpr));
+      canvas.height = Math.max(1, Math.floor(r.height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      drawAll();
+    }
+
+    let draftEl = null;
+    let marqueeRect = null; // { x1, y1, x2, y2, baseIds }
+    let activeSnapGuides = []; // [{ axis: 'x'|'y', pos, from, to }]
+    const TYPE_LABELS = { rect: '矩形', ellipse: '橢圓', diamond: '菱形', line: '線段', arrow: '箭頭', pencil: '手繪筆跡', text: '文字' };
+
+    function getSelectedElements() {
+      const b = getBoard();
+      const idSet = new Set(ui.selectedIds || []);
+      return (b.elements || []).filter(x => idSet.has(x.id));
+    }
+
+    function setSelection(ids) {
+      const b = getBoard();
+      ui.selectedIds = expandSelectionWithGroups(ids || [], b.elements || []);
+    }
+
+    function clearSelection() {
+      ui.selectedIds = [];
+    }
+
+    function drawSelectionOverlay(ctx) {
+      const selEls = getSelectedElements();
+      const invZ = 1 / Math.max(0.35, ui.zoom || 1);
+
+      // 1. Smart alignment snap guides during drag
+      if (activeSnapGuides.length) {
+        ctx.save();
+        ctx.strokeStyle = '#ec4899';
+        ctx.lineWidth = 1.2 * invZ;
+        ctx.setLineDash([4 * invZ, 3 * invZ]);
+        activeSnapGuides.forEach(g => {
+          ctx.beginPath();
+          if (g.axis === 'x') {
+            ctx.moveTo(g.pos, g.from);
+            ctx.lineTo(g.pos, g.to);
+          } else {
+            ctx.moveTo(g.from, g.pos);
+            ctx.lineTo(g.to, g.pos);
+          }
+          ctx.stroke();
+        });
+        ctx.restore();
+      }
+
+      // 2. Selected elements / groups bounding box & resize handles
+      if (selEls.length) {
+        ctx.save();
+        if (selEls.length === 1 && (selEls[0].type === 'line' || selEls[0].type === 'arrow')) {
+          const el = selEls[0];
+          ctx.setLineDash([5 * invZ, 4 * invZ]);
+          ctx.strokeStyle = '#2563eb';
+          ctx.lineWidth = 1.5 * invZ;
+          ctx.beginPath();
+          ctx.moveTo(el.x, el.y);
+          ctx.lineTo(el.x2, el.y2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          const r = 5.5 * invZ;
+          [[el.x, el.y], [el.x2, el.y2]].forEach(([hx, hy]) => {
+            ctx.beginPath();
+            ctx.arc(hx, hy, r, 0, Math.PI * 2);
+            ctx.fillStyle = '#ffffff';
+            ctx.fill();
+            ctx.strokeStyle = '#2563eb';
+            ctx.lineWidth = 2 * invZ;
+            ctx.stroke();
+          });
+        } else {
+          // Subtle individual outlines when multiple elements are selected
+          if (selEls.length > 1) {
+            ctx.setLineDash([]);
+            ctx.strokeStyle = 'rgba(37, 99, 235, 0.35)';
+            ctx.lineWidth = 1 * invZ;
+            selEls.forEach(el => {
+              const ebb = getBounds(el);
+              ctx.strokeRect(ebb.x - 2 * invZ, ebb.y - 2 * invZ, ebb.w + 4 * invZ, ebb.h + 4 * invZ);
+            });
+            // Purple dashed outline for each distinct outermost group inside selection
+            const units = getSelectionUnits(selEls);
+            units.forEach(u => {
+              if (u.groupId && u.elements.length > 1 && units.length > 1) {
+                ctx.setLineDash([3 * invZ, 3 * invZ]);
+                ctx.strokeStyle = '#7c3aed';
+                ctx.lineWidth = 1.3 * invZ;
+                const gb = u.bounds;
+                ctx.strokeRect(gb.x - 4 * invZ, gb.y - 4 * invZ, gb.w + 8 * invZ, gb.h + 8 * invZ);
+              }
+            });
+          }
+
+          const bb = getCombinedBounds(selEls);
+          const units = getSelectionUnits(selEls);
+          const isSingleGroup = selEls.length > 1 && units.length === 1 && !!units[0].groupId;
+          const pad = 5 * invZ;
+          ctx.setLineDash([5 * invZ, 4 * invZ]);
+          ctx.strokeStyle = isSingleGroup ? '#7c3aed' : '#2563eb';
+          ctx.lineWidth = 1.6 * invZ;
+          ctx.strokeRect(bb.x - pad, bb.y - pad, bb.w + pad * 2, bb.h + pad * 2);
+
+          ctx.setLineDash([]);
+          const hs = 8 * invZ;
+          getBoxResizeHandles(bb).forEach(h => {
+            ctx.fillStyle = '#ffffff';
+            ctx.strokeStyle = isSingleGroup ? '#7c3aed' : '#2563eb';
+            ctx.lineWidth = 1.8 * invZ;
+            ctx.fillRect(h.x - hs / 2, h.y - hs / 2, hs, hs);
+            ctx.strokeRect(h.x - hs / 2, h.y - hs / 2, hs, hs);
+          });
+        }
+        ctx.restore();
+      }
+
+      // 3. Marquee box selection rectangle (empty-space drag)
+      if (marqueeRect) {
+        ctx.save();
+        const rx = Math.min(marqueeRect.x1, marqueeRect.x2);
+        const ry = Math.min(marqueeRect.y1, marqueeRect.y2);
+        const rw = Math.abs(marqueeRect.x2 - marqueeRect.x1);
+        const rh = Math.abs(marqueeRect.y2 - marqueeRect.y1);
+        ctx.fillStyle = 'rgba(37, 99, 235, 0.10)';
+        ctx.strokeStyle = '#2563eb';
+        ctx.lineWidth = 1.3 * invZ;
+        ctx.setLineDash([5 * invZ, 3 * invZ]);
+        ctx.fillRect(rx, ry, rw, rh);
+        ctx.strokeRect(rx, ry, rw, rh);
+        ctx.restore();
+      }
+    }
+
+    function updateSelectionBar() {
+      const bar = document.getElementById('sel-action-bar');
+      if (!bar) return;
+      const selEls = getSelectedElements();
+      if (!selEls.length) {
+        bar.classList.add('hidden');
+        return;
+      }
+      bar.classList.remove('hidden');
+      const units = getSelectionUnits(selEls);
+      const bb = getCombinedBounds(selEls);
+      const maxDepth = selEls.reduce((m, el) => Math.max(m, getGroupIds(el).length), 0);
+      const hasAnyGroup = maxDepth > 0;
+      const canGroup = units.length >= 2;
+
+      const meta = document.getElementById('sel-meta');
+      if (meta) {
+        if (selEls.length === 1) {
+          const el = selEls[0];
+          const label = TYPE_LABELS[el.type] || '物件';
+          meta.textContent = el.type === 'text'
+            ? `${label} · ${Math.round(el.fontSize || 16)}px`
+            : `${label} · ${Math.round(bb.w)} × ${Math.round(bb.h)}`;
+        } else if (units.length === 1 && units[0].groupId) {
+          meta.textContent = `群組 (${selEls.length} 物件 · 第 ${maxDepth} 層) · ${Math.round(bb.w)} × ${Math.round(bb.h)}`;
+        } else {
+          meta.textContent = `已選 ${selEls.length} 物件（${units.length} 組）· ${Math.round(bb.w)} × ${Math.round(bb.h)}`;
+        }
+      }
+
+      const editBtn = document.getElementById('btn-el-edit-text');
+      if (editBtn) editBtn.classList.toggle('hidden', !(selEls.length === 1 && selEls[0].type === 'text'));
+
+      const grpBtn = document.getElementById('btn-el-group');
+      if (grpBtn) grpBtn.classList.toggle('hidden', !canGroup);
+
+      const ungrpBtn = document.getElementById('btn-el-ungroup');
+      if (ungrpBtn) ungrpBtn.classList.toggle('hidden', !hasAnyGroup);
+
+      const alignRow = document.getElementById('sel-align-row');
+      if (alignRow) alignRow.classList.toggle('hidden', units.length < 2);
+
+      const distH = document.getElementById('btn-dist-h');
+      const distV = document.getElementById('btn-dist-v');
+      [distH, distV].forEach(btn => {
+        if (!btn) return;
+        btn.disabled = units.length < 3;
+        btn.classList.toggle('opacity-40', units.length < 3);
+        btn.classList.toggle('cursor-not-allowed', units.length < 3);
+      });
+    }
+
+    function drawAll() {
+      const r = wrap.getBoundingClientRect();
+      ctx.clearRect(0, 0, r.width, r.height);
+      ctx.save();
+      ctx.translate(ui.panX, ui.panY);
+      ctx.scale(ui.zoom, ui.zoom);
+      const b = getBoard();
+      (b.elements || []).forEach(el => drawElement(ctx, el));
+      if (draftEl) drawElement(ctx, draftEl);
+      drawSelectionOverlay(ctx);
+      ctx.restore();
+      document.getElementById('el-count').textContent = `${(b.elements || []).length} 物件`;
+      document.getElementById('btn-zoom-reset').textContent = `${Math.round(ui.zoom * 100)}%`;
+      updateSelectionBar();
+    }
+
+    function screenToWorld(clientX, clientY) {
+      const r = canvas.getBoundingClientRect();
+      return {
+        x: (clientX - r.left - ui.panX) / ui.zoom,
+        y: (clientY - r.top - ui.panY) / ui.zoom
+      };
+    }
+
+    // Smart snap alignment calculation while dragging selected elements
+    function computeSmartSnap(selIds, proposedBB, allElements) {
+      const idSet = new Set(selIds);
+      const others = allElements.filter(el => !idSet.has(el.id));
+      if (!others.length) return { dx: 0, dy: 0, guides: [] };
+      const thresh = 6 / Math.max(0.35, ui.zoom || 1);
+      const pX = [proposedBB.x, proposedBB.x + proposedBB.w / 2, proposedBB.x + proposedBB.w];
+      const pY = [proposedBB.y, proposedBB.y + proposedBB.h / 2, proposedBB.y + proposedBB.h];
+
+      let bestDx = 0, bestDistX = thresh + 1, guideX = null;
+      let bestDy = 0, bestDistY = thresh + 1, guideY = null;
+
+      others.forEach(o => {
+        const ob = getBounds(o);
+        const oX = [ob.x, ob.x + ob.w / 2, ob.x + ob.w];
+        const oY = [ob.y, ob.y + ob.h / 2, ob.y + ob.h];
+        for (const px of pX) {
+          for (const ox of oX) {
+            const d = Math.abs(ox - px);
+            if (d <= thresh && d < bestDistX) {
+              bestDistX = d;
+              bestDx = ox - px;
+              guideX = { axis: 'x', pos: ox, from: Math.min(proposedBB.y, ob.y) - 24, to: Math.max(proposedBB.y + proposedBB.h, ob.y + ob.h) + 24 };
+            }
+          }
+        }
+        for (const py of pY) {
+          for (const oy of oY) {
+            const d = Math.abs(oy - py);
+            if (d <= thresh && d < bestDistY) {
+              bestDistY = d;
+              bestDy = oy - py;
+              guideY = { axis: 'y', pos: oy, from: Math.min(proposedBB.x, ob.x) - 24, to: Math.max(proposedBB.x + proposedBB.w, ob.x + ob.w) + 24 };
+            }
+          }
+        }
+      });
+
+      const guides = [];
+      if (guideX) guides.push(guideX);
+      if (guideY) guides.push(guideY);
+      return { dx: bestDx, dy: bestDy, guides };
+    }
+
+    // Pointer Interaction: Select-Before-Drag, Marquee Box Select, Hand Pan, Multi-Resize
+    let isDrawing = false, isPanning = false, spaceDown = false;
+    let panStart = null, dragMoveState = null, resizeState = null;
+
+    canvas.addEventListener('pointerdown', e => {
+      commitTextOverlay();
+      const pt = screenToWorld(e.clientX, e.clientY);
+
+      // Dedicated Hand Pan tool, Space+Drag, or Middle Mouse
+      if (spaceDown || e.button === 1 || ui.tool === 'hand') {
+        isPanning = true;
+        panStart = { x: e.clientX - ui.panX, y: e.clientY - ui.panY };
+        canvas.style.cursor = 'grabbing';
+        canvas.setPointerCapture(e.pointerId);
+        return;
+      }
+
+      const b = getBoard();
+      if (ui.tool === 'text') {
+        openTextOverlay(e.clientX, e.clientY, pt.x, pt.y);
+        return;
+      }
+      if (ui.tool === 'eraser') {
+        isDrawing = true;
+        eraseAt(pt.x, pt.y);
+        canvas.setPointerCapture(e.pointerId);
+        return;
+      }
+      if (ui.tool === 'select') {
+        const selEls = getSelectedElements();
+        // 1. Check resize handles of current selection (single or multi/group)
+        if (selEls.length) {
+          const h = hitSelectionHandle(selEls, pt.x, pt.y);
+          if (h) {
+            pushHistory();
+            const origElsMap = new Map();
+            selEls.forEach(el => origElsMap.set(el.id, JSON.parse(JSON.stringify(el))));
+            resizeState = {
+              ids: selEls.map(x => x.id),
+              handleId: h.id,
+              origElsMap,
+              origBB: getCombinedBounds(selEls)
+            };
+            canvas.setPointerCapture(e.pointerId);
+            drawAll();
+            return;
+          }
+        }
+
+        // 2. Hit test elements (topmost first)
+        const hit = [...b.elements].reverse().find(el => hitTest(el, pt.x, pt.y));
+        const curSelSet = new Set(ui.selectedIds);
+
+        if (hit) {
+          const hitAlreadySelected = curSelSet.has(hit.id);
+          if (e.shiftKey) {
+            // Shift+Click toggles this element (or its outermost group) in selection without dragging
+            const groupIdsForHit = expandSelectionWithGroups([hit.id], b.elements);
+            if (hitAlreadySelected) {
+              const rmSet = new Set(groupIdsForHit);
+              setSelection(ui.selectedIds.filter(id => !rmSet.has(id)));
+            } else {
+              setSelection([...ui.selectedIds, ...groupIdsForHit]);
+            }
+            drawAll();
+            return;
+          }
+
+          if (hitAlreadySelected) {
+            // Already selected -> allow dragging all selected elements together!
+            pushHistory();
+            const origElsMap = new Map();
+            selEls.forEach(el => origElsMap.set(el.id, JSON.parse(JSON.stringify(el))));
+            dragMoveState = {
+              ids: selEls.map(x => x.id),
+              startPt: pt,
+              origElsMap,
+              origBB: getCombinedBounds(selEls),
+              moved: false
+            };
+            canvas.setPointerCapture(e.pointerId);
+            drawAll();
+            return;
+          } else {
+            // Select-Before-Drag: clicking an unselected element selects it (and its outermost group) first without accidentally moving it!
+            setSelection([hit.id]);
+            drawAll();
+            return;
+          }
+        }
+
+        // 3. Clicking inside the combined bounding box of a multi-selection allows dragging the whole selection
+        if (selEls.length > 1 && !e.shiftKey) {
+          const cbb = getCombinedBounds(selEls);
+          if (pointInRect(pt.x, pt.y, cbb, 4)) {
+            pushHistory();
+            const origElsMap = new Map();
+            selEls.forEach(el => origElsMap.set(el.id, JSON.parse(JSON.stringify(el))));
+            dragMoveState = {
+              ids: selEls.map(x => x.id),
+              startPt: pt,
+              origElsMap,
+              origBB: cbb,
+              moved: false
+            };
+            canvas.setPointerCapture(e.pointerId);
+            drawAll();
+            return;
+          }
+        }
+
+        // 4. Dragging on EMPTY space draws a Marquee Selection Box (NEVER pans the entire board!)
+        marqueeRect = {
+          x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y,
+          baseIds: e.shiftKey ? [...ui.selectedIds] : []
+        };
+        if (!e.shiftKey) clearSelection();
+        canvas.setPointerCapture(e.pointerId);
+        drawAll();
+        return;
+      }
+
+      isDrawing = true;
+      clearSelection();
+      const seed = Math.floor(Math.random() * 100000);
+      if (ui.tool === 'pencil') {
+        draftEl = { id: uid('el'), type: 'pencil', points: [[pt.x, pt.y]], stroke: ui.stroke, strokeWidth: ui.strokeWidth, dash: ui.dash, rough: ui.rough, seed };
+      } else if (ui.tool === 'line' || ui.tool === 'arrow') {
+        draftEl = { id: uid('el'), type: ui.tool, x: pt.x, y: pt.y, x2: pt.x, y2: pt.y, stroke: ui.stroke, strokeWidth: ui.strokeWidth, dash: ui.dash, rough: ui.rough, seed };
+      } else {
+        draftEl = { id: uid('el'), type: ui.tool, x: pt.x, y: pt.y, w: 0, h: 0, stroke: ui.stroke, fill: ui.fill, strokeWidth: ui.strokeWidth, dash: ui.dash, rough: ui.rough, seed };
+      }
+      canvas.setPointerCapture(e.pointerId);
+      drawAll();
+    });
+
+    canvas.addEventListener('pointermove', e => {
+      if (isPanning && panStart) {
+        ui.panX = e.clientX - panStart.x;
+        ui.panY = e.clientY - panStart.y;
+        drawAll();
+        return;
+      }
+      const pt = screenToWorld(e.clientX, e.clientY);
+
+      if (marqueeRect) {
+        marqueeRect.x2 = pt.x;
+        marqueeRect.y2 = pt.y;
+        const mBox = {
+          x: Math.min(marqueeRect.x1, marqueeRect.x2),
+          y: Math.min(marqueeRect.y1, marqueeRect.y2),
+          w: Math.abs(marqueeRect.x2 - marqueeRect.x1),
+          h: Math.abs(marqueeRect.y2 - marqueeRect.y1)
+        };
+        const b = getBoard();
+        const touched = (b.elements || []).filter(el => rectsIntersect(mBox, getBounds(el))).map(el => el.id);
+        setSelection([...marqueeRect.baseIds, ...touched]);
+        drawAll();
+        return;
+      }
+
+      if (resizeState) {
+        const b = getBoard();
+        const idSet = new Set(resizeState.ids);
+        const els = (b.elements || []).filter(x => idSet.has(x.id));
+        if (els.length === 1) {
+          applyElementResize(els[0], resizeState.origElsMap.get(els[0].id), resizeState.origBB, resizeState.handleId, pt, !!e.shiftKey);
+        } else if (els.length > 1) {
+          applyMultiElementResize(els, resizeState.origElsMap, resizeState.origBB, resizeState.handleId, pt, !!e.shiftKey);
+        }
+        drawAll();
+        return;
+      }
+
+      if (dragMoveState) {
+        const b = getBoard();
+        let dx = pt.x - dragMoveState.startPt.x;
+        let dy = pt.y - dragMoveState.startPt.y;
+        if (Math.hypot(dx, dy) > 1.5) dragMoveState.moved = true;
+
+        // Smart alignment snap (hold Alt to temporarily bypass snap)
+        const proposedBB = { x: dragMoveState.origBB.x + dx, y: dragMoveState.origBB.y + dy, w: dragMoveState.origBB.w, h: dragMoveState.origBB.h };
+        if (!e.altKey) {
+          const snap = computeSmartSnap(dragMoveState.ids, proposedBB, b.elements || []);
+          dx += snap.dx;
+          dy += snap.dy;
+          activeSnapGuides = snap.guides;
+        } else {
+          activeSnapGuides = [];
+        }
+
+        const idSet = new Set(dragMoveState.ids);
+        (b.elements || []).forEach(el => {
+          if (!idSet.has(el.id)) return;
+          const orig = dragMoveState.origElsMap.get(el.id);
+          if (!orig) return;
+          if (el.type === 'pencil' && Array.isArray(orig.points)) {
+            el.points = orig.points.map(p => [p[0] + dx, p[1] + dy]);
+          } else if (el.type === 'line' || el.type === 'arrow') {
+            el.x = orig.x + dx; el.y = orig.y + dy;
+            el.x2 = orig.x2 + dx; el.y2 = orig.y2 + dy;
+          } else {
+            el.x = orig.x + dx; el.y = orig.y + dy;
+          }
+        });
+        drawAll();
+        return;
+      }
+
+      if (!isDrawing) {
+        if (ui.tool === 'hand' || spaceDown) {
+          canvas.style.cursor = 'grab';
+          return;
+        }
+        if (ui.tool === 'select') {
+          const b = getBoard();
+          const selEls = getSelectedElements();
+          const h = selEls.length ? hitSelectionHandle(selEls, pt.x, pt.y) : null;
+          if (h) { canvas.style.cursor = h.cursor; return; }
+          const selSet = new Set(ui.selectedIds);
+          const over = [...b.elements].reverse().find(el => hitTest(el, pt.x, pt.y));
+          if (over) {
+            canvas.style.cursor = selSet.has(over.id) ? 'move' : 'pointer';
+            return;
+          }
+          if (selEls.length > 1 && pointInRect(pt.x, pt.y, getCombinedBounds(selEls), 4)) {
+            canvas.style.cursor = 'move';
+            return;
+          }
+          canvas.style.cursor = 'crosshair';
+        }
+        return;
+      }
+      if (ui.tool === 'eraser') { eraseAt(pt.x, pt.y); return; }
+      if (!draftEl) return;
+      if (draftEl.type === 'pencil') {
+        const last = draftEl.points[draftEl.points.length - 1];
+        if (Math.hypot(pt.x - last[0], pt.y - last[1]) > 2.5) draftEl.points.push([pt.x, pt.y]);
+      } else if (draftEl.type === 'line' || draftEl.type === 'arrow') {
+        draftEl.x2 = pt.x; draftEl.y2 = pt.y;
+      } else {
+        draftEl.w = pt.x - draftEl.x; draftEl.h = pt.y - draftEl.y;
+      }
+      drawAll();
+    });
+
+    function finishPointer() {
+      if (isPanning) { isPanning = false; panStart = null; syncToolbar(); }
+      if (marqueeRect) { marqueeRect = null; }
+      activeSnapGuides = [];
+      if (resizeState) {
+        const b = getBoard();
+        b.updatedAt = Date.now();
+        resizeState = null;
+        saveState(); renderBoards();
+      }
+      if (dragMoveState) {
+        const moved = dragMoveState.moved;
+        dragMoveState = null;
+        if (moved) {
+          getBoard().updatedAt = Date.now();
+          saveState(); renderBoards();
+        } else if (history.undo.length) {
+          // No movement occurred -> pop redundant history snapshot
+          history.undo.pop();
+        }
+      }
+      if (isDrawing && draftEl) {
+        const b = getBoard();
+        if (draftEl.type === 'rect' || draftEl.type === 'ellipse' || draftEl.type === 'diamond') {
+          if (draftEl.w < 0) { draftEl.x += draftEl.w; draftEl.w = Math.abs(draftEl.w); }
+          if (draftEl.h < 0) { draftEl.y += draftEl.h; draftEl.h = Math.abs(draftEl.h); }
+        }
+        const valid = draftEl.type === 'pencil' ? draftEl.points.length > 1
+          : (draftEl.type === 'line' || draftEl.type === 'arrow') ? Math.hypot(draftEl.x2 - draftEl.x, draftEl.y2 - draftEl.y) > 4
+          : Math.abs(draftEl.w) > 4 || Math.abs(draftEl.h) > 4;
+        if (valid) {
+          pushHistory();
+          b.elements.push(draftEl);
+          b.updatedAt = Date.now();
+          if (draftEl.type !== 'pencil') setSelection([draftEl.id]);
+          saveState(); renderBoards();
+        }
+        draftEl = null;
+      }
+      isDrawing = false;
+      drawAll();
+    }
+    canvas.addEventListener('pointerup', finishPointer);
+    canvas.addEventListener('pointercancel', finishPointer);
+
+    // Double-click to edit text element in place
+    canvas.addEventListener('dblclick', e => {
+      const pt = screenToWorld(e.clientX, e.clientY);
+      const b = getBoard();
+      const hit = [...b.elements].reverse().find(el => el.type === 'text' && hitTest(el, pt.x, pt.y));
+      if (hit) {
+        ui.selectedIds = [hit.id];
+        openTextOverlayForEdit(hit);
+      }
+    });
+
+    canvas.addEventListener('wheel', e => {
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) {
+        const r = canvas.getBoundingClientRect();
+        const mx = e.clientX - r.left, my = e.clientY - r.top;
+        const wx = (mx - ui.panX) / ui.zoom;
+        const wy = (my - ui.panY) / ui.zoom;
+        const nextZoom = Math.max(0.25, Math.min(4, ui.zoom * (e.deltaY < 0 ? 1.12 : 0.89)));
+        ui.zoom = nextZoom;
+        ui.panX = mx - wx * nextZoom;
+        ui.panY = my - wy * nextZoom;
+        drawAll();
+      } else {
+        ui.panX -= e.deltaX;
+        ui.panY -= e.deltaY;
+        drawAll();
+      }
+    }, { passive: false });
+
+    function eraseAt(wx, wy) {
+      const b = getBoard();
+      const idx = [...b.elements].reverse().findIndex(el => hitTest(el, wx, wy));
+      if (idx >= 0) {
+        pushHistory();
+        const removed = b.elements.splice(b.elements.length - 1 - idx, 1)[0];
+        if (removed) ui.selectedIds = ui.selectedIds.filter(id => id !== removed.id);
+        b.updatedAt = Date.now();
+        saveState(); renderBoards(); drawAll();
+      }
+    }
+
+    // Selected elements quick actions (Multi-select & Nested Group aware)
+    function scaleSelected(factor) {
+      const selEls = getSelectedElements();
+      if (!selEls.length) return;
+      pushHistory();
+      if (selEls.length === 1) {
+        scaleElementByFactor(selEls[0], factor);
+      } else {
+        const bb = getCombinedBounds(selEls);
+        const cx = bb.x + bb.w / 2, cy = bb.y + bb.h / 2;
+        const origMap = new Map();
+        selEls.forEach(el => origMap.set(el.id, JSON.parse(JSON.stringify(el))));
+        const nw = Math.max(14, bb.w * factor), nh = Math.max(14, bb.h * factor);
+        const mapX = x => (cx - nw / 2) + ((x - bb.x) / Math.max(1, bb.w)) * nw;
+        const mapY = y => (cy - nh / 2) + ((y - bb.y) / Math.max(1, bb.h)) * nh;
+        selEls.forEach(el => {
+          const orig = origMap.get(el.id);
+          if (el.type === 'rect' || el.type === 'ellipse' || el.type === 'diamond') {
+            const ox = Math.min(orig.x, orig.x + orig.w), oy = Math.min(orig.y, orig.y + orig.h);
+            el.x = mapX(ox); el.y = mapY(oy);
+            el.w = Math.max(10, Math.abs(orig.w) * factor);
+            el.h = Math.max(10, Math.abs(orig.h) * factor);
+          } else if (el.type === 'line' || el.type === 'arrow') {
+            el.x = mapX(orig.x); el.y = mapY(orig.y);
+            el.x2 = mapX(orig.x2); el.y2 = mapY(orig.y2);
+          } else if (el.type === 'pencil' && Array.isArray(orig.points)) {
+            el.points = orig.points.map(p => [mapX(p[0]), mapY(p[1])]);
+          } else if (el.type === 'text') {
+            el.x = mapX(orig.x); el.y = mapY(orig.y);
+            el.fontSize = Math.max(10, Math.min(120, Math.round((orig.fontSize || 16) * factor)));
+          }
+        });
+      }
+      getBoard().updatedAt = Date.now();
+      saveState(); drawAll();
+    }
+
+    // Infinite Nested Group & Ungroup
+    function groupSelected() {
+      const selEls = getSelectedElements();
+      const units = getSelectionUnits(selEls);
+      if (units.length < 2) {
+        toast('請先選取 2 個以上的組件或群組再進行組合');
+        return;
+      }
+      pushHistory();
+      const newGid = uid('grp');
+      let maxDepth = 0;
+      selEls.forEach(el => {
+        if (!Array.isArray(el.groupIds)) el.groupIds = [];
+        el.groupIds.push(newGid);
+        if (el.groupIds.length > maxDepth) maxDepth = el.groupIds.length;
+      });
+      getBoard().updatedAt = Date.now();
+      setSelection(selEls.map(x => x.id));
+      saveState(); drawAll();
+      toast(`已組合 ${selEls.length} 個組件（嵌套第 ${maxDepth} 層）`, 'success');
+    }
+
+    function ungroupSelected() {
+      const selEls = getSelectedElements();
+      if (!selEls.length) return;
+      const outerGroups = new Set();
+      selEls.forEach(el => {
+        const og = getOutermostGroupId(el);
+        if (og) outerGroups.add(og);
+      });
+      if (!outerGroups.size) {
+        toast('目前選取的物件尚未組合');
+        return;
+      }
+      pushHistory();
+      const b = getBoard();
+      (b.elements || []).forEach(el => {
+        const og = getOutermostGroupId(el);
+        if (og && outerGroups.has(og)) {
+          el.groupIds.pop();
+        }
+      });
+      b.updatedAt = Date.now();
+      // Keep same elements selected so user can immediately move sub-groups or ungroup another layer
+      ui.selectedIds = selEls.map(x => x.id);
+      saveState(); drawAll();
+      toast(`已解除最外層組合（可繼續解組內層或獨立拖曳）`, 'success');
+    }
+
+    // Alignment, Distribution & Match Size (respects nested groups as rigid units)
+    function alignOrDistribute(mode) {
+      const selEls = getSelectedElements();
+      const units = getSelectionUnits(selEls);
+      if (units.length < 2) return;
+      if ((mode === 'distH' || mode === 'distV') && units.length < 3) {
+        toast('等距分佈需要選取 3 個以上組件或群組');
+        return;
+      }
+      pushHistory();
+      const allBB = getCombinedBounds(selEls);
+
+      if (mode === 'left') {
+        units.forEach(u => { const dx = allBB.x - u.bounds.x; u.elements.forEach(el => moveElement(el, dx, 0)); });
+      } else if (mode === 'centerX') {
+        const cx = allBB.x + allBB.w / 2;
+        units.forEach(u => { const dx = cx - (u.bounds.x + u.bounds.w / 2); u.elements.forEach(el => moveElement(el, dx, 0)); });
+      } else if (mode === 'right') {
+        const r = allBB.x + allBB.w;
+        units.forEach(u => { const dx = r - (u.bounds.x + u.bounds.w); u.elements.forEach(el => moveElement(el, dx, 0)); });
+      } else if (mode === 'top') {
+        units.forEach(u => { const dy = allBB.y - u.bounds.y; u.elements.forEach(el => moveElement(el, 0, dy)); });
+      } else if (mode === 'centerY') {
+        const cy = allBB.y + allBB.h / 2;
+        units.forEach(u => { const dy = cy - (u.bounds.y + u.bounds.h / 2); u.elements.forEach(el => moveElement(el, 0, dy)); });
+      } else if (mode === 'bottom') {
+        const bot = allBB.y + allBB.h;
+        units.forEach(u => { const dy = bot - (u.bounds.y + u.bounds.h); u.elements.forEach(el => moveElement(el, 0, dy)); });
+      } else if (mode === 'distH') {
+        const sorted = [...units].sort((a, b) => a.bounds.x - b.bounds.x);
+        const first = sorted[0], last = sorted[sorted.length - 1];
+        const totalSpan = (last.bounds.x + last.bounds.w) - first.bounds.x;
+        const sumW = sorted.reduce((acc, u) => acc + u.bounds.w, 0);
+        const gap = (totalSpan - sumW) / (sorted.length - 1);
+        let cursor = first.bounds.x + first.bounds.w + gap;
+        for (let i = 1; i < sorted.length - 1; i++) {
+          const u = sorted[i];
+          const dx = cursor - u.bounds.x;
+          u.elements.forEach(el => moveElement(el, dx, 0));
+          cursor += u.bounds.w + gap;
+        }
+      } else if (mode === 'distV') {
+        const sorted = [...units].sort((a, b) => a.bounds.y - b.bounds.y);
+        const first = sorted[0], last = sorted[sorted.length - 1];
+        const totalSpan = (last.bounds.y + last.bounds.h) - first.bounds.y;
+        const sumH = sorted.reduce((acc, u) => acc + u.bounds.h, 0);
+        const gap = (totalSpan - sumH) / (sorted.length - 1);
+        let cursor = first.bounds.y + first.bounds.h + gap;
+        for (let i = 1; i < sorted.length - 1; i++) {
+          const u = sorted[i];
+          const dy = cursor - u.bounds.y;
+          u.elements.forEach(el => moveElement(el, 0, dy));
+          cursor += u.bounds.h + gap;
+        }
+      } else if (mode === 'matchW' || mode === 'matchH') {
+        const shapes = selEls.filter(el => el.type === 'rect' || el.type === 'ellipse' || el.type === 'diamond');
+        if (shapes.length >= 2) {
+          if (mode === 'matchW') {
+            const targetW = Math.max(...shapes.map(s => Math.abs(s.w)));
+            shapes.forEach(s => { const cx = s.x + s.w / 2; s.w = targetW; s.x = cx - targetW / 2; });
+          } else {
+            const targetH = Math.max(...shapes.map(s => Math.abs(s.h)));
+            shapes.forEach(s => { const cy = s.y + s.h / 2; s.h = targetH; s.y = cy - targetH / 2; });
+          }
+        }
+      }
+
+      getBoard().updatedAt = Date.now();
+      saveState(); drawAll();
+      const labels = { left: '靠左對齊', centerX: '水平置中', right: '靠右對齊', top: '靠上對齊', centerY: '垂直置中', bottom: '靠下對齊', distH: '水平等距分佈', distV: '垂直等距分佈', matchW: '統一等寬', matchH: '統一等高' };
+      toast(`已套用「${labels[mode] || mode}」`, 'success');
+    }
+
+    function duplicateSelected() {
+      const selEls = getSelectedElements();
+      if (!selEls.length) return;
+      pushHistory();
+      const gidRemap = new Map();
+      const b = getBoard();
+      const newIds = [];
+      selEls.forEach(el => {
+        const copy = JSON.parse(JSON.stringify(el));
+        copy.id = uid('el');
+        copy.seed = Math.floor(Math.random() * 100000);
+        if (Array.isArray(copy.groupIds) && copy.groupIds.length) {
+          copy.groupIds = copy.groupIds.map(g => {
+            if (!gidRemap.has(g)) gidRemap.set(g, uid('grp'));
+            return gidRemap.get(g);
+          });
+        }
+        moveElement(copy, 24, 24);
+        b.elements.push(copy);
+        newIds.push(copy.id);
+      });
+      b.updatedAt = Date.now();
+      setSelection(newIds);
+      saveState(); renderBoards(); drawAll();
+      toast(`已複製 ${newIds.length} 個選取物件`, 'success');
+    }
+
+    function reorderSelected(toFront) {
+      const selSet = new Set(ui.selectedIds);
+      if (!selSet.size) return;
+      const b = getBoard();
+      pushHistory();
+      const picked = b.elements.filter(x => selSet.has(x.id));
+      const rest = b.elements.filter(x => !selSet.has(x.id));
+      b.elements = toFront ? [...rest, ...picked] : [...picked, ...rest];
+      b.updatedAt = Date.now();
+      saveState(); drawAll();
+    }
+
+    function deleteSelected() {
+      if (!ui.selectedIds.length) return;
+      pushHistory();
+      const selSet = new Set(ui.selectedIds);
+      const b = getBoard();
+      b.elements = b.elements.filter(x => !selSet.has(x.id));
+      b.updatedAt = Date.now();
+      clearSelection();
+      saveState(); renderBoards(); drawAll();
+    }
+
+    function fitCanvasToContent() {
+      const b = getBoard();
+      const els = b.elements || [];
+      if (!els.length) { ui.zoom = 1; ui.panX = 0; ui.panY = 0; drawAll(); return; }
+      const bb = getCombinedBounds(els);
+      const r = wrap.getBoundingClientRect();
+      const pad = 64;
+      const cw = Math.max(100, r.width - pad * 2);
+      const ch = Math.max(100, r.height - pad * 2);
+      const bw = Math.max(40, bb.w);
+      const bh = Math.max(40, bb.h);
+      const z = Math.max(0.35, Math.min(2.2, Math.min(cw / bw, ch / bh)));
+      ui.zoom = z;
+      ui.panX = (r.width - bw * z) / 2 - bb.x * z;
+      ui.panY = (r.height - bh * z) / 2 - bb.y * z;
+      drawAll();
+    }
+
+    document.getElementById('btn-el-grow')?.addEventListener('click', () => scaleSelected(1.15));
+    document.getElementById('btn-el-shrink')?.addEventListener('click', () => scaleSelected(1 / 1.15));
+    document.getElementById('btn-el-group')?.addEventListener('click', groupSelected);
+    document.getElementById('btn-el-ungroup')?.addEventListener('click', ungroupSelected);
+    document.getElementById('btn-el-dup')?.addEventListener('click', duplicateSelected);
+    document.getElementById('btn-el-front')?.addEventListener('click', () => reorderSelected(true));
+    document.getElementById('btn-el-back')?.addEventListener('click', () => reorderSelected(false));
+    document.getElementById('btn-el-del')?.addEventListener('click', deleteSelected);
+    document.getElementById('btn-el-edit-text')?.addEventListener('click', () => {
+      const sel = getSelectedElements();
+      if (sel.length === 1 && sel[0].type === 'text') openTextOverlayForEdit(sel[0]);
+    });
+    document.querySelectorAll('[data-align]').forEach(btn => {
+      btn.addEventListener('click', () => alignOrDistribute(btn.getAttribute('data-align')));
+    });
+    document.getElementById('btn-zoom-fit')?.addEventListener('click', fitCanvasToContent);
+
+    // Text overlay (supports both create & in-place edit)
+    let pendingTextPt = null;
+    let editingTextId = null;
+    const textOv = document.getElementById('text-overlay');
+    function openTextOverlay(cx, cy, wx, wy) {
+      const r = wrap.getBoundingClientRect();
+      editingTextId = null;
+      pendingTextPt = { x: wx, y: wy };
+      textOv.value = '';
+      textOv.style.left = `${Math.max(8, cx - r.left)}px`;
+      textOv.style.top = `${Math.max(8, cy - r.top)}px`;
+      textOv.classList.remove('hidden');
+      setTimeout(() => textOv.focus(), 10);
+    }
+    function openTextOverlayForEdit(el) {
+      editingTextId = el.id;
+      pendingTextPt = { x: el.x, y: el.y };
+      textOv.value = el.text || '';
+      textOv.style.left = `${Math.max(8, el.x * ui.zoom + ui.panX)}px`;
+      textOv.style.top = `${Math.max(8, el.y * ui.zoom + ui.panY)}px`;
+      textOv.classList.remove('hidden');
+      setTimeout(() => { textOv.focus(); textOv.select(); }, 10);
+    }
+    function commitTextOverlay() {
+      if (textOv.classList.contains('hidden') || !pendingTextPt) return;
+      const txt = textOv.value.trim();
+      textOv.classList.add('hidden');
+      const b = getBoard();
+      if (editingTextId) {
+        const existing = b.elements.find(x => x.id === editingTextId);
+        if (existing) {
+          pushHistory();
+          if (txt) existing.text = txt;
+          else { b.elements = b.elements.filter(x => x.id !== editingTextId); ui.selectedIds = ui.selectedIds.filter(id => id !== editingTextId); }
+          b.updatedAt = Date.now();
+          saveState(); renderBoards(); drawAll();
+        }
+        editingTextId = null;
+      } else if (txt) {
+        pushHistory();
+        const el = { id: uid('el'), type: 'text', x: pendingTextPt.x, y: pendingTextPt.y, text: txt, stroke: ui.stroke, fontSize: 16, seed: Math.floor(Math.random() * 10000) };
+        b.elements.push(el);
+        setSelection([el.id]);
+        b.updatedAt = Date.now();
+        saveState(); renderBoards(); drawAll();
+      }
+      pendingTextPt = null;
+    }
+    textOv.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); commitTextOverlay(); }
+      if (e.key === 'Escape') { textOv.classList.add('hidden'); pendingTextPt = null; editingTextId = null; }
+    });
+
+    // UI Controls
+    function syncToolbar() {
+      document.querySelectorAll('[data-tool]').forEach(b => {
+        const active = b.getAttribute('data-tool') === ui.tool;
+        b.className = `tool-btn px-2.5 py-1.5 rounded-lg font-medium shrink-0 ${active ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--foreground)] hover:bg-[var(--card)]'}`;
+      });
+      canvas.style.cursor = ui.tool === 'hand' ? 'grab' : ui.tool === 'select' ? 'default' : ui.tool === 'text' ? 'text' : 'crosshair';
+    }
+    document.querySelectorAll('[data-tool]').forEach(b => b.addEventListener('click', () => { ui.tool = b.getAttribute('data-tool'); syncToolbar(); }));
+
+    function renderSwatches() {
+      const el = document.getElementById('color-swatches');
+      el.innerHTML = PALETTE.map(c => {
+        const active = ui.stroke === c.hex;
+        const bg = c.hex === 'auto' ? 'var(--foreground)' : c.hex;
+        return `<button data-col="${c.hex}" title="${c.label}" class="w-6 h-6 rounded-full border-2 transition-transform ${active ? 'scale-110 border-[var(--primary)]' : 'border-[var(--border)]'}" style="background:${bg}"></button>`;
+      }).join('');
+      el.querySelectorAll('[data-col]').forEach(b => b.addEventListener('click', () => {
+        ui.stroke = b.getAttribute('data-col');
+        const sel = getSelectedElements();
+        if (sel.length) {
+          pushHistory();
+          sel.forEach(item => { item.stroke = ui.stroke; });
+          saveState(); drawAll();
+        }
+        renderSwatches();
+      }));
+    }
+
+    document.getElementById('st-width').addEventListener('change', e => {
+      ui.strokeWidth = Number(e.target.value);
+      const sel = getSelectedElements();
+      if (sel.length) { pushHistory(); sel.forEach(item => { item.strokeWidth = ui.strokeWidth; }); saveState(); drawAll(); }
+    });
+    document.getElementById('st-dash').addEventListener('change', e => {
+      ui.dash = e.target.value;
+      const sel = getSelectedElements();
+      if (sel.length) { pushHistory(); sel.forEach(item => { item.dash = ui.dash; }); saveState(); drawAll(); }
+    });
+    document.getElementById('st-fill').addEventListener('change', e => {
+      ui.fill = e.target.value;
+      const sel = getSelectedElements();
+      if (sel.length) { pushHistory(); sel.forEach(item => { item.fill = ui.fill; }); saveState(); drawAll(); }
+    });
+    document.getElementById('st-rough').addEventListener('change', e => {
+      ui.rough = Number(e.target.value);
+      const sel = getSelectedElements();
+      if (sel.length) { pushHistory(); sel.forEach(item => { item.rough = ui.rough; }); saveState(); drawAll(); }
+    });
+    document.getElementById('chk-grid').addEventListener('change', e => { ui.showGrid = e.target.checked; wrap.classList.toggle('dot-grid', ui.showGrid); });
+
+    function renderBoards() {
+      const list = document.getElementById('board-list');
+      list.innerHTML = state.boards.map(b => {
+        const active = b.id === ui.activeBoardId;
+        return `
+          <div class="p-2 rounded-lg border flex items-center justify-between gap-1 ${active ? 'border-[var(--primary)] bg-[var(--content)]' : 'border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]'}">
+            <button data-open-b="${b.id}" class="flex-1 text-left min-w-0">
+              <div class="font-semibold truncate">${esc(b.name)}</div>
+              <div class="text-[11px] text-[var(--muted-foreground)] mono-num">${(b.elements || []).length} 物件</div>
+            </button>
+            ${state.boards.length > 1 ? `<button data-del-b="${b.id}" title="刪除畫布" class="px-1.5 text-[var(--destructive)]">×</button>` : ''}
+          </div>
+        `;
+      }).join('');
+      list.querySelectorAll('[data-open-b]').forEach(b => b.addEventListener('click', () => {
+        ui.activeBoardId = b.getAttribute('data-open-b');
+        clearSelection(); history.undo = []; history.redo = [];
+        renderBoards(); drawAll();
+      }));
+      list.querySelectorAll('[data-del-b]').forEach(b => b.addEventListener('click', () => {
+        const bid = b.getAttribute('data-del-b');
+        state.boards = state.boards.filter(x => x.id !== bid);
+        if (ui.activeBoardId === bid) ui.activeBoardId = state.boards[0].id;
+        clearSelection();
+        saveState(); renderBoards(); drawAll();
+      }));
+    }
+
+    document.getElementById('btn-new-board').addEventListener('click', () => {
+      const nb = { id: uid('brd'), name: `自由草圖畫布 ${state.boards.length + 1}`, updatedAt: Date.now(), elements: [] };
+      state.boards.unshift(nb);
+      ui.activeBoardId = nb.id; clearSelection();
+      saveState(); renderBoards(); drawAll(); toast('已建立空白畫布', 'success');
+    });
+
+    document.getElementById('btn-clear-board').addEventListener('click', () => {
+      const b = getBoard();
+      if (!b.elements.length) return;
+      pushHistory(); b.elements = []; clearSelection();
+      saveState(); renderBoards(); drawAll(); toast('已清空目前畫布');
+    });
+
+    function doUndo() {
+      if (!history.undo.length) return;
+      const b = getBoard();
+      history.redo.push(JSON.stringify(b.elements));
+      b.elements = JSON.parse(history.undo.pop());
+      ui.selectedIds = ui.selectedIds.filter(id => b.elements.some(x => x.id === id));
+      saveState(); renderBoards(); drawAll();
+    }
+    function doRedo() {
+      if (!history.redo.length) return;
+      const b = getBoard();
+      history.undo.push(JSON.stringify(b.elements));
+      b.elements = JSON.parse(history.redo.pop());
+      ui.selectedIds = ui.selectedIds.filter(id => b.elements.some(x => x.id === id));
+      saveState(); renderBoards(); drawAll();
+    }
+    document.getElementById('btn-undo').addEventListener('click', doUndo);
+    document.getElementById('btn-redo').addEventListener('click', doRedo);
+    document.getElementById('btn-zoom-in').addEventListener('click', () => { ui.zoom = Math.min(4, ui.zoom * 1.15); drawAll(); });
+    document.getElementById('btn-zoom-out').addEventListener('click', () => { ui.zoom = Math.max(0.25, ui.zoom / 1.15); drawAll(); });
+    document.getElementById('btn-zoom-reset').addEventListener('click', () => { ui.zoom = 1; ui.panX = 0; ui.panY = 0; drawAll(); });
+
+    function dl(content, filename, mime) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([content], { type: mime }));
+      a.download = filename; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+    }
+
+    document.getElementById('btn-exp-svg').addEventListener('click', () => {
+      dl(exportBoardSvg(getBoard()), 'scholarflow_sketch.svg', 'image/svg+xml;charset=utf-8');
+      toast('已匯出 SVG 向量檔', 'success');
+    });
+    document.getElementById('btn-exp-excal').addEventListener('click', () => {
+      dl(buildExcalidrawJson(getBoard()), 'scholarflow_sketch.excalidraw', 'application/json;charset=utf-8');
+      toast('已匯出 .excalidraw（可直接於官方 Excalidraw 開啟）', 'success');
+    });
+    document.getElementById('btn-exp-png').addEventListener('click', () => {
+      const b = getBoard();
+      const off = document.createElement('canvas');
+      off.width = 1600; off.height = 1000;
+      const oc = off.getContext('2d');
+      oc.fillStyle = '#ffffff'; oc.fillRect(0, 0, off.width, off.height);
+      oc.scale(1.5, 1.5);
+      (b.elements || []).forEach(el => drawElement(oc, el, { forExport: true, lightExport: true }));
+      off.toBlob(blob => {
+        if (!blob) return;
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'scholarflow_sketch.png'; a.click();
+        toast('已匯出高解析 PNG 圖檔', 'success');
+      }, 'image/png');
+    });
+
+    document.getElementById('inp-import-excal').addEventListener('change', e => {
+      const f = e.target.files[0]; if (!f) return;
+      const r = new FileReader();
+      r.onload = () => {
+        try {
+          const parsed = JSON.parse(String(r.result));
+          const rawEls = Array.isArray(parsed.elements) ? parsed.elements.filter(x => !x.isDeleted) : [];
+          const imported = rawEls.map(x => {
+            const gids = Array.isArray(x.groupIds) ? x.groupIds.filter(Boolean) : [];
+            if (x.type === 'freedraw' && Array.isArray(x.points)) {
+              return { id: x.id || uid('el'), type: 'pencil', points: x.points.map(p => [x.x + p[0], x.y + p[1]]), stroke: x.strokeColor || 'auto', strokeWidth: x.strokeWidth || 2.5, dash: x.strokeStyle || 'solid', rough: x.roughness ? 1 : 0, seed: x.seed || 1, groupIds: gids };
+            }
+            if ((x.type === 'arrow' || x.type === 'line') && Array.isArray(x.points) && x.points.length >= 2) {
+              const last = x.points[x.points.length - 1];
+              return { id: x.id || uid('el'), type: x.type, x: x.x, y: x.y, x2: x.x + last[0], y2: x.y + last[1], stroke: x.strokeColor || 'auto', strokeWidth: x.strokeWidth || 2.5, dash: x.strokeStyle || 'solid', rough: x.roughness ? 1 : 0, seed: x.seed || 1, groupIds: gids };
+            }
+            if (x.type === 'text') {
+              return { id: x.id || uid('el'), type: 'text', x: x.x, y: x.y, text: x.text || '', stroke: x.strokeColor || 'auto', fontSize: x.fontSize || 16, seed: x.seed || 1, groupIds: gids };
+            }
+            const t = x.type === 'rectangle' ? 'rect' : (x.type === 'ellipse' || x.type === 'diamond' ? x.type : 'rect');
+            return { id: x.id || uid('el'), type: t, x: x.x, y: x.y, w: x.width || 100, h: x.height || 60, stroke: x.strokeColor || 'auto', fill: (x.backgroundColor && x.backgroundColor !== 'transparent') ? 'tint' : 'none', strokeWidth: x.strokeWidth || 2.5, dash: x.strokeStyle || 'solid', rough: x.roughness ? 1 : 0, seed: x.seed || 1, groupIds: gids };
+          });
+          const nb = { id: uid('brd'), name: f.name.replace(/\.(excalidraw|json)$/i, ''), updatedAt: Date.now(), elements: imported };
+          state.boards.unshift(nb); ui.activeBoardId = nb.id; clearSelection();
+          saveState(); renderBoards(); drawAll();
+          toast(`已匯入 ${imported.length} 個 Excalidraw 物件`, 'success');
+        } catch { toast('無法解析 .excalidraw 檔案', 'error'); }
+      };
+      r.readAsText(f);
+    });
+
+    function applySidebar() {
+      const sb = document.getElementById('sb-sidebar');
+      sb.classList.toggle('sf-collapsed', ui.sbCollapsed);
+      setTimeout(resizeCanvas, 200);
+    }
+    document.getElementById('btn-toggle-sb').addEventListener('click', () => {
+      ui.sbCollapsed = !ui.sbCollapsed;
+      try { localStorage.setItem(SB_KEY, ui.sbCollapsed ? '1' : '0'); } catch {}
+      applySidebar();
+    });
+
+    // Keyboard shortcuts + Ctrl+K forwarder
+    document.addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        if (window.__SF_EMBEDDED__ && window.parent && window.parent !== window) {
+          e.preventDefault();
+          window.parent.postMessage({ type: 'sf-open-cmdk' }, '*');
+        }
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'j') {
+        if (window.__SF_EMBEDDED__ && window.parent && window.parent !== window) {
+          e.preventDefault();
+          window.parent.postMessage({ type: 'sf-open-aichat' }, '*');
+        }
+        return;
+      }
+      const tag = (document.activeElement?.tagName || '').toLowerCase();
+      if (document.activeElement === textOv || tag === 'input' || tag === 'textarea' || tag === 'select') return;
+      if (e.code === 'Space') { spaceDown = true; canvas.style.cursor = 'grab'; return; }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) doRedo(); else doUndo(); return; }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); doRedo(); return; }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        ui.tool = 'select'; syncToolbar();
+        setSelection((getBoard().elements || []).map(x => x.id));
+        drawAll();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'g') {
+        e.preventDefault();
+        if (e.shiftKey) ungroupSelected();
+        else groupSelected();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd' && ui.selectedIds.length) { e.preventDefault(); duplicateSelected(); return; }
+      if (e.key === 'Escape') { clearSelection(); ui.tool = 'select'; syncToolbar(); drawAll(); return; }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && ui.selectedIds.length) {
+        e.preventDefault();
+        deleteSelected();
+        return;
+      }
+      if ((e.key === '+' || e.key === '=') && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        if (ui.selectedIds.length) scaleSelected(1.15);
+        else { ui.zoom = Math.min(4, ui.zoom * 1.15); drawAll(); }
+        return;
+      }
+      if (e.key === '-' && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        if (ui.selectedIds.length) scaleSelected(1 / 1.15);
+        else { ui.zoom = Math.max(0.25, ui.zoom / 1.15); drawAll(); }
+        return;
+      }
+      if (ui.selectedIds.length && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+        e.preventDefault();
+        const selEls = getSelectedElements();
+        if (selEls.length) {
+          const step = e.shiftKey ? 10 : 2;
+          const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+          const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+          pushHistory();
+          selEls.forEach(el => moveElement(el, dx, dy));
+          saveState(); drawAll();
+        }
+        return;
+      }
+      const keyMap = { v: 'select', h: 'hand', p: 'pencil', r: 'rect', o: 'ellipse', d: 'diamond', a: 'arrow', l: 'line', t: 'text', e: 'eraser' };
+      const k = e.key.toLowerCase();
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && keyMap[k]) {
+        ui.tool = keyMap[k]; syncToolbar();
+      }
+    });
+    document.addEventListener('keyup', e => { if (e.code === 'Space') { spaceDown = false; syncToolbar(); } });
+
+    // Opaque-origin-safe nav
+    document.addEventListener('click', e => {
+      const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+      if (!a) return;
+      const href = a.getAttribute('href') || '';
+      if (/^\.\/[a-z0-9_]+\.html/i.test(href) && window.__SF_EMBEDDED__ && window.parent && window.parent !== window) {
+        e.preventDefault();
+        window.parent.postMessage({ type: 'sf-nav', href }, '*');
+      }
+    });
+
+    function setBoardMode(mode) {
+      const isOff = mode === 'offline';
+      document.getElementById('official-stage').classList.toggle('hidden', isOff);
+      document.getElementById('official-actions').classList.toggle('hidden', isOff);
+      document.getElementById('official-hint').classList.toggle('hidden', isOff);
+      document.getElementById('offline-stage').classList.toggle('hidden', !isOff);
+      document.getElementById('offline-controls').classList.toggle('hidden', !isOff);
+      const bOff = document.getElementById('mode-official');
+      const bLoc = document.getElementById('mode-offline');
+      bOff.className = `px-3 py-1 rounded-lg ${!isOff ? 'font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]' : 'font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}`;
+      bLoc.className = `px-3 py-1 rounded-lg ${isOff ? 'font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]' : 'font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}`;
+      if (isOff) setTimeout(resizeCanvas, 30);
+    }
+
+    document.getElementById('mode-official').addEventListener('click', () => setBoardMode('official'));
+    document.getElementById('mode-offline').addEventListener('click', () => setBoardMode('offline'));
+    document.getElementById('btn-excal-reload').addEventListener('click', () => {
+      const fr = document.getElementById('excalidraw-frame');
+      if (fr) { fr.src = 'https://excalidraw.com'; toast('正在重新載入 Excalidraw…'); }
+    });
+    document.getElementById('btn-excal-full').addEventListener('click', () => {
+      const st = document.getElementById('official-stage');
+      if (!st) return;
+      if (document.fullscreenElement) document.exitFullscreen?.();
+      else st.requestFullscreen?.().catch(() => toast('此瀏覽器視窗不支援全螢幕，可點右側新分頁開啟'));
+    });
+
+    window.addEventListener('resize', resizeCanvas);
+    window.addEventListener('message', e => { if (e?.data?.type === 'sf-theme') setTimeout(drawAll, 30); });
+    window.addEventListener('storage', e => {
+      if (e.key === STORAGE_KEY) {
+        state = loadState();
+        renderBoards();
+        drawAll();
+        toast('已同步其他平台的最新研究畫板資料');
+      }
+    });
+
+    applySidebar();
+    syncToolbar();
+    renderSwatches();
+    renderBoards();
+    setBoardMode(window.__SF_DIRECT_MOUNT__ ? 'offline' : 'official');
+  })();
+  </script>
+  <script id="sf-theme-sync">
+    (function () {
+      const TK = "scholarflow_theme_v1";
+      function getT() {
+        if (window.__SF_THEME__) return window.__SF_THEME__;
+        try { const v = localStorage.getItem(TK); if (v === "light" || v === "dark") return v; } catch {}
+        return "";
+      }
+      function applyT(t) {
+        if (t === "light" || t === "dark") document.documentElement.setAttribute("data-sf-theme", t);
+        const btn = document.getElementById("sf-theme-btn");
+        if (btn) btn.textContent = (document.documentElement.getAttribute("data-sf-theme") === "dark") ? "☀ 亮色" : "☾ 暗色";
+      }
+      const initT = getT();
+      if (initT) applyT(initT);
+      window.addEventListener("message", e => {
+        if (e && e.data && e.data.type === "sf-theme") applyT(e.data.theme);
+      });
+      window.addEventListener("storage", e => {
+        if (e.key === TK && (e.newValue === "light" || e.newValue === "dark")) applyT(e.newValue);
+      });
+      function mountBtn() {
+        if (window.__SF_EMBEDDED__) return;
+        const nav = document.getElementById("sf-switcher");
+        if (!nav || document.getElementById("sf-theme-btn")) return;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.id = "sf-theme-btn";
+        btn.title = "切換亮色／暗色顯示模式";
+        btn.className = "ml-auto px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-[var(--primary)] shrink-0 cursor-pointer";
+        const cur = document.documentElement.getAttribute("data-sf-theme") || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        btn.textContent = cur === "dark" ? "☀ 亮色" : "☾ 暗色";
+        btn.addEventListener("click", () => {
+          const isDark = document.documentElement.getAttribute("data-sf-theme") === "dark" || (!document.documentElement.getAttribute("data-sf-theme") && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+          const next = isDark ? "light" : "dark";
+          try { localStorage.setItem(TK, next); } catch {}
+          applyT(next);
+        });
+        nav.appendChild(btn);
+      }
+      if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mountBtn);
+      else mountBtn();
+    })();
+  </script>
+</body>
+</html>

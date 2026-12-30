@@ -1,0 +1,1362 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ScholarFlow 研究數據與能力統計台</title>
+  <meta name="description" content="博士研究習慣、能力雷達與產出自我檢核平台：視覺化呈現研究次數、寫作次數、84 天習慣熱力圖、黃金時段、平台投入占比與六維學術能力診斷。" />
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; height: 100%; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      font-size: 14px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+    .mono-num { font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+    .sf-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      transition: border-color 150ms ease;
+    }
+    .sf-card:hover { border-color: color-mix(in srgb, var(--primary) 40%, var(--border)); }
+    .hm-cell { transition: opacity 120ms ease, transform 120ms ease; cursor: pointer; }
+    .hm-cell:hover { opacity: 0.85; stroke: var(--foreground); stroke-width: 1.2; }
+  </style>
+  <style id="sf-theme-vars">
+    :root[data-sf-theme="light"] {
+      color-scheme: light;
+      --background: #f8fafc !important;
+      --content: #f1f5f9 !important;
+      --card: #ffffff !important;
+      --sidebar: #f8fafc !important;
+      --border: #e2e8f0 !important;
+      --foreground: #0f172a !important;
+      --muted-foreground: #475569 !important;
+      --primary: #2563eb !important;
+      --primary-foreground: #ffffff !important;
+      --link: #1d4ed8 !important;
+      --success: #15803d !important;
+      --warning: #b45309 !important;
+      --error: #dc2626 !important;
+      --destructive: #dc2626 !important;
+      --chart-1: #2563eb !important;
+      --chart-2: #16a34a !important;
+      --chart-3: #ea580c !important;
+      --chart-4: #7c3aed !important;
+      --chart-5: #0891b2 !important;
+      --chart-6: #64748b !important;
+    }
+    :root[data-sf-theme="dark"] {
+      color-scheme: dark;
+      --background: #0b1120 !important;
+      --content: #111827 !important;
+      --card: #151e31 !important;
+      --sidebar: #0f172a !important;
+      --border: #263248 !important;
+      --foreground: #f1f5f9 !important;
+      --muted-foreground: #94a3b8 !important;
+      --primary: #60a5fa !important;
+      --primary-foreground: #0b1120 !important;
+      --link: #93c5fd !important;
+      --success: #4ade80 !important;
+      --warning: #fbbf24 !important;
+      --error: #f87171 !important;
+      --destructive: #f87171 !important;
+      --chart-1: #60a5fa !important;
+      --chart-2: #4ade80 !important;
+      --chart-3: #fb923c !important;
+      --chart-4: #a78bfa !important;
+      --chart-5: #22d3ee !important;
+      --chart-6: #94a3b8 !important;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] h-screen flex flex-col overflow-hidden">
+  <nav id="sf-switcher" data-sf-current="analytics_studio" aria-label="跨平台切換列" class="shrink-0 z-40 bg-[var(--content)] border-b border-[var(--border)] px-4 py-2 flex items-center gap-2 overflow-x-auto whitespace-nowrap text-xs"></nav>
+
+  <!-- Top Header -->
+  <header class="shrink-0 z-30 bg-[var(--card)] border-b border-[var(--border)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div class="w-8 h-8 rounded-xl bg-[var(--content)] border border-[var(--border)] flex items-center justify-center shrink-0 text-[var(--primary)]">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
+      </div>
+      <div class="min-w-0">
+        <div class="flex items-center gap-2">
+          <h1 class="font-bold text-sm truncate">研究數據與能力統計台</h1>
+          <span id="as-stage-badge" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--content)] text-[var(--primary)] border border-[var(--border)]">自我檢核中</span>
+        </div>
+        <p class="text-[11px] text-[var(--muted-foreground)] truncate">自動彙整全平台研究次數、寫作次數、習慣熱力與六維學術能力診斷</p>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <!-- Time Range Filter -->
+      <div id="as-range-bar" class="inline-flex p-0.5 rounded-xl border border-[var(--border)] bg-[var(--content)]">
+        <button data-range="7" type="button" class="px-2.5 py-1 rounded-lg font-medium">近 7 天</button>
+        <button data-range="30" type="button" class="px-2.5 py-1 rounded-lg font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">近 30 天</button>
+        <button data-range="90" type="button" class="px-2.5 py-1 rounded-lg font-medium">近 90 天</button>
+        <button data-range="all" type="button" class="px-2.5 py-1 rounded-lg font-medium">全部</button>
+      </div>
+
+      <!-- Topic Filter -->
+      <select id="as-topic-filter" title="篩選特定研究專案" class="px-2.5 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--content)] text-xs max-w-[180px] truncate">
+        <option value="all">全部研究專案</option>
+      </select>
+
+      <button id="as-btn-log" type="button" class="px-3 py-1.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold hover:opacity-90">+ 記錄研究／寫作</button>
+      <button id="as-btn-export" type="button" class="px-2.5 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] font-medium">↓ 匯出檢核報告</button>
+    </div>
+  </header>
+
+  <!-- Main Scrollable Analytics Dashboard -->
+  <main id="as-main" class="flex-1 overflow-y-auto scrollbar-thin p-4 md:p-6">
+    <div class="max-w-7xl mx-auto space-y-5">
+
+      <!-- 1. KPI Summary Strip -->
+      <section id="as-kpi-grid" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3"></section>
+
+      <!-- 2. Capability Radar + Diagnostic Prescription -->
+      <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="sf-card p-4 lg:col-span-5 flex flex-col">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <div>
+              <h2 class="font-bold text-sm">六維博士研究能力雷達圖</h2>
+              <p class="text-[11px] text-[var(--muted-foreground)]">根據全平台實際產出與習慣自動評分（0–100）</p>
+            </div>
+            <div class="text-right">
+              <div id="as-overall-score" class="text-2xl font-extrabold mono-num text-[var(--primary)]">0</div>
+              <div class="text-[10px] text-[var(--muted-foreground)]">綜合能力指數</div>
+            </div>
+          </div>
+          <div id="as-radar-wrap" class="flex-1 flex items-center justify-center min-h-[260px]"></div>
+        </div>
+
+        <div class="sf-card p-4 lg:col-span-7 flex flex-col justify-between gap-3">
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-3">
+              <div>
+                <h2 class="font-bold text-sm">能力維度明細與自我檢核處方</h2>
+                <p class="text-[11px] text-[var(--muted-foreground)]">即時檢視強項與短板，點擊改善按鈕可直接前往對應平台推進</p>
+              </div>
+              <span id="as-balance-pill" class="px-2.5 py-1 rounded-full text-[11px] font-semibold border border-[var(--border)] bg-[var(--content)]">平衡評估中</span>
+            </div>
+            <div id="as-dim-bars" class="space-y-2.5"></div>
+          </div>
+          <div id="as-prescriptions" class="p-3 rounded-xl bg-[var(--content)] border border-[var(--border)] space-y-2"></div>
+        </div>
+      </section>
+
+      <!-- 3. 12-Week Habit Heatmap -->
+      <section class="sf-card p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="font-bold text-sm">近 12 週（84 天）研究與寫作習慣熱力圖</h2>
+            <p id="as-heatmap-detail" class="text-[11px] text-[var(--muted-foreground)]">滑過或點擊任一天方格，檢視當日研究次數、寫作次數與專注分鐘</p>
+          </div>
+          <div class="flex items-center gap-1.5 text-[11px] text-[var(--muted-foreground)]">
+            <span>少</span>
+            <span class="w-3 h-3 rounded-sm inline-block border border-[var(--border)]" style="background:var(--content)"></span>
+            <span class="w-3 h-3 rounded-sm inline-block" style="background:color-mix(in srgb, var(--chart-1) 30%, var(--content))"></span>
+            <span class="w-3 h-3 rounded-sm inline-block" style="background:color-mix(in srgb, var(--chart-1) 55%, var(--content))"></span>
+            <span class="w-3 h-3 rounded-sm inline-block" style="background:color-mix(in srgb, var(--chart-1) 80%, var(--content))"></span>
+            <span class="w-3 h-3 rounded-sm inline-block" style="background:var(--chart-1)"></span>
+            <span>多</span>
+          </div>
+        </div>
+        <div id="as-heatmap-wrap" class="overflow-x-auto scrollbar-thin pb-1"></div>
+      </section>
+
+      <!-- 4. Weekly Research vs Writing Trend + Platform Effort Donut -->
+      <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="sf-card p-4 lg:col-span-7 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="font-bold text-sm">近 8 週「研究次數 vs 寫作次數」趨勢對比</h2>
+              <p class="text-[11px] text-[var(--muted-foreground)]">觀察輸入（閱讀／實驗／方法）與輸出（初稿／段落／審稿）的節奏是否均衡</p>
+            </div>
+            <div class="flex items-center gap-3 text-[11px]">
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background:var(--chart-1)"></span>研究次數</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background:var(--chart-2)"></span>寫作次數</span>
+            </div>
+          </div>
+          <div id="as-trend-wrap" class="w-full overflow-x-auto"></div>
+        </div>
+
+        <div class="sf-card p-4 lg:col-span-5 space-y-3">
+          <div>
+            <h2 class="font-bold text-sm">各平台投入與產出占比</h2>
+            <p class="text-[11px] text-[var(--muted-foreground)]">綜合工作紀錄與知識資產分布，辨識過度集中或被忽略的環節</p>
+          </div>
+          <div id="as-donut-wrap" class="flex flex-col sm:flex-row items-center gap-4"></div>
+        </div>
+      </section>
+
+      <!-- 5. Golden Focus Hours + Weekday Habit Rhythm -->
+      <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="sf-card p-4 lg:col-span-7 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="font-bold text-sm">24 小時黃金專注時段分布</h2>
+              <p class="text-[11px] text-[var(--muted-foreground)]">找出一天中你最常推進研究與寫作的生理黃金時段</p>
+            </div>
+            <span id="as-peak-hour" class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[var(--content)] text-[var(--chart-3)] border border-[var(--border)]">分析中…</span>
+          </div>
+          <div id="as-hours-wrap" class="w-full overflow-x-auto"></div>
+        </div>
+
+        <div class="sf-card p-4 lg:col-span-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="font-bold text-sm">每週星期習慣分布</h2>
+              <p class="text-[11px] text-[var(--muted-foreground)]">檢視一週七天的穩定度與週末補進度慣性</p>
+            </div>
+            <span id="as-peak-day" class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[var(--content)] text-[var(--chart-4)] border border-[var(--border)]">分析中…</span>
+          </div>
+          <div id="as-weekday-wrap" class="w-full"></div>
+        </div>
+      </section>
+
+      <!-- 6. Project Health Comparison + Recent Check-ins / Activity Log -->
+      <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="sf-card p-4 lg:col-span-6 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="font-bold text-sm">跨研究專案健康度與進度對比</h2>
+              <p class="text-[11px] text-[var(--muted-foreground)]">依里程碑完成率、文獻、實驗與初稿字數綜合計算</p>
+            </div>
+            <a href="./project_manager.html" class="text-[11px] text-[var(--link)] hover:underline">前往專案平台 →</a>
+          </div>
+          <div id="as-projects-wrap" class="space-y-2.5"></div>
+        </div>
+
+        <div class="sf-card p-4 lg:col-span-6 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="font-bold text-sm">最近研究與寫作紀錄（自動同步＋手動打卡）</h2>
+              <p class="text-[11px] text-[var(--muted-foreground)]">線下閱讀論文、寫程式碼或紙筆推導也可點擊右上角手動補記</p>
+            </div>
+            <button id="as-btn-log-inline" type="button" class="text-[11px] px-2.5 py-1 rounded-lg border border-[var(--primary)] text-[var(--link)] hover:bg-[var(--content)] font-medium">+ 補記一筆</button>
+          </div>
+          <div id="as-recent-wrap" class="space-y-1.5 max-h-[290px] overflow-y-auto scrollbar-thin pr-1"></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Manual Check-in Modal -->
+  <div id="as-modal-backdrop" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-2xl overflow-hidden text-xs">
+      <div class="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between">
+        <h3 class="font-bold text-sm">+ 記錄一次研究／寫作習慣</h3>
+        <button id="as-modal-close" type="button" class="px-2 py-0.5 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)]">✕</button>
+      </div>
+      <form id="as-log-form" class="p-4 space-y-3">
+        <div class="grid grid-cols-2 gap-2.5">
+          <label class="space-y-1 block">
+            <span class="font-semibold text-[var(--muted-foreground)]">活動類型</span>
+            <select id="log-kind" class="w-full px-2.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--content)]">
+              <option value="research">🔬 文獻閱讀與研究</option>
+              <option value="analysis">📊 實驗／資料分析</option>
+              <option value="writing">✍️ 論文撰寫與初稿</option>
+              <option value="revision">💬 潤飾與審稿回覆</option>
+            </select>
+          </label>
+          <label class="space-y-1 block">
+            <span class="font-semibold text-[var(--muted-foreground)]">投入時長（分鐘）</span>
+            <input id="log-mins" type="number" min="5" max="600" value="45" required class="w-full px-2.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--content)] mono-num" />
+          </label>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <label class="space-y-1 block">
+            <span class="font-semibold text-[var(--muted-foreground)]">產出字數（選填）</span>
+            <input id="log-words" type="number" min="0" max="50000" value="0" class="w-full px-2.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--content)] mono-num" />
+          </label>
+          <label class="space-y-1 block">
+            <span class="font-semibold text-[var(--muted-foreground)]">日期</span>
+            <input id="log-date" type="date" required class="w-full px-2.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--content)] mono-num" />
+          </label>
+        </div>
+        <label class="space-y-1 block">
+          <span class="font-semibold text-[var(--muted-foreground)]">關聯研究專案</span>
+          <select id="log-topic" class="w-full px-2.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--content)]">
+            <option value="">（不指定專案）</option>
+          </select>
+        </label>
+        <label class="space-y-1 block">
+          <span class="font-semibold text-[var(--muted-foreground)]">簡短紀錄／心得（選填）</span>
+          <input id="log-note" type="text" placeholder="例：精讀 2 篇 IRT 公平性論文並整理缺口 / 完成 Method 2.2 段落" class="w-full px-2.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--content)]" />
+        </label>
+        <div class="pt-1 flex justify-end gap-2">
+          <button id="as-modal-cancel" type="button" class="px-3 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--content)]">取消</button>
+          <button type="submit" class="px-4 py-1.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold">儲存紀錄</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast-root" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+  // Standalone dynamic cross-platform switcher
+  (function () {
+    const REG_KEY = 'scholarflow_platform_registry_v1';
+    const FALLBACK = [
+      { id: 'project_manager', name: '研究專案與路線圖', file: 'project_manager.html', status: 'live' },
+      { id: 'workbench', name: '文獻工作台', file: 'scholar_workbench.html', status: 'live' },
+      { id: 'pdf_reader', name: 'PDF 提取器', file: 'pdf_reader.html', status: 'live' },
+      { id: 'sketch_board', name: '自由白板', file: 'sketch_board.html', status: 'live' },
+      { id: 'draft_architect', name: '論文初稿架構台', file: 'draft_architect.html', status: 'live' },
+      { id: 'writer', name: 'AI 段落寫作', file: 'ai_writing_studio.html', status: 'live' },
+      { id: 'rebuttal_studio', name: '審稿回覆', file: 'rebuttal_studio.html', status: 'live' },
+      { id: 'analytics_studio', name: '數據與能力統計', file: 'analytics_studio.html', status: 'live' }
+    ];
+    function renderSwitcher() {
+      const nav = document.getElementById('sf-switcher');
+      if (!nav) return;
+      if (window.__SF_EMBEDDED__) { nav.style.display = 'none'; return; }
+      let platforms = FALLBACK;
+      try {
+        const raw = localStorage.getItem(REG_KEY);
+        if (raw) {
+          const r = JSON.parse(raw);
+          if (Array.isArray(r.platforms) && r.platforms.length) platforms = r.platforms.filter(p => p.status === 'live' && p.file);
+        }
+      } catch {}
+      const cur = nav.getAttribute('data-sf-current') || '';
+      nav.innerHTML = `
+        <a href="./scholar_hub.html" class="px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] font-semibold shrink-0">⌂ Hub 總覽</a>
+        <span class="text-[var(--muted-foreground)]">|</span>
+        ${platforms.map(p => {
+          const active = p.id === cur;
+          const shortName = p.name.replace(/^ScholarFlow\s*/, '');
+          return `<a href="./${p.file}" class="px-2.5 py-1 rounded-md border shrink-0 transition-colors ${active ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-semibold' : 'bg-[var(--card)] border-[var(--border)] hover:border-[var(--primary)]'}">${shortName}</a>`;
+        }).join('')}
+      `;
+    }
+    renderSwitcher();
+    window.addEventListener('storage', e => { if (e.key === REG_KEY) renderSwitcher(); });
+  })();
+  </script>
+
+  <script>
+  (function () {
+    'use strict';
+
+    const STORAGE_KEY = 'scholarflow_state_v2';
+    const ACTIVITY_KEY = 'scholarflow_activity_v1';
+    const FOCUS_LOG_KEY = 'scholarflow_focus_log_v1';
+    const WINS_KEY = 'scholarflow_wins_v1';
+    const INBOX_KEY = 'scholarflow_inbox_v1';
+    const HABIT_LOG_KEY = 'scholarflow_habit_log_v1';
+
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const uid = (p = 'hb') => `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+    const readJson = (k, fb) => { try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : fb; } catch { return fb; } };
+    const writeJson = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+
+    function countWords(text) {
+      const s = String(text || '').trim();
+      if (!s) return 0;
+      const cjk = (s.match(/[\u4e00-\u9fff\u3400-\u4dbf]/g) || []).length;
+      const latin = (s.replace(/[\u4e00-\u9fff\u3400-\u4dbf]/g, ' ').match(/[A-Za-z0-9_'-]+/g) || []).length;
+      return cjk + latin;
+    }
+
+    function dateKey(ts) {
+      const d = new Date(ts);
+      if (isNaN(d.getTime())) return '';
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function parseTs(val) {
+      if (!val) return 0;
+      if (typeof val === 'number') return val;
+      const t = Date.parse(val);
+      return Number.isFinite(t) ? t : 0;
+    }
+
+    function toast(msg, type = 'info') {
+      const root = document.getElementById('toast-root');
+      if (!root) return;
+      const d = document.createElement('div');
+      d.className = `pointer-events-auto px-3 py-1.5 rounded-lg bg-[var(--card)] border ${type === 'success' ? 'border-[var(--success)]' : 'border-[var(--primary)]'} shadow-lg text-xs`;
+      d.textContent = msg;
+      root.appendChild(d);
+      setTimeout(() => { d.style.opacity = '0'; d.style.transition = 'opacity 180ms'; setTimeout(() => d.remove(), 200); }, 2200);
+    }
+
+    let ui = { range: '30', topicId: 'all' };
+
+    function classifyEventCategory(src, text) {
+      const s = `${src || ''} ${text || ''}`.toLowerCase();
+      if (/寫作|段落|初稿|draft|writer|manuscript|rebuttal|審稿|回覆|潤飾|revision|writing/.test(s)) return 'writing';
+      return 'research';
+    }
+
+    function classifyPlatformKey(src, text) {
+      const s = `${src || ''} ${text || ''}`.toLowerCase();
+      if (/初稿|draft|manuscript/.test(s)) return 'draft_architect';
+      if (/寫作|段落|writer|ai_writing/.test(s)) return 'writer';
+      if (/審稿|回覆|rebuttal/.test(s)) return 'rebuttal_studio';
+      if (/pdf/.test(s)) return 'pdf_reader';
+      if (/白板|sketch|草圖/.test(s)) return 'sketch_board';
+      if (/文獻|論文|workbench|doi|zotero|精讀/.test(s)) return 'workbench';
+      return 'project_manager';
+    }
+
+    function collectAnalytics() {
+      const state = readJson(STORAGE_KEY, {});
+      const activity = Array.isArray(readJson(ACTIVITY_KEY, [])) ? readJson(ACTIVITY_KEY, []) : [];
+      const focusLog = Array.isArray(readJson(FOCUS_LOG_KEY, [])) ? readJson(FOCUS_LOG_KEY, []) : [];
+      const wins = Array.isArray(readJson(WINS_KEY, [])) ? readJson(WINS_KEY, []) : [];
+      const inbox = Array.isArray(readJson(INBOX_KEY, [])) ? readJson(INBOX_KEY, []) : [];
+      const habitLog = Array.isArray(readJson(HABIT_LOG_KEY, [])) ? readJson(HABIT_LOG_KEY, []) : [];
+
+      const allTopics = Array.isArray(state.topics) ? state.topics : [];
+      const topics = ui.topicId === 'all' ? allTopics : allTopics.filter(t => t.id === ui.topicId);
+      const topicIds = new Set(topics.map(t => t.id));
+
+      const allPapers = Array.isArray(state.papers) ? state.papers : [];
+      const papers = ui.topicId === 'all' ? allPapers : allPapers.filter(p => p.topicId === ui.topicId || (Array.isArray(p.topicIds) && p.topicIds.includes(ui.topicId)));
+
+      const allManuscripts = Array.isArray(state.manuscripts) ? state.manuscripts : [];
+      const manuscripts = ui.topicId === 'all' ? allManuscripts : allManuscripts.filter(m => m.topicId === ui.topicId);
+
+      const allDocs = Array.isArray(state.docs) ? state.docs : [];
+      const docs = ui.topicId === 'all' ? allDocs : allDocs.filter(d => !d.topicId || d.topicId === ui.topicId);
+
+      const boards = Array.isArray(state.boards) ? state.boards : [];
+      const rebuttals = Array.isArray(state.rebuttals) ? state.rebuttals : [];
+
+      // Cutoff timestamp for time range filter
+      const now = Date.now();
+      const rangeDays = ui.range === 'all' ? 3650 : Number(ui.range || 30);
+      const cutoff = ui.range === 'all' ? 0 : now - rangeDays * 86400000;
+
+      // Unified timeline events (for research count, writing count, heatmap, trend, hourly, weekday)
+      const events = [];
+
+      // 1. Manual habit check-ins (highest fidelity)
+      habitLog.forEach(h => {
+        if (ui.topicId !== 'all' && h.topicId && h.topicId !== ui.topicId) return;
+        const ts = parseTs(h.ts || h.date) || now;
+        const cat = (h.kind === 'writing' || h.kind === 'revision') ? 'writing' : 'research';
+        const pf = h.kind === 'writing' ? 'draft_architect' : h.kind === 'revision' ? 'rebuttal_studio' : h.kind === 'analysis' ? 'project_manager' : 'workbench';
+        events.push({
+          id: h.id,
+          ts,
+          category: cat,
+          platform: pf,
+          minutes: Number(h.minutes) || 0,
+          words: Number(h.words) || 0,
+          title: h.note || (h.kind === 'writing' ? '論文撰寫打卡' : h.kind === 'revision' ? '潤飾與審稿回覆打卡' : h.kind === 'analysis' ? '實驗與資料分析打卡' : '文獻與研究推進打卡'),
+          source: '手動打卡',
+          manual: true
+        });
+      });
+
+      // 2. Focus Pomodoro sessions
+      focusLog.forEach(f => {
+        const ts = parseTs(f.ts || f.endedAt || f.date);
+        if (!ts) return;
+        const cat = classifyEventCategory('focus', f.label || f.task || '');
+        events.push({
+          id: f.id || uid('fl'),
+          ts,
+          category: cat,
+          platform: classifyPlatformKey(f.platform, f.label || f.task || ''),
+          minutes: Number(f.minutes || f.mins || 25),
+          words: 0,
+          title: f.label || f.task || '深度工作番茄鐘',
+          source: '番茄鐘專注',
+          manual: false
+        });
+      });
+
+      // 3. Cross-platform activity log
+      activity.forEach(a => {
+        const ts = parseTs(a.ts);
+        if (!ts) return;
+        events.push({
+          id: a.id || uid('ac'),
+          ts,
+          category: classifyEventCategory(a.source, a.summary),
+          platform: classifyPlatformKey(a.source, a.summary),
+          minutes: 10,
+          words: 0,
+          title: a.summary || '跨平台研究更新',
+          source: a.source || 'ScholarFlow',
+          manual: false
+        });
+      });
+
+      // 4. Wins log
+      wins.forEach(w => {
+        const ts = parseTs(w.ts);
+        if (!ts) return;
+        events.push({
+          id: w.id || uid('wn'),
+          ts,
+          category: classifyEventCategory(w.kind, w.text),
+          platform: classifyPlatformKey(w.kind, w.text),
+          minutes: 15,
+          words: 0,
+          title: `🌟 ${w.text || '達成研究小勝利'}`,
+          source: '小勝利里程碑',
+          manual: false
+        });
+      });
+
+      // 5. Structural artifacts with timestamps (fallback/enrichment so first-time users immediately see real data!)
+      papers.forEach(p => {
+        const ts = parseTs(p.readAt || p.updatedAt || p.addedAt);
+        if (ts) {
+          events.push({
+            id: `p_${p.id}`,
+            ts,
+            category: 'research',
+            platform: 'workbench',
+            minutes: p.status === '已精讀' ? 35 : 10,
+            words: 0,
+            title: `${p.status === '已精讀' ? '精讀文獻' : '收錄文獻'}：${p.title || '未命名論文'}`,
+            source: '文獻工作台',
+            manual: false,
+            synthetic: true
+          });
+        }
+      });
+
+      topics.forEach(t => {
+        (t.experiments || []).forEach(ex => {
+          const ts = parseTs(ex.date || ex.updatedAt);
+          if (ts) {
+            events.push({
+              id: `ex_${ex.id || ex.name}`,
+              ts,
+              category: 'research',
+              platform: 'project_manager',
+              minutes: 40,
+              words: 0,
+              title: `實驗紀錄：${ex.name || ex.title || '研究實驗'}`,
+              source: '研究專案',
+              manual: false,
+              synthetic: true
+            });
+          }
+        });
+      });
+
+      manuscripts.forEach(m => {
+        const ts = parseTs(m.updatedAt || m.createdAt);
+        if (ts) {
+          events.push({
+            id: `ms_${m.id}`,
+            ts,
+            category: 'writing',
+            platform: 'draft_architect',
+            minutes: 30,
+            words: 0,
+            title: `初稿架構：${m.title || '未命名初稿'}`,
+            source: '初稿架構台',
+            manual: false,
+            synthetic: true
+          });
+        }
+      });
+
+      docs.forEach(d => {
+        const ts = parseTs(d.updatedAt || d.createdAt);
+        if (ts) {
+          events.push({
+            id: `doc_${d.id}`,
+            ts,
+            category: 'writing',
+            platform: 'writer',
+            minutes: 25,
+            words: countWords(d.text),
+            title: `段落寫作：${d.label || d.title || '學術段落'}`,
+            source: 'AI 寫作台',
+            manual: false,
+            synthetic: true
+          });
+        }
+      });
+
+      // Deduplicate closely overlapping synthetic events if needed, sort newest first
+      events.sort((a, b) => b.ts - a.ts);
+      const rangedEvents = events.filter(ev => ev.ts >= cutoff);
+
+      // Core counts
+      const researchCount = rangedEvents.filter(e => e.category === 'research').length;
+      const writingCount = rangedEvents.filter(e => e.category === 'writing').length;
+
+      // Total academic words across Draft Architect + AI Writing Studio + Manual writing logs
+      let draftWords = 0, draftSections = 0, draftParas = 0, citedParas = 0;
+      manuscripts.forEach(m => {
+        (m.sections || []).forEach(sec => {
+          draftSections++;
+          (sec.paragraphs || []).forEach(pa => {
+            draftParas++;
+            const txt = pa.text || pa.body || '';
+            draftWords += countWords(txt);
+            if ((Array.isArray(pa.citations) && pa.citations.length) || /\([A-Z][a-z]+.*?\d{4}\)|\[\d+\]/.test(txt)) citedParas++;
+          });
+        });
+      });
+      let writerWords = 0;
+      docs.forEach(d => {
+        const txt = d.text || '';
+        writerWords += countWords(txt);
+        if (/\([A-Z][a-z]+.*?\d{4}\)|\[\d+\]/.test(txt)) citedParas++;
+      });
+      const loggedWords = habitLog.filter(h => (parseTs(h.ts || h.date) || 0) >= cutoff).reduce((acc, h) => acc + (Number(h.words) || 0), 0);
+      const totalWords = draftWords + writerWords + loggedWords;
+
+      // Focus minutes (real pomodoro + manual habit check-ins in range)
+      const focusMinutes = focusLog.filter(f => parseTs(f.ts || f.endedAt || f.date) >= cutoff).reduce((acc, f) => acc + (Number(f.minutes || f.mins || 25)), 0)
+        + habitLog.filter(h => parseTs(h.ts || h.date) >= cutoff).reduce((acc, h) => acc + (Number(h.minutes) || 0), 0);
+
+      // Papers & extracts
+      const readPapers = papers.filter(p => p.status === '已精讀' || p.status === 'read').length;
+      const gapPapers = papers.filter(p => (p.gap && p.gap.trim()) || (p.extract && (p.extract.gap || p.extract.finding))).length;
+      const doiPapers = papers.filter(p => p.doi && String(p.doi).trim()).length;
+
+      // Methods, experiments, milestones, journals, rebuttals
+      let totalMilestones = 0, doneMilestones = 0, totalMethodNodes = 0, totalExperiments = 0, totalResources = 0, totalJournals = 0;
+      topics.forEach(t => {
+        const ms = Array.isArray(t.milestones) ? t.milestones : [];
+        totalMilestones += ms.length;
+        doneMilestones += ms.filter(m => m.done || m.status === 'done' || m.status === '已完成').length;
+        totalMethodNodes += (t.methodNodes || t.nodes || []).length;
+        totalExperiments += (t.experiments || []).length;
+        totalResources += (t.resources || []).length;
+        totalJournals += (t.journals || []).length;
+      });
+      let totalRebuttals = 0, resolvedRebuttals = 0;
+      rebuttals.forEach(r => {
+        const items = Array.isArray(r.items) ? r.items : [r];
+        items.forEach(it => {
+          totalRebuttals++;
+          if (it.status === 'resolved' || it.status === '已完成' || it.reply) resolvedRebuttals++;
+        });
+      });
+
+      // Active days & streak (using all events across history)
+      const dayMap = new Map();
+      events.forEach(ev => {
+        const dk = dateKey(ev.ts);
+        if (!dk) return;
+        const cur = dayMap.get(dk) || { research: 0, writing: 0, minutes: 0, total: 0 };
+        if (ev.category === 'writing') cur.writing++; else cur.research++;
+        cur.minutes += ev.minutes || 0;
+        cur.total++;
+        dayMap.set(dk, cur);
+      });
+
+      // Current streak & longest streak
+      let curStreak = 0;
+      const todayD = new Date();
+      todayD.setHours(12, 0, 0, 0);
+      for (let i = 0; i < 365; i++) {
+        const dk = dateKey(todayD.getTime() - i * 86400000);
+        if (dayMap.has(dk)) curStreak++;
+        else if (i === 0) continue; // allow today not yet logged if yesterday active
+        else break;
+      }
+      const sortedDays = Array.from(dayMap.keys()).sort();
+      let bestStreak = 0, run = 0, prevMs = 0;
+      sortedDays.forEach(dk => {
+        const ms = Date.parse(dk + 'T12:00:00');
+        if (prevMs && Math.round((ms - prevMs) / 86400000) === 1) run++;
+        else run = 1;
+        if (run > bestStreak) bestStreak = run;
+        prevMs = ms;
+      });
+      const activeLast30 = (() => {
+        let c = 0;
+        for (let i = 0; i < 30; i++) {
+          if (dayMap.has(dateKey(todayD.getTime() - i * 86400000))) c++;
+        }
+        return c;
+      })();
+
+      // Inbox clear rate
+      const inboxTotal = inbox.length;
+      const inboxDone = inbox.filter(x => x.processed).length;
+      const inboxRate = inboxTotal ? inboxDone / inboxTotal : 1;
+
+      // Six-Dimension PhD Research Capability Scores (0-100)
+      const clamp = v => Math.max(8, Math.min(100, Math.round(v)));
+      const dimLiterature = clamp(Math.min(50, papers.length * 4.5) + (papers.length ? (readPapers / papers.length) * 35 : 0) + (papers.length ? (doiPapers / papers.length) * 15 : 0));
+      const dimCritical = clamp((papers.length ? (gapPapers / papers.length) * 60 : 12) + Math.min(40, gapPapers * 6));
+      const dimMethod = clamp(Math.min(40, totalMethodNodes * 5) + Math.min(35, totalExperiments * 9) + Math.min(25, totalResources * 4));
+      const dimWriting = clamp(Math.min(45, (totalWords / 3500) * 45) + Math.min(30, (draftParas + docs.length) * 3.5) + Math.min(25, manuscripts.length * 12));
+      const dimRigor = clamp((draftParas + docs.length ? (citedParas / Math.max(1, draftParas + docs.length)) * 45 : 15) + Math.min(30, totalJournals * 10) + (totalRebuttals ? (resolvedRebuttals / totalRebuttals) * 25 : 15));
+      const dimHabit = clamp(Math.min(45, (activeLast30 / 18) * 45) + Math.min(25, curStreak * 4) + Math.min(20, (focusMinutes / 300) * 20) + inboxRate * 10);
+
+      const dimensions = [
+        { key: 'lit', label: '文獻洞察力', score: dimLiterature, color: 'var(--chart-1)', detail: `收錄 ${papers.length} 篇 · 已精讀 ${readPapers} 篇`, href: './scholar_workbench.html', action: '去精讀文獻' },
+        { key: 'crit', label: '批判與缺口提煉', score: dimCritical, color: 'var(--chart-4)', detail: `已提煉缺口／要點 ${gapPapers} 篇`, href: './pdf_reader.html', action: '去提煉要點' },
+        { key: 'meth', label: '方法與實驗力', score: dimMethod, color: 'var(--chart-5)', detail: `${totalMethodNodes} 方法節點 · ${totalExperiments} 實驗 · ${totalResources} 資源`, href: './project_manager.html', action: '推進方法實驗' },
+        { key: 'writ', label: '初稿與寫作力', score: dimWriting, color: 'var(--chart-2)', detail: `${manuscripts.length} 初稿 · ${docs.length} 段落 · ${totalWords.toLocaleString()} 字`, href: './draft_architect.html', action: '開啟初稿架構' },
+        { key: 'rigo', label: '引用與投稿規範', score: dimRigor, color: 'var(--chart-3)', detail: `${citedParas} 段含引用 · ${totalJournals} 目標期刊 · ${resolvedRebuttals}/${totalRebuttals} 審稿`, href: './rebuttal_studio.html', action: '檢核引用審稿' },
+        { key: 'habi', label: '專注與研究節律', score: dimHabit, color: 'var(--chart-6)', detail: `近 30 天活躍 ${activeLast30} 天 · 連續 ${curStreak} 天 · 專注 ${focusMinutes} 分`, href: '#log', action: '立即打卡紀錄' }
+      ];
+      const overallScore = Math.round(dimensions.reduce((a, d) => a + d.score, 0) / dimensions.length);
+
+      // Weekly trend (8 weeks)
+      const weeks = [];
+      for (let w = 7; w >= 0; w--) {
+        const endMs = todayD.getTime() - w * 7 * 86400000 + 43200000;
+        const startMs = endMs - 7 * 86400000;
+        let res = 0, wri = 0;
+        events.forEach(ev => {
+          if (ev.ts >= startMs && ev.ts < endMs) {
+            if (ev.category === 'writing') wri++; else res++;
+          }
+        });
+        const ld = new Date(startMs + 86400000);
+        weeks.push({ label: `${ld.getMonth() + 1}/${ld.getDate()}`, research: res, writing: wri });
+      }
+
+      // 24-hour & weekday distribution (within selected range)
+      const hours = new Array(24).fill(0);
+      const weekdays = new Array(7).fill(0); // 0=Mon..6=Sun
+      rangedEvents.forEach(ev => {
+        const d = new Date(ev.ts);
+        if (isNaN(d.getTime())) return;
+        hours[d.getHours()]++;
+        const wd = (d.getDay() + 6) % 7;
+        weekdays[wd]++;
+      });
+
+      // Platform effort distribution (events + structural weight)
+      const pfMeta = [
+        { id: 'project_manager', label: '研究專案', color: 'var(--chart-5)', count: totalMilestones + totalMethodNodes + totalExperiments },
+        { id: 'workbench', label: '文獻工作台', color: 'var(--chart-1)', count: papers.length },
+        { id: 'draft_architect', label: '論文初稿架構', color: 'var(--chart-2)', count: draftParas + manuscripts.length * 2 },
+        { id: 'writer', label: 'AI 段落寫作', color: 'var(--chart-3)', count: docs.length * 2 },
+        { id: 'rebuttal_studio', label: '審稿回覆', color: 'var(--chart-4)', count: totalRebuttals * 2 },
+        { id: 'sketch_board', label: '自由白板', color: 'var(--chart-6)', count: boards.reduce((a, b) => a + ((b.elements || []).length ? 1 : 0), 0) * 2 }
+      ];
+      rangedEvents.forEach(ev => {
+        const m = pfMeta.find(x => x.id === ev.platform);
+        if (m) m.count += 1;
+      });
+
+      // Project health comparison
+      const projectHealth = allTopics.map(t => {
+        const ms = Array.isArray(t.milestones) ? t.milestones : [];
+        const msDone = ms.filter(m => m.done || m.status === 'done' || m.status === '已完成').length;
+        const msPct = ms.length ? msDone / ms.length : 0;
+        const pCount = allPapers.filter(p => p.topicId === t.id || (Array.isArray(p.topicIds) && p.topicIds.includes(t.id))).length;
+        const exCount = (t.experiments || []).length;
+        const mnCount = (t.methodNodes || t.nodes || []).length;
+        const mWords = allManuscripts.filter(m => m.topicId === t.id).reduce((acc, m) => acc + (m.sections || []).reduce((sa, s) => sa + (s.paragraphs || []).reduce((pa, p) => pa + countWords(p.text || p.body), 0), 0), 0);
+        const health = clamp(msPct * 40 + Math.min(20, pCount * 4) + Math.min(20, (exCount + mnCount) * 3) + Math.min(20, (mWords / 1500) * 20));
+        return { id: t.id, title: t.title || '未命名專案', stage: t.stage || '', msDone, msTotal: ms.length, pCount, exCount, mWords, health };
+      }).sort((a, b) => b.health - a.health);
+
+      return {
+        allTopics,
+        researchCount,
+        writingCount,
+        totalWords,
+        papersTotal: papers.length,
+        readPapers,
+        gapPapers,
+        focusMinutes,
+        curStreak,
+        bestStreak,
+        activeLast30,
+        winsCount: wins.filter(w => parseTs(w.ts) >= cutoff).length,
+        dimensions,
+        overallScore,
+        dayMap,
+        weeks,
+        hours,
+        weekdays,
+        pfMeta,
+        projectHealth,
+        recentEvents: rangedEvents.slice(0, 30)
+      };
+    }
+
+    function renderTopicSelect(allTopics) {
+      const sel = document.getElementById('as-topic-filter');
+      const logSel = document.getElementById('log-topic');
+      if (sel) {
+        const cur = ui.topicId;
+        sel.innerHTML = `<option value="all">全部研究專案（${allTopics.length}）</option>` +
+          allTopics.map(t => `<option value="${esc(t.id)}">${esc(t.title || '未命名專案')}</option>`).join('');
+        sel.value = allTopics.some(t => t.id === cur) ? cur : 'all';
+      }
+      if (logSel) {
+        logSel.innerHTML = `<option value="">（不指定專案）</option>` +
+          allTopics.map(t => `<option value="${esc(t.id)}">${esc(t.title || '未命名專案')}</option>`).join('');
+      }
+    }
+
+    function renderKpis(d) {
+      const stageLabel = d.overallScore >= 80 ? '🏆 博士衝刺巔峰' : d.overallScore >= 60 ? '🚀 穩健推進期' : d.overallScore >= 40 ? '🌱 穩步累積期' : '✨ 啟航建立習慣';
+      const badge = document.getElementById('as-stage-badge');
+      if (badge) badge.textContent = stageLabel;
+
+      const cards = [
+        { icon: '🔬', label: '研究行動次數', value: d.researchCount, sub: `精讀 ${d.readPapers} 篇 · 缺口 ${d.gapPapers}`, accent: 'var(--chart-1)' },
+        { icon: '✍️', label: '寫作推進次數', value: d.writingCount, sub: `研究/寫作比 ${d.writingCount ? (d.researchCount / d.writingCount).toFixed(1) : d.researchCount}:1`, accent: 'var(--chart-2)' },
+        { icon: '📝', label: '累計學術字數', value: d.totalWords.toLocaleString(), sub: '初稿架構＋AI 寫作＋打卡', accent: 'var(--chart-5)' },
+        { icon: '📚', label: '文獻精讀覆蓋', value: `${d.readPapers}/${d.papersTotal}`, sub: d.papersTotal ? `精讀率 ${Math.round((d.readPapers / d.papersTotal) * 100)}%` : '尚未收錄文獻', accent: 'var(--chart-4)' },
+        { icon: '🍅', label: '深度專注時長', value: d.focusMinutes >= 60 ? `${(d.focusMinutes / 60).toFixed(1)}h` : `${d.focusMinutes}m`, sub: `累計 ${d.focusMinutes} 分鐘`, accent: 'var(--chart-3)' },
+        { icon: '🔥', label: '連續研究天數', value: `${d.curStreak} 天`, sub: `歷史最長 ${d.bestStreak} 天 · 近30天活躍 ${d.activeLast30} 天`, accent: 'var(--success)' }
+      ];
+      const grid = document.getElementById('as-kpi-grid');
+      grid.innerHTML = cards.map(c => `
+        <div class="sf-card p-3.5 flex flex-col justify-between gap-1.5">
+          <div class="flex items-center justify-between text-[11px] text-[var(--muted-foreground)]">
+            <span class="font-medium">${c.icon} ${c.label}</span>
+            <span class="w-2 h-2 rounded-full" style="background:${c.accent}"></span>
+          </div>
+          <div class="text-2xl font-extrabold mono-num tracking-tight">${esc(c.value)}</div>
+          <div class="text-[11px] text-[var(--muted-foreground)] truncate" title="${esc(c.sub)}">${esc(c.sub)}</div>
+        </div>
+      `).join('');
+    }
+
+    function renderRadarAndDiagnostics(d) {
+      document.getElementById('as-overall-score').textContent = `${d.overallScore}`;
+
+      // Pure SVG 6-axis radar chart
+      const cx = 160, cy = 138, maxR = 94;
+      const dims = d.dimensions;
+      const n = dims.length;
+      const ptAt = (i, ratio) => {
+        const ang = -Math.PI / 2 + (i * Math.PI * 2) / n;
+        return [cx + Math.cos(ang) * maxR * ratio, cy + Math.sin(ang) * maxR * ratio];
+      };
+      const rings = [0.25, 0.5, 0.75, 1].map(r => {
+        const pts = dims.map((_, i) => ptAt(i, r).map(v => v.toFixed(1)).join(',')).join(' ');
+        return `<polygon points="${pts}" fill="none" stroke="var(--border)" stroke-width="1" stroke-dasharray="${r === 1 ? '' : '3 3'}" />`;
+      }).join('');
+      const axes = dims.map((dim, i) => {
+        const [x2, y2] = ptAt(i, 1);
+        const [lx, ly] = ptAt(i, 1.24);
+        const anchor = Math.abs(lx - cx) < 12 ? 'middle' : lx > cx ? 'start' : 'end';
+        return `
+          <line x1="${cx}" y1="${cy}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="var(--border)" stroke-width="1" />
+          <text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}" dominant-baseline="middle" fill="var(--foreground)" font-size="11" font-weight="600">${esc(dim.label)}</text>
+        `;
+      }).join('');
+      const dataPts = dims.map((dim, i) => ptAt(i, dim.score / 100));
+      const polyStr = dataPts.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
+      const dots = dataPts.map((p, i) => `
+        <circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="4.2" fill="var(--primary)" stroke="var(--card)" stroke-width="1.8">
+          <title>${esc(dims[i].label)}：${dims[i].score} 分</title>
+        </circle>
+      `).join('');
+
+      document.getElementById('as-radar-wrap').innerHTML = `
+        <svg viewBox="0 0 320 276" class="w-full max-w-[340px] h-auto overflow-visible">
+          ${rings}
+          ${axes}
+          <polygon points="${polyStr}" fill="var(--primary)" fill-opacity="0.22" stroke="var(--primary)" stroke-width="2.2" stroke-linejoin="round" />
+          ${dots}
+          <text x="${cx}" y="${cy - maxR * 0.5 - 3}" text-anchor="middle" fill="var(--muted-foreground)" font-size="9">50</text>
+          <text x="${cx}" y="${cy - maxR - 4}" text-anchor="middle" fill="var(--muted-foreground)" font-size="9">100</text>
+        </svg>
+      `;
+
+      // Input / Output Balance pill
+      const bal = document.getElementById('as-balance-pill');
+      if (bal) {
+        if (d.researchCount === 0 && d.writingCount === 0) {
+          bal.textContent = '🌱 剛開始累積紀錄';
+        } else if (d.writingCount === 0 && d.researchCount >= 3) {
+          bal.textContent = '⚠️ 偏重輸入，建議啟動初稿寫作';
+        } else if (d.researchCount > d.writingCount * 3) {
+          bal.textContent = '📖 閱讀累積多於產出，可轉化寫作';
+        } else if (d.writingCount > d.researchCount * 2.5) {
+          bal.textContent = '✍️ 高度寫作衝刺期';
+        } else {
+          bal.textContent = '✅ 研究輸入與寫作輸出均衡';
+        }
+      }
+
+      // Dimension progress bars
+      document.getElementById('as-dim-bars').innerHTML = dims.map(dim => `
+        <div class="space-y-1">
+          <div class="flex items-center justify-between text-xs gap-2">
+            <span class="font-semibold">${esc(dim.label)}</span>
+            <span class="text-[11px] text-[var(--muted-foreground)] truncate flex-1 text-right">${esc(dim.detail)}</span>
+            <span class="mono-num font-bold w-10 text-right" style="color:${dim.color}">${dim.score}分</span>
+          </div>
+          <div class="h-2 rounded-full bg-[var(--content)] overflow-hidden">
+            <div class="h-full rounded-full transition-all duration-300" style="width:${dim.score}%; background:${dim.color}"></div>
+          </div>
+        </div>
+      `).join('');
+
+      // Lowest 2 dimensions prescription
+      const weakest = [...dims].sort((a, b) => a.score - b.score).slice(0, 2);
+      const presEl = document.getElementById('as-prescriptions');
+      presEl.innerHTML = `
+        <div class="font-bold text-xs flex items-center gap-1.5">🎯 本週自我檢核優先提升建議</div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          ${weakest.map(w => `
+            <div class="p-2.5 rounded-xl bg-[var(--card)] border border-[var(--border)] flex items-center justify-between gap-2 text-xs">
+              <div class="min-w-0">
+                <div class="font-semibold truncate">${esc(w.label)}（${w.score} 分）</div>
+                <div class="text-[11px] text-[var(--muted-foreground)] truncate">${esc(w.detail)}</div>
+              </div>
+              ${w.href === '#log'
+                ? `<button type="button" data-as-open-log="1" class="px-2.5 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium shrink-0 text-[11px]">${esc(w.action)}</button>`
+                : `<a href="${esc(w.href)}" class="px-2.5 py-1 rounded-lg border border-[var(--primary)] text-[var(--link)] hover:bg-[var(--content)] font-medium shrink-0 text-[11px]">${esc(w.action)} →</a>`}
+            </div>
+          `).join('')}
+        </div>
+      `;
+      presEl.querySelectorAll('[data-as-open-log]').forEach(b => b.addEventListener('click', openLogModal));
+    }
+
+    function renderHeatmap(d) {
+      // 12 weeks = 84 days ending today, aligned to Monday..Sunday rows
+      const today = new Date();
+      today.setHours(12, 0, 0, 0);
+      const todayWd = (today.getDay() + 6) % 7; // 0=Mon..6=Sun
+      const totalCols = 13;
+      const startDate = new Date(today.getTime() - ((totalCols - 1) * 7 + todayWd) * 86400000);
+
+      const cellSize = 15, gap = 4, leftPad = 28, topPad = 20;
+      const W = leftPad + totalCols * (cellSize + gap) + 8;
+      const H = topPad + 7 * (cellSize + gap) + 6;
+      const dayLabels = ['一', '二', '三', '四', '五', '六', '日'];
+
+      const maxTotal = Math.max(4, ...Array.from(d.dayMap.values()).map(v => v.total));
+      const fillFor = count => {
+        if (!count) return 'var(--content)';
+        const r = count / maxTotal;
+        if (r < 0.28) return 'color-mix(in srgb, var(--chart-1) 30%, var(--content))';
+        if (r < 0.56) return 'color-mix(in srgb, var(--chart-1) 55%, var(--content))';
+        if (r < 0.82) return 'color-mix(in srgb, var(--chart-1) 80%, var(--content))';
+        return 'var(--chart-1)';
+      };
+
+      let cellsSvg = '';
+      let monthLabelsSvg = '';
+      let lastMonth = -1;
+
+      for (let col = 0; col < totalCols; col++) {
+        const colDate = new Date(startDate.getTime() + col * 7 * 86400000);
+        if (colDate.getMonth() !== lastMonth) {
+          lastMonth = colDate.getMonth();
+          const mx = leftPad + col * (cellSize + gap);
+          monthLabelsSvg += `<text x="${mx}" y="12" fill="var(--muted-foreground)" font-size="10">${colDate.getMonth() + 1}月</text>`;
+        }
+        for (let row = 0; row < 7; row++) {
+          const cur = new Date(startDate.getTime() + (col * 7 + row) * 86400000);
+          if (cur.getTime() > today.getTime() + 3600000) continue;
+          const dk = dateKey(cur.getTime());
+          const info = d.dayMap.get(dk) || { research: 0, writing: 0, minutes: 0, total: 0 };
+          const x = leftPad + col * (cellSize + gap);
+          const y = topPad + row * (cellSize + gap);
+          const tip = `${dk}｜總行動 ${info.total} 次（研究 ${info.research} · 寫作 ${info.writing} · 約 ${info.minutes} 分）`;
+          cellsSvg += `<rect class="hm-cell" data-hm-tip="${esc(tip)}" x="${x}" y="${y}" width="${cellSize}" height="${cellSize}" rx="3" fill="${fillFor(info.total)}" stroke="var(--border)" stroke-width="0.6"><title>${esc(tip)}</title></rect>`;
+        }
+      }
+
+      const rowLabels = dayLabels.map((lb, idx) =>
+        idx % 2 === 0 ? `<text x="6" y="${topPad + idx * (cellSize + gap) + 11}" fill="var(--muted-foreground)" font-size="10">週${lb}</text>` : ''
+      ).join('');
+
+      const wrap = document.getElementById('as-heatmap-wrap');
+      wrap.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="w-full max-w-[660px] h-auto">${monthLabelsSvg}${rowLabels}${cellsSvg}</svg>`;
+      wrap.querySelectorAll('.hm-cell').forEach(cell => {
+        const show = () => {
+          const el = document.getElementById('as-heatmap-detail');
+          if (el) el.textContent = cell.getAttribute('data-hm-tip') || '';
+        };
+        cell.addEventListener('mouseenter', show);
+        cell.addEventListener('click', show);
+      });
+    }
+
+    function renderTrendChart(d) {
+      const weeks = d.weeks;
+      const W = 520, H = 200, padL = 34, padR = 16, padT = 18, padB = 30;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
+      const maxV = Math.max(4, ...weeks.flatMap(w => [w.research, w.writing]));
+      const groupW = plotW / weeks.length;
+      const barW = Math.min(18, groupW * 0.34);
+
+      const gridLines = [0, 0.25, 0.5, 0.75, 1].map(f => {
+        const y = padT + plotH * (1 - f);
+        const val = Math.round(maxV * f);
+        return `
+          <line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="var(--border)" stroke-width="0.8" stroke-dasharray="${f === 0 ? '' : '3 3'}" />
+          <text x="${padL - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end" fill="var(--muted-foreground)" font-size="9.5">${val}</text>
+        `;
+      }).join('');
+
+      const bars = weeks.map((w, i) => {
+        const cx = padL + i * groupW + groupW / 2;
+        const rh = (w.research / maxV) * plotH;
+        const wh = (w.writing / maxV) * plotH;
+        const ry = padT + plotH - rh;
+        const wy = padT + plotH - wh;
+        return `
+          <rect x="${(cx - barW - 2).toFixed(1)}" y="${ry.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(2, rh).toFixed(1)}" rx="3" fill="var(--chart-1)">
+            <title>${w.label} 週｜研究次數：${w.research}</title>
+          </rect>
+          <rect x="${(cx + 2).toFixed(1)}" y="${wy.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(2, wh).toFixed(1)}" rx="3" fill="var(--chart-2)">
+            <title>${w.label} 週｜寫作次數：${w.writing}</title>
+          </rect>
+          <text x="${cx.toFixed(1)}" y="${H - 10}" text-anchor="middle" fill="var(--muted-foreground)" font-size="10">${esc(w.label)}</text>
+        `;
+      }).join('');
+
+      document.getElementById('as-trend-wrap').innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto">${gridLines}${bars}</svg>`;
+    }
+
+    function renderDonut(d) {
+      const items = d.pfMeta.filter(x => x.count > 0);
+      const total = items.reduce((a, b) => a + b.count, 0);
+      const wrap = document.getElementById('as-donut-wrap');
+      if (!total) {
+        wrap.innerHTML = `<div class="w-full py-10 text-center text-xs text-[var(--muted-foreground)]">尚無平台投入資料，開始研究或點擊「+ 記錄研究／寫作」即可顯示分布。</div>`;
+        return;
+      }
+      const r = 56, cx = 74, cy = 74, C = 2 * Math.PI * r;
+      let offset = 0;
+      const segs = items.map(it => {
+        const pct = it.count / total;
+        const len = pct * C;
+        const seg = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${it.color}" stroke-width="20" stroke-dasharray="${len.toFixed(2)} ${(C - len).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 ${cx} ${cy})"><title>${esc(it.label)}：${Math.round(pct * 100)}%</title></circle>`;
+        offset += len;
+        return seg;
+      }).join('');
+
+      wrap.innerHTML = `
+        <svg viewBox="0 0 148 148" class="w-36 h-36 shrink-0">
+          <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="var(--content)" stroke-width="20" />
+          ${segs}
+          <text x="${cx}" y="${cy - 3}" text-anchor="middle" fill="var(--foreground)" font-size="16" font-weight="800">${total}</text>
+          <text x="${cx}" y="${cy + 13}" text-anchor="middle" fill="var(--muted-foreground)" font-size="10">綜合投入點</text>
+        </svg>
+        <div class="flex-1 w-full space-y-2 text-xs">
+          ${items.sort((a, b) => b.count - a.count).map(it => {
+            const pct = Math.round((it.count / total) * 100);
+            return `
+              <div class="flex items-center justify-between gap-2">
+                <span class="inline-flex items-center gap-1.5 min-w-0">
+                  <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${it.color}"></span>
+                  <span class="truncate">${esc(it.label)}</span>
+                </span>
+                <span class="mono-num font-semibold text-[var(--muted-foreground)] shrink-0">${pct}%</span>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function renderHoursAndWeekdays(d) {
+      // 24-hour golden focus chart
+      const W = 520, H = 160, padL = 26, padR = 10, padT = 14, padB = 26;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
+      const maxH = Math.max(2, ...d.hours);
+      const peakIdx = d.hours.reduce((best, v, i, arr) => v > arr[best] ? i : best, 0);
+      const hasHours = d.hours.some(v => v > 0);
+      document.getElementById('as-peak-hour').textContent = hasHours
+        ? `黃金時段：${String(peakIdx).padStart(2, '0')}:00–${String((peakIdx + 1) % 24).padStart(2, '0')}:00`
+        : '尚待累積時段資料';
+
+      const bw = plotW / 24;
+      const hBars = d.hours.map((v, h) => {
+        const bh = (v / maxH) * plotH;
+        const x = padL + h * bw + 2;
+        const y = padT + plotH - bh;
+        const isPeak = hasHours && h === peakIdx;
+        return `
+          <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(4, bw - 4).toFixed(1)}" height="${Math.max(2, bh).toFixed(1)}" rx="2.5" fill="${isPeak ? 'var(--chart-3)' : 'var(--chart-5)'}" opacity="${v ? (isPeak ? 1 : 0.72) : 0.2}">
+            <title>${String(h).padStart(2, '0')}:00｜${v} 次研究／寫作紀錄</title>
+          </rect>
+          ${h % 3 === 0 ? `<text x="${(x + (bw - 4) / 2).toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="var(--muted-foreground)" font-size="9.5">${String(h).padStart(2, '0')}</text>` : ''}
+        `;
+      }).join('');
+      document.getElementById('as-hours-wrap').innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto"><line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" stroke="var(--border)" stroke-width="1"/>${hBars}</svg>`;
+
+      // Weekday bar chart
+      const wNames = ['週一', '週二', '週三', '週四', '週五', '週六', '週日'];
+      const maxW = Math.max(2, ...d.weekdays);
+      const peakW = d.weekdays.reduce((best, v, i, arr) => v > arr[best] ? i : best, 0);
+      const hasW = d.weekdays.some(v => v > 0);
+      document.getElementById('as-peak-day').textContent = hasW ? `最強產出日：${wNames[peakW]}` : '尚待累積星期資料';
+
+      document.getElementById('as-weekday-wrap').innerHTML = `
+        <div class="space-y-2 pt-1">
+          ${d.weekdays.map((v, i) => {
+            const pct = Math.round((v / maxW) * 100);
+            const isPeak = hasW && i === peakW;
+            return `
+              <div class="flex items-center gap-2.5 text-xs">
+                <span class="w-8 shrink-0 font-medium ${isPeak ? 'text-[var(--chart-4)] font-bold' : 'text-[var(--muted-foreground)]'}">${wNames[i]}</span>
+                <div class="flex-1 h-3 rounded-full bg-[var(--content)] overflow-hidden">
+                  <div class="h-full rounded-full transition-all" style="width:${Math.max(v ? 8 : 0, pct)}%; background:${isPeak ? 'var(--chart-4)' : 'var(--chart-1)'}"></div>
+                </div>
+                <span class="mono-num w-8 text-right text-[11px] font-semibold">${v} 次</span>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function renderProjectsAndRecent(d) {
+      const pWrap = document.getElementById('as-projects-wrap');
+      if (!d.projectHealth.length) {
+        pWrap.innerHTML = `<div class="py-8 text-center text-xs text-[var(--muted-foreground)] rounded-xl border border-dashed border-[var(--border)]">尚未建立研究專案，前往「研究專案與路線圖」建立後即自動追蹤健康度。</div>`;
+      } else {
+        pWrap.innerHTML = d.projectHealth.map(p => `
+          <div class="p-3 rounded-xl border border-[var(--border)] bg-[var(--background)] space-y-1.5">
+            <div class="flex items-center justify-between gap-2 text-xs">
+              <span class="font-bold truncate">${esc(p.title)}</span>
+              <span class="mono-num font-bold shrink-0 ${p.health >= 70 ? 'text-[var(--success)]' : p.health >= 45 ? 'text-[var(--primary)]' : 'text-[var(--warning)]'}">${p.health}%</span>
+            </div>
+            <div class="h-2 rounded-full bg-[var(--content)] overflow-hidden">
+              <div class="h-full rounded-full" style="width:${p.health}%; background:${p.health >= 70 ? 'var(--success)' : p.health >= 45 ? 'var(--primary)' : 'var(--warning)'}"></div>
+            </div>
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[var(--muted-foreground)] mono-num">
+              <span>里程碑 ${p.msDone}/${p.msTotal}</span>
+              <span>文獻 ${p.pCount} 篇</span>
+              <span>實驗 ${p.exCount} 筆</span>
+              <span>初稿 ${p.mWords.toLocaleString()} 字</span>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      const rWrap = document.getElementById('as-recent-wrap');
+      if (!d.recentEvents.length) {
+        rWrap.innerHTML = `<div class="py-8 text-center text-xs text-[var(--muted-foreground)] rounded-xl border border-dashed border-[var(--border)]">此時間範圍內尚無活動紀錄，可點擊「+ 補記一筆」記錄你的線下閱讀或寫作！</div>`;
+      } else {
+        rWrap.innerHTML = d.recentEvents.map(ev => `
+          <div class="px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)] flex items-center justify-between gap-2 text-xs">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5">
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0" style="background:color-mix(in srgb, ${ev.category === 'writing' ? 'var(--chart-2)' : 'var(--chart-1)'} 16%, var(--content)); color:${ev.category === 'writing' ? 'var(--chart-2)' : 'var(--chart-1)'}">${ev.category === 'writing' ? '✍️ 寫作' : '🔬 研究'}</span>
+                <span class="font-medium truncate">${esc(ev.title)}</span>
+              </div>
+              <div class="text-[11px] text-[var(--muted-foreground)] mono-num mt-0.5">
+                ${new Date(ev.ts).toLocaleString('zh-TW', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })} · ${esc(ev.source)}${ev.minutes ? ` · ${ev.minutes} 分` : ''}${ev.words ? ` · ${ev.words} 字` : ''}
+              </div>
+            </div>
+            ${ev.manual ? `<button type="button" data-del-log="${esc(ev.id)}" title="刪除此手動紀錄" class="px-1.5 py-0.5 text-[var(--muted-foreground)] hover:text-[var(--destructive)] shrink-0">✕</button>` : ''}
+          </div>
+        `).join('');
+        rWrap.querySelectorAll('[data-del-log]').forEach(btn => btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-del-log');
+          const list = readJson(HABIT_LOG_KEY, []).filter(x => x.id !== id);
+          writeJson(HABIT_LOG_KEY, list);
+          toast('已刪除手動打卡紀錄');
+          renderAll();
+        }));
+      }
+    }
+
+    function buildSelfCheckMarkdown(d) {
+      const todayStr = new Date().toISOString().slice(0, 10);
+      const rangeText = ui.range === 'all' ? '全部歷史' : `近 ${ui.range} 天`;
+      return [
+        `# ScholarFlow 博士研究自我檢核報告（${todayStr}）`,
+        ``,
+        `- **統計區間**：${rangeText}`,
+        `- **六維綜合能力指數**：${d.overallScore} / 100`,
+        `- **研究行動次數**：${d.researchCount} 次 ｜ **寫作推進次數**：${d.writingCount} 次`,
+        `- **累計學術字數**：${d.totalWords.toLocaleString()} 字`,
+        `- **文獻精讀覆蓋**：${d.readPapers} / ${d.papersTotal} 篇（缺口提煉 ${d.gapPapers} 篇）`,
+        `- **深度專注時長**：${d.focusMinutes} 分鐘（約 ${(d.focusMinutes / 60).toFixed(1)} 小時）`,
+        `- **連續研究天數**：目前 ${d.curStreak} 天（歷史最長 ${d.bestStreak} 天，近 30 天活躍 ${d.activeLast30} 天）`,
+        ``,
+        `## 一、六維博士研究能力評估`,
+        ...d.dimensions.map(dim => `- **${dim.label}**：${dim.score} / 100（${dim.detail}）`),
+        ``,
+        `## 二、跨研究專案健康度`,
+        ...(d.projectHealth.length
+          ? d.projectHealth.map(p => `- **${p.title}**：健康度 ${p.health}%（里程碑 ${p.msDone}/${p.msTotal}、文獻 ${p.pCount} 篇、實驗 ${p.exCount} 筆、初稿 ${p.mWords.toLocaleString()} 字）`)
+          : [`- 尚未建立研究專案`]),
+        ``,
+        `## 三、近期優先行動處方`,
+        ...[...d.dimensions].sort((a, b) => a.score - b.score).slice(0, 2).map((w, idx) => `${idx + 1}. 強化 **${w.label}**（目前 ${w.score} 分）：${w.detail} → 建議「${w.action}」。`)
+      ].join('\n');
+    }
+
+    function renderAll() {
+      const d = collectAnalytics();
+      renderTopicSelect(d.allTopics);
+      renderKpis(d);
+      renderRadarAndDiagnostics(d);
+      renderHeatmap(d);
+      renderTrendChart(d);
+      renderDonut(d);
+      renderHoursAndWeekdays(d);
+      renderProjectsAndRecent(d);
+    }
+
+    // Modal controls
+    const modal = document.getElementById('as-modal-backdrop');
+    function openLogModal() {
+      document.getElementById('log-date').value = dateKey(Date.now());
+      document.getElementById('log-note').value = '';
+      modal.classList.remove('hidden');
+      setTimeout(() => document.getElementById('log-note')?.focus(), 30);
+    }
+    function closeLogModal() { modal.classList.add('hidden'); }
+
+    document.getElementById('as-btn-log').addEventListener('click', openLogModal);
+    document.getElementById('as-btn-log-inline').addEventListener('click', openLogModal);
+    document.getElementById('as-modal-close').addEventListener('click', closeLogModal);
+    document.getElementById('as-modal-cancel').addEventListener('click', closeLogModal);
+    modal.addEventListener('click', e => { if (e.target === modal) closeLogModal(); });
+
+    document.getElementById('as-log-form').addEventListener('submit', e => {
+      e.preventDefault();
+      const kind = document.getElementById('log-kind').value;
+      const minutes = Math.max(1, Number(document.getElementById('log-mins').value) || 30);
+      const words = Math.max(0, Number(document.getElementById('log-words').value) || 0);
+      const dateStr = document.getElementById('log-date').value || dateKey(Date.now());
+      const topicId = document.getElementById('log-topic').value || '';
+      const note = (document.getElementById('log-note').value || '').trim();
+      const nowH = new Date();
+      const ts = Date.parse(`${dateStr}T${String(nowH.getHours()).padStart(2, '0')}:${String(nowH.getMinutes()).padStart(2, '0')}:00`) || Date.now();
+      const list = readJson(HABIT_LOG_KEY, []);
+      list.unshift({ id: uid('hb'), kind, minutes, words, date: dateStr, ts, topicId, note });
+      writeJson(HABIT_LOG_KEY, list.slice(0, 500));
+      closeLogModal();
+      toast('已記錄一次研究／寫作習慣，圖表已即時更新！', 'success');
+      renderAll();
+    });
+
+    // Export Markdown Self-Check Report
+    document.getElementById('as-btn-export').addEventListener('click', () => {
+      const md = buildSelfCheckMarkdown(collectAnalytics());
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([md], { type: 'text/markdown;charset=utf-8' }));
+      a.download = `scholarflow_self_check_${dateKey(Date.now())}.md`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+      toast('已匯出自我檢核分析報告 (.md)', 'success');
+    });
+
+    // Time range & topic filter bindings
+    document.querySelectorAll('#as-range-bar [data-range]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        ui.range = btn.getAttribute('data-range');
+        document.querySelectorAll('#as-range-bar [data-range]').forEach(b => {
+          const active = b.getAttribute('data-range') === ui.range;
+          b.className = `px-2.5 py-1 rounded-lg ${active ? 'font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]' : 'font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}`;
+        });
+        renderAll();
+      });
+    });
+
+    document.getElementById('as-topic-filter').addEventListener('change', e => {
+      ui.topicId = e.target.value || 'all';
+      renderAll();
+    });
+
+    // Cross-platform nav, keyboard forwarding & live sync
+    document.addEventListener('click', e => {
+      const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+      if (!a) return;
+      const href = a.getAttribute('href') || '';
+      if (/^\.\/[a-z0-9_]+\.html/i.test(href) && window.__SF_EMBEDDED__ && window.parent && window.parent !== window) {
+        e.preventDefault();
+        window.parent.postMessage({ type: 'sf-nav', href }, '*');
+      }
+    });
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !modal.classList.contains('hidden')) { closeLogModal(); return; }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        if (window.__SF_EMBEDDED__ && window.parent && window.parent !== window) {
+          e.preventDefault();
+          window.parent.postMessage({ type: 'sf-open-cmdk' }, '*');
+        }
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'j') {
+        if (window.__SF_EMBEDDED__ && window.parent && window.parent !== window) {
+          e.preventDefault();
+          window.parent.postMessage({ type: 'sf-open-aichat' }, '*');
+        }
+      }
+    });
+
+    window.addEventListener('storage', e => {
+      if ([STORAGE_KEY, ACTIVITY_KEY, FOCUS_LOG_KEY, WINS_KEY, INBOX_KEY, HABIT_LOG_KEY].includes(e.key)) {
+        renderAll();
+      }
+    });
+    window.addEventListener('message', e => {
+      if (e?.data?.type === 'sf-focus-topic' && e.data.topicId) {
+        ui.topicId = e.data.topicId;
+        renderAll();
+      }
+    });
+
+    renderAll();
+  })();
+  </script>
+  <script id="sf-theme-sync">
+    (function () {
+      const TK = "scholarflow_theme_v1";
+      function getT() {
+        if (window.__SF_THEME__) return window.__SF_THEME__;
+        try { const v = localStorage.getItem(TK); if (v === "light" || v === "dark") return v; } catch {}
+        return "";
+      }
+      function applyT(t) {
+        if (t === "light" || t === "dark") document.documentElement.setAttribute("data-sf-theme", t);
+        const btn = document.getElementById("sf-theme-btn");
+        if (btn) btn.textContent = (document.documentElement.getAttribute("data-sf-theme") === "dark") ? "☀ 亮色" : "☾ 暗色";
+      }
+      const initT = getT();
+      if (initT) applyT(initT);
+      window.addEventListener("message", e => {
+        if (e && e.data && e.data.type === "sf-theme") applyT(e.data.theme);
+      });
+      window.addEventListener("storage", e => {
+        if (e.key === TK && (e.newValue === "light" || e.newValue === "dark")) applyT(e.newValue);
+      });
+      function mountBtn() {
+        if (window.__SF_EMBEDDED__) return;
+        const nav = document.getElementById("sf-switcher");
+        if (!nav || document.getElementById("sf-theme-btn")) return;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.id = "sf-theme-btn";
+        btn.title = "切換亮色／暗色顯示模式";
+        btn.className = "ml-auto px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-[var(--primary)] shrink-0 cursor-pointer";
+        const cur = document.documentElement.getAttribute("data-sf-theme") || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        btn.textContent = cur === "dark" ? "☀ 亮色" : "☾ 暗色";
+        btn.addEventListener("click", () => {
+          const isDark = document.documentElement.getAttribute("data-sf-theme") === "dark" || (!document.documentElement.getAttribute("data-sf-theme") && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+          const next = isDark ? "light" : "dark";
+          try { localStorage.setItem(TK, next); } catch {}
+          applyT(next);
+        });
+        nav.appendChild(btn);
+      }
+      if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mountBtn);
+      else mountBtn();
+    })();
+  </script>
+</body>
+</html>

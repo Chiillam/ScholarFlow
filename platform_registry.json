@@ -1,0 +1,214 @@
+{
+  "schemaVersion": "1.9.6",
+  "ecosystemName": "ScholarFlow 學術研究與寫作生態系",
+  "sharedDataKey": "scholarflow_state_v2",
+  "registryStorageKey": "scholarflow_platform_registry_v1",
+  "updatedAt": "2026-12-30T04:45:00Z",
+  "platforms": [
+    {
+      "id": "project_manager",
+      "name": "ScholarFlow 研究專案與路線圖",
+      "subtitle": "Node+Edge 路線圖、可操作研究方法流程圖、實驗表與口試 Q&A",
+      "category": "文獻研究",
+      "status": "live",
+      "version": "v1.4",
+      "file": "project_manager.html",
+      "stage": "plan_track",
+      "icon": "roadmap",
+      "colorVar": "--chart-5",
+      "description": "專為教育學／教育測量／因果 AI 博士生設計：提供左側縱向 5 階段 Node+Edge 路線圖、可操作的研究方法流程圖／架構圖、實驗消融表、目標期刊、組會彙報與口試 Q&A，並聯動 Hub 接續工作與小勝利慶祝。",
+      "features": [
+        "可操作研究方法流程圖／架構圖",
+        "左側縱向 Node+Edge 路線圖",
+        "實驗表＋目標期刊與口試 Q&A"
+      ],
+      "metricKey": "topics"
+    },
+    {
+      "id": "workbench",
+      "name": "ScholarFlow 文獻研究工作台",
+      "subtitle": "DOI 自動查補、一鍵精讀流、Zotero 同步與 Related Work",
+      "category": "文獻研究",
+      "status": "live",
+      "version": "v3.5",
+      "file": "scholar_workbench.html",
+      "stage": "search_organize",
+      "icon": "library",
+      "colorVar": "--chart-1",
+      "description": "整合 Crossref / OpenAlex DOI 一鍵查補、⚡ 一鍵完成精讀流（讀完→提取→AI 歸類→自動銜接 Related Work 段落）、Zotero 雙向同步、關係圖譜＋SVG 匯出，以及要點矩陣 LaTeX 比較表。",
+      "features": [
+        "⚡ 一鍵完成精讀流至寫作台",
+        "DOI / 標題自動查補與 Zotero 同步",
+        "Related Work 合成與 LaTeX 表"
+      ],
+      "metricKey": "papers"
+    },
+    {
+      "id": "pdf_reader",
+      "name": "ScholarFlow AI PDF 精讀整理器",
+      "subtitle": "PDF 先經 AI 清洗與精讀、輸出 AI 整理版並自動輸入各平台資料",
+      "category": "資料與工具",
+      "status": "live",
+      "version": "v2.0",
+      "file": "pdf_reader.html",
+      "stage": "extract",
+      "icon": "file",
+      "colorVar": "--chart-3",
+      "description": "AI-First 學術論文精讀管線：上傳 PDF／TXT／MD 或貼上原文後，先透過 AI（外部 LLM 或內建即時語意引擎）清洗與結構化精讀，預設輸出高可讀性的「✨ AI 整理版」閱讀報告，並自動填入全部欄位，可一鍵或全自動將對應資料同步寫入文獻庫、研究專案研究資料、統一筆記/待辦中心與 AI 段落寫作台。",
+      "features": [
+        "PDF 讀取先經 AI 清洗與 4 階段精讀管線",
+        "預設輸出「✨ AI 整理版」全文導讀與金句",
+        "AI 自動填表＋跨 4 大平台同步寫入資料"
+      ],
+      "metricKey": "papers"
+    },
+    {
+      "id": "sketch_board",
+      "name": "ScholarFlow 自由白板（Excalidraw 風格）",
+      "subtitle": "手繪草圖畫布、8 向控點放大縮小圖形、多畫布與 .excalidraw 匯出",
+      "category": "資料與工具",
+      "status": "live",
+      "version": "v1.1",
+      "file": "sketch_board.html",
+      "stage": "sketch",
+      "icon": "sketch",
+      "colorVar": "--chart-6",
+      "description": "類 Excalidraw 風格的自由手繪白板：支援官方 Excalidraw 與離線手繪備援，離線畫布提供選取框 8 向縮放控點與端點拖曳放大縮小圖形（Shift 等比例）、浮動縮放／複製／圖層列、雙擊編輯文字、適應畫面縮放，並支援匯出／匯入 .excalidraw 與 PNG / SVG。",
+      "features": [
+        "8 向控點與端點拖曳放大／縮小圖形",
+        "手繪草圖筆、雙擊改字、複製與圖層管理",
+        "匯出 PNG / SVG 與 .excalidraw 互通"
+      ],
+      "metricKey": "boards"
+    },
+    {
+      "id": "draft_architect",
+      "name": "ScholarFlow 論文初稿架構台",
+      "subtitle": "論文整體章節架構、8 大期刊格式範本、自訂範本庫與參考文獻健檢",
+      "category": "寫作與潤飾",
+      "status": "live",
+      "version": "v1.1",
+      "file": "draft_architect.html",
+      "stage": "draft_build",
+      "icon": "draft_architect",
+      "colorVar": "--chart-5",
+      "description": "專為博士研究初稿建構階段打造：提供 5 種通用架構與 8 大期刊格式／風格範本（APA 7th JEM、Elsevier、Wiley、Springer、IEEE、ACM、Nature、TSSCI/CSSCI）、可自訂保存範本庫、章節樹與字數配額、MEAL 段落骨架與正文展開、多格式參考文獻健檢，並支援 Word / LaTeX / BibTeX 匯出。",
+      "features": [
+        "8 大期刊格式範本＋可自訂保存範本庫",
+        "MEAL 段落骨架與雙向連動寫作台",
+        "多格式參考文獻健檢＋Word/LaTeX 匯出"
+      ],
+      "metricKey": "manuscripts"
+    },
+    {
+      "id": "writer",
+      "name": "ScholarFlow AI 段落寫作平台",
+      "subtitle": "專注寫作、寫作卡關救援、語法檢查與 AI 味偵測",
+      "category": "寫作與潤飾",
+      "status": "live",
+      "version": "v2.3",
+      "file": "ai_writing_studio.html",
+      "stage": "write_polish",
+      "icon": "pen",
+      "colorVar": "--chart-2",
+      "description": "專注於單段學術寫作的獨立平台：內建空白 3 分鐘自動偵測「💡 寫作卡關救援」（依段落角色與文獻生成大綱與第一句）、AI 味偵測與原文標註、復原/重做、極簡專注模式與 Word/APA 7th 匯出。",
+      "features": [
+        "💡 寫作卡關救援（大綱＋第一句）",
+        "AI 味偵測與原文虛線標註",
+        "專注模式與 APA 7th / Word 匯出"
+      ],
+      "metricKey": "paragraphs"
+    },
+    {
+      "id": "rebuttal_studio",
+      "name": "ScholarFlow 期刊審稿回覆工作台",
+      "subtitle": "審稿信自動切條、語氣檢查、逐詞 Diff 與回覆信匯出",
+      "category": "寫作與潤飾",
+      "status": "live",
+      "version": "v1.2",
+      "file": "rebuttal_studio.html",
+      "stage": "submit",
+      "icon": "message",
+      "colorVar": "--chart-4",
+      "description": "管理 Major/Minor Revision 審稿意見，支援貼上審稿信自動切條、可收合意見清單、禮貌回覆範本與語氣檢查、Before/After 逐詞差異預覽、一鍵送至 AI 寫作台精修與定稿小勝利回報。",
+      "features": [
+        "審稿信自動切條與語氣檢查",
+        "逐詞修訂 Diff 與送寫作台精修",
+        "LaTeX / MD 回覆信匯出"
+      ],
+      "metricKey": "rebuttals"
+    },
+    {
+      "id": "analytics_studio",
+      "name": "ScholarFlow 研究數據與能力統計台",
+      "subtitle": "六維能力雷達圖、84 天習慣熱力圖、研究／寫作次數與黃金時段分析",
+      "category": "資料與工具",
+      "status": "live",
+      "version": "v1.0",
+      "file": "analytics_studio.html",
+      "stage": "plan_track",
+      "icon": "analytics",
+      "colorVar": "--chart-1",
+      "description": "自動彙整全平台研究行動次數、寫作推進次數、累計字數、文獻精讀與番茄鐘專注資料，以六維博士能力雷達圖、84 天習慣熱力圖、近 8 週研究 vs 寫作趨勢圖、24 小時黃金時段與星期分布、平台投入環形圖與跨專案健康度提供直觀自我檢核，並支援手動打卡與 Markdown 報告匯出。",
+      "features": [
+        "六維博士研究能力雷達圖＋改善處方",
+        "84 天習慣熱力圖＋研究/寫作趨勢對比",
+        "24 小時黃金時段分析＋手動打卡與報告匯出"
+      ],
+      "metricKey": "analytics"
+    }
+  ],
+  "plannedSlots": [],
+  "changelog": [
+    {
+      "date": "2026-12-30",
+      "version": "v2.17",
+      "summary": "三大升級：① 自由白板離線畫布全面支援點選圖形 8 向縮放控點與線段端點拖曳放大／縮小（Shift 等比）、浮動縮放／複製／圖層列與雙擊改字；② 新增「研究數據與能力統計台（analytics_studio.html）」，以六維能力雷達圖、84 天習慣熱力圖、研究 vs 寫作次數趨勢、24 小時黃金時段與跨專案健康度直觀檢視研究習慣與能力；③ ⚡ 全域快速收件匣保留原本輕量秒收彈窗，並新增「⛶ 進入大視窗管理」三欄式管理中心，支援篩選、批次操作、詳細編輯與一鍵分流至各平台與日曆。"
+    },
+    {
+      "date": "2026-12-30",
+      "version": "v2.16",
+      "summary": "博士研究工作流管線擴充為 7 大階段，新增「論文初稿架構台（draft_architect.html）」：支援 5 種學術結構範本（IMRaD、PRISMA/SLR、方法論/模擬、博士論文五章、自訂）、章節樹與字數配額、MEAL 學術段落骨架與 AI/離線展開、全文連續排版預覽、多格式參考文獻（APA 7th / IEEE / Chicago / MLA 9th / GB/T 7714 / BibTeX）與引用一致性健檢、圖表總管與投稿檢核表，並可從研究專案／AI 寫作台一鍵匯入與雙向同步。"
+    },
+    {
+      "date": "2026-12-29",
+      "version": "v2.14",
+      "summary": "整合首頁新增「📅 研究行程日曆」（一打開即可直接檢視）：自動同步全部平台已定義日期的資料（專案里程碑、期刊全文／摘要截稿、專案截止日、實驗紀錄日期、審稿回覆截稿），支援自訂事件（含日期／時間／多選預設與自訂標籤／標記顏色／關聯研究專案／備註）與標籤篩選；點擊任一事件即可彈出詳情視窗檢視完整背景資訊、一鍵標記完成或跳轉對應平台；頂部導覽列同步精簡為九宮格圖示平台選擇器。"
+    },
+    {
+      "date": "2026-12-29",
+      "version": "v2.13",
+      "summary": "全面導入 14 項「博士生低認知負荷」減法與自動化優化：預設「簡潔模式／完整模式」漸進式揭露、「🎯 今日焦點 Top 3」自動過濾雜訊、「↺ 接續上次工作」記憶平台／捲動位置與 AI 交接便條、WIP 在制品上限溫和守護、「⚡ 全域快速收件匣（Ctrl+Shift+Space）」秒收與 AI 一鍵分類、「🔔 統一提醒中心」每日兩次批次安靜模式、「📋 組會與週報自動生成」、跨平台「下一步提示列」、快捷鍵總覽（?）、「⚡ 文獻一鍵精讀流」、「💡 寫作卡關 3 分鐘自動救援」、「🌟 本週小勝利時間軸與慶祝」、自動備份健康狀態＋7 天未匯出提醒＋「↶ 全域活動時間軸一鍵復原」，以及「🍅 深度工作番茄鐘（自動靜音）」。"
+    },
+    {
+      "date": "2026-12-29",
+      "version": "v2.12",
+      "summary": "AI 研究對話框新增「主動話題與學術資訊推薦引擎（✨ 推薦）」：依跨平台即時進度、文獻缺口與教育測量／因果 AI 領域知識，主動推薦高潛力論文選題、公開教育資料集（TIMSS/PISA/ASSISTments/EdNet/NAEP）、R/Python 方法套件與頂尖目標期刊情報，支援一鍵採納寫入平台，並在每則回覆附上動態「💡 AI 推薦延伸話題」追問晶片與外部 LLM :::sf_suggestions::: 協定。"
+    },
+    {
+      "date": "2026-12-29",
+      "version": "v2.11",
+      "summary": "AI 研究對話框全面升級為「可讀寫助理」：可根據對話內容直接新增或修改各平台資料（涵蓋專案、階段、里程碑、可操作方法路線節點、實驗紀錄、目標期刊、口試 Q&A、文獻與缺口、寫作段落、審稿回覆共 14 類操作），支援離線指令解析與外部 LLM 結構化動作雙引擎、變更預覽確認卡片、可選自動寫入、一鍵復原與即時同步當前開啟的子平台。"
+    },
+    {
+      "date": "2026-12-29",
+      "version": "v2.10",
+      "summary": "新增跨平台「AI 研究對話框（✦ AI 對話 ⌘J）」右側滑出抽屜：即時索引全部 6 大平台 10 類研究資料（專案、里程碑、可操作方法路線、文獻、段落、實驗紀錄、目標期刊、口試 Q&A、審稿意見、白板），支援零 API Key 離線本地檢索問答與外部 LLM RAG 雙引擎、主題範圍篩選、點擊來源標籤跨平台跳轉，以及一鍵存為寫作段落。"
+    },
+    {
+      "date": "2026-12-28",
+      "version": "v2.9",
+      "summary": "完成 5 項長期使用優化：APA 7th 文內引用／自動參考文獻與 Word (.doc) 匯出、寫作台極簡專注模式（Focus Mode）、全站統一 AI 模型設定（跨寫作／PDF／審稿回覆共用）、IndexedDB 大容量版本快照＋儲存空間監控、一鍵初始化教育測量／因果 AI 4 大主題工作區，以及整合里程碑＋期刊截稿＋審稿意見的 Hub 全域待辦清單。"
+    },
+    {
+      "date": "2026-12-28",
+      "version": "v2.8",
+      "summary": "新增 Excalidraw 風格「自由白板（sketch_board.html）」平台，支援直接調用官方 Excalidraw 與離線備援；同步新增全站亮色／暗色切換與 Hub 首頁專案＋待辦清單總覽。"
+    },
+    {
+      "date": "2026-12-28",
+      "version": "v2.7",
+      "summary": "研究專案平台內建「可操作的研究方法路線圖／架構圖」、DOI 自動查補、目標期刊、口試簡報 Q&A 與版本快照／GitHub Gist 同步。"
+    }
+  ]
+}

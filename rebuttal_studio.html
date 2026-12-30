@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ScholarFlow Rebuttal — 期刊審稿回覆工作台</title>
+  <meta name="description" content="管理 Major/Minor Revision 審稿意見，提供自動切條、學術禮貌回覆範本、語氣檢查、引用插入與 Response Letter 匯出。" />
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      font-size: 14px;
+      line-height: 1.65;
+      letter-spacing: 0.01em;
+      -webkit-font-smoothing: antialiased;
+    }
+    .font-serif-academic { font-family: Georgia, "Times New Roman", "Noto Serif TC", "Songti TC", serif; }
+    .mono-num { font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .scrollbar-thin::-webkit-scrollbar { width: 7px; height: 7px; }
+    .scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+    textarea:focus, input:focus, select:focus { outline: none; border-color: var(--primary); }
+    .line-clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .fade-in { animation: fadeIn 180ms ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+  </style>
+<style id="sf-theme-vars">
+    :root[data-sf-theme="light"] {
+      color-scheme: light;
+      --background: #f8fafc !important;
+      --content: #f1f5f9 !important;
+      --card: #ffffff !important;
+      --sidebar: #f8fafc !important;
+      --border: #e2e8f0 !important;
+      --foreground: #0f172a !important;
+      --muted-foreground: #475569 !important;
+      --primary: #2563eb !important;
+      --primary-foreground: #ffffff !important;
+      --link: #1d4ed8 !important;
+      --success: #15803d !important;
+      --warning: #b45309 !important;
+      --error: #dc2626 !important;
+      --destructive: #dc2626 !important;
+      --chart-1: #2563eb !important;
+      --chart-2: #16a34a !important;
+      --chart-3: #ea580c !important;
+      --chart-4: #7c3aed !important;
+      --chart-5: #0891b2 !important;
+      --chart-6: #64748b !important;
+    }
+    :root[data-sf-theme="dark"] {
+      color-scheme: dark;
+      --background: #0b1120 !important;
+      --content: #111827 !important;
+      --card: #151e31 !important;
+      --sidebar: #0f172a !important;
+      --border: #263248 !important;
+      --foreground: #f1f5f9 !important;
+      --muted-foreground: #94a3b8 !important;
+      --primary: #60a5fa !important;
+      --primary-foreground: #0b1120 !important;
+      --link: #93c5fd !important;
+      --success: #4ade80 !important;
+      --warning: #fbbf24 !important;
+      --error: #f87171 !important;
+      --destructive: #f87171 !important;
+      --chart-1: #60a5fa !important;
+      --chart-2: #4ade80 !important;
+      --chart-3: #fb923c !important;
+      --chart-4: #a78bfa !important;
+      --chart-5: #22d3ee !important;
+      --chart-6: #94a3b8 !important;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] min-h-screen">
+  <nav id="sf-switcher" data-sf-current="rebuttal_studio" aria-label="跨平台切換列" class="sticky top-0 z-40 bg-[var(--content)] border-b border-[var(--border)] px-3 py-1.5 flex items-center gap-1.5 overflow-x-auto whitespace-nowrap text-xs"></nav>
+  <script>
+  (function(){
+    var bar = document.getElementById('sf-switcher'); if (!bar) return;
+    var cur = bar.getAttribute('data-sf-current');
+    var defs = [
+      { id: 'project_manager', name: '研究專案管理', file: 'project_manager.html', status: 'live' },
+      { id: 'workbench', name: '文獻工作台', file: 'scholar_workbench.html', status: 'live' },
+      { id: 'pdf_reader', name: 'PDF 提取', file: 'pdf_reader.html', status: 'live' },
+      { id: 'sketch_board', name: '自由白板', file: 'sketch_board.html', status: 'live' },
+      { id: 'writer', name: 'AI 寫作台', file: 'ai_writing_studio.html', status: 'live' },
+      { id: 'rebuttal_studio', name: '審稿回覆', file: 'rebuttal_studio.html', status: 'live' }
+    ];
+    try {
+      var raw = localStorage.getItem('scholarflow_platform_registry_v1');
+      if (raw) {
+        var reg = JSON.parse(raw);
+        if (reg && Array.isArray(reg.platforms)) {
+          var live = reg.platforms.filter(function(p){ return p.status === 'live' && p.file; });
+          if (live.length) defs = live.map(function(p){
+            return { id: p.id, name: String(p.name || p.id).replace(/^ScholarFlow\s*/,'').slice(0, 12), file: p.file, status: 'live' };
+          });
+        }
+      }
+    } catch(e){}
+    function mk(id, label, href, isHub) {
+      var a = document.createElement('a');
+      a.href = href; a.textContent = label;
+      a.title = '切換至：' + label;
+      var active = cur === id;
+      a.className = 'px-2.5 py-1 rounded-md shrink-0 transition-colors ' + (active
+        ? 'bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold'
+        : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--card)] border border-transparent hover:border-[var(--border)]');
+      if (isHub) a.className += ' mr-1';
+      return a;
+    }
+    var brand = document.createElement('span');
+    brand.textContent = 'ScholarFlow';
+    brand.className = 'font-bold text-[var(--foreground)] pr-2 mr-1 border-r border-[var(--border)] shrink-0';
+    bar.appendChild(brand);
+    bar.appendChild(mk('hub', '整合首頁', './scholar_hub.html', true));
+    defs.forEach(function(p){ bar.appendChild(mk(p.id, p.name, './' + p.file, false)); });
+  })();
+  </script>
+  <div class="flex flex-col min-h-[calc(100vh-37px)]">
+    <!-- Top Header -->
+    <header class="sticky top-[37px] z-30 bg-[var(--sidebar)] border-b border-[var(--border)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center font-serif-academic font-bold">R</div>
+        <div>
+          <h1 class="text-sm font-bold leading-tight">ScholarFlow Rebuttal</h1>
+          <p class="text-xs text-[var(--muted-foreground)]">期刊審稿意見追蹤與回覆工作台</p>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5 text-xs">
+        <button id="btn-import-letter" class="px-2.5 py-1.5 rounded-md border border-[var(--primary)] bg-[var(--content)] text-[var(--link)] font-medium">貼上審稿信自動切條</button>
+        <button id="btn-export-md" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">匯出 Markdown</button>
+        <button id="btn-export-tex" class="px-2.5 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">匯出 LaTeX 回覆信</button>
+      </div>
+    </header>
+
+    <main id="reb-root" class="flex-1 max-w-[1380px] w-full mx-auto px-5 py-6 md:px-9 md:py-8 space-y-6 fade-in"></main>
+  </div>
+
+  <!-- Modal -->
+  <div id="modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/50" role="dialog" aria-modal="true">
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden shadow-xl">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-[var(--border)] bg-[var(--sidebar)]">
+        <h2 id="m-title" class="text-sm font-bold"></h2>
+        <button id="m-close" class="px-2 py-1 rounded border border-[var(--border)] text-xs">關閉</button>
+      </div>
+      <div id="m-body" class="p-4 overflow-y-auto scrollbar-thin space-y-3 flex-1"></div>
+      <div id="m-footer" class="hidden px-4 py-3 border-t border-[var(--border)] bg-[var(--sidebar)] justify-end gap-2"></div>
+    </div>
+  </div>
+  <div id="toast-root" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+  (function () {
+    'use strict';
+
+    const STORAGE_KEY = 'scholarflow_state_v2';
+    const SEVERITIES = [
+      { id: 'major', label: 'Major 必須修改', colorVar: '--error' },
+      { id: 'minor', label: 'Minor 建議修改', colorVar: '--warning' },
+      { id: 'typo', label: 'Typo 文字潤飾', colorVar: '--link' },
+      { id: 'praise', label: 'Praise 肯定意見', colorVar: '--success' }
+    ];
+    const STATUSES = ['待處理', '撰寫中', '待確認', '已定稿'];
+    const CATEGORIES = ['方法論', '實驗驗證', '文獻引用', '理論貢獻', '寫作清晰度', '格式與圖表'];
+
+    const TEMPLATES = {
+      en: [
+        { name: '完全採納＋感謝', txt: 'We sincerely thank the reviewer for this insightful comment. We agree with this suggestion and have revised the manuscript accordingly in Section X (Page Y). Specifically, we ...' },
+        { name: '已補做實驗驗證', txt: 'Thank you for raising this important point. To address your concern, we conducted an additional experiment evaluating ... The new results (see Table X, Section Y) demonstrate that ...' },
+        { name: '禮貌澄清誤解', txt: 'We appreciate the reviewer’s careful reading and apologize that our original phrasing was not sufficiently clear. We intended to convey that ... To prevent any ambiguity, we have clarified this point in Section X (Page Y).' },
+        { name: '討論局限性（無法立即補測）', txt: 'We thank the reviewer for highlighting this valuable direction. While collecting additional data for ... is beyond the scope of the current study, we have explicitly acknowledged this limitation and discussed future extensions in Section X (Page Y).' }
+      ],
+      zh: [
+        { name: '完全採納＋感謝', txt: '衷心感謝審稿委員的寶貴建議。我們完全認同此觀點，並已於論文第 X 節（第 Y 頁）進行修訂：具體說明⋯⋯。' },
+        { name: '已補充實驗／數據', txt: '感謝委員指出此關鍵問題。為驗證此假設，我們已補充針對⋯⋯之額外實驗／穩健性檢驗，結果已更新至表 X 與第 Y 節，顯示⋯⋯。' },
+        { name: '禮貌澄清說明', txt: '感謝委員細緻的審閱，對於原稿表達不夠清楚致生誤解深感抱歉。本研究原意為⋯⋯；為避免歧義，已於第 X 節（第 Y 頁）重新改寫說明。' }
+      ]
+    };
+
+    function createSampleRebuttals() {
+      return [
+        {
+          id: 'round_1',
+          journal: '範例｜Journal of Scholarly Information Systems (R1 Major Revision)',
+          manuscriptTitle: 'Unified Literature Extraction and Paragraph Synthesis Workflows',
+          deadline: '2027-01-31',
+          comments: [
+            {
+              id: 'rc_1', code: 'R1-C1', reviewer: 'Reviewer 1', severity: 'major', category: '實驗驗證', status: '撰寫中',
+              location: 'Section 4.2, p. 11',
+              comment: 'The evaluation sample is relatively small (n = 36). Could the authors justify statistical power or include an additional baseline comparison?',
+              response: 'We sincerely thank the reviewer for this constructive comment. We have added a statistical power analysis (1−β = 0.86 at α = 0.05) and included a Zotero-plus-spreadsheet baseline comparison in Section 4.2 (Page 11).',
+              originalText: 'We evaluated 36 PhD candidates against manual notes.',
+              revisedText: 'We evaluated 36 PhD candidates (power 1−β = 0.86, α = 0.05) against both free-form notes and a Zotero-plus-spreadsheet baseline.'
+            },
+            {
+              id: 'rc_2', code: 'R1-C2', reviewer: 'Reviewer 1', severity: 'minor', category: '文獻引用', status: '待處理',
+              location: 'Section 2.1, p. 3',
+              comment: 'Please discuss recent prior work on knowledge graphs and synthesis matrices supporting multi-chapter dissertation drafting.',
+              response: 'Obviously we already explained this in Section 2, you misunderstood the focus of our framework.',
+              originalText: '',
+              revisedText: ''
+            },
+            {
+              id: 'rc_3', code: 'R2-C1', reviewer: 'Reviewer 2', severity: 'praise', category: '理論貢獻', status: '已定稿',
+              location: 'General',
+              comment: 'The distinction between topic-exclusive and cross-topic bridge papers is practical and well-motivated for interdisciplinary PhD students.',
+              response: 'We greatly appreciate the reviewer’s encouraging feedback on our cross-topic bridge paper distinction.',
+              originalText: '',
+              revisedText: ''
+            }
+          ]
+        }
+      ];
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const p = JSON.parse(raw);
+          if (p && typeof p === 'object') {
+            if (!Array.isArray(p.papers)) p.papers = [];
+            if (!Array.isArray(p.rebuttals) || !p.rebuttals.length) p.rebuttals = createSampleRebuttals();
+            return p;
+          }
+        }
+      } catch (e) {}
+      return { isSample: true, papers: [], topics: [], docs: [], rebuttals: createSampleRebuttals() };
+    }
+    let state = loadState();
+    let ui = {
+      roundId: state.rebuttals[0]?.id || '',
+      commentId: state.rebuttals[0]?.comments?.[0]?.id || '',
+      reviewerFilter: 'all',
+      severityFilter: 'all',
+      statusFilter: 'all',
+      query: '',
+      tplLang: 'en'
+    };
+
+    function persist() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+    }
+    function uid(pre) { return `${pre}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`; }
+    function esc(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+    function toast(msg, type = 'info') {
+      const root = document.getElementById('toast-root');
+      const d = document.createElement('div');
+      d.className = `pointer-events-auto px-3.5 py-2 rounded-lg bg-[var(--card)] border ${type === 'error' ? 'border-[var(--error)]' : type === 'success' ? 'border-[var(--success)]' : 'border-[var(--border)]'} shadow-lg text-xs font-medium fade-in`;
+      d.textContent = msg; root.appendChild(d);
+      setTimeout(() => { d.style.opacity = '0'; d.style.transition = 'opacity 180ms'; setTimeout(() => d.remove(), 200); }, 2400);
+    }
+    function copyText(txt, msg = '已複製') {
+      if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(txt).then(() => toast(msg, 'success')).catch(() => fbCopy(txt, msg));
+      else fbCopy(txt, msg);
+    }
+    function fbCopy(txt, msg) {
+      const ta = document.createElement('textarea'); ta.value = txt; ta.style.position = 'fixed'; ta.style.left = '-9999px';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); toast(msg, 'success'); } catch (e) { toast('請手動複製', 'error'); }
+      ta.remove();
+    }
+    function dl(content, filename, mime = 'text/plain;charset=utf-8') {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click();
+      setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 100);
+      toast(`已下載 ${filename}`, 'success');
+    }
+
+    function checkTone(comment) {
+      const r = String(comment.response || '').trim();
+      const hints = [];
+      if (!r) return [{ sev: 'warning', msg: '尚未撰寫回覆草稿。' }];
+      if (/(obviously|clearly you|you misunderstood|wrongly assumed|as we already|we already explained|明顯誤解|你誤會|我們早就寫過)/i.test(r)) {
+        hints.push({ sev: 'error', msg: '偵測到防衛性／指責語氣（如 obviously / misunderstood / already explained），建議改用「We appreciate... and have clarified...」致謝後再補充說明。' });
+      }
+      if (!/(thank|appreciate|grateful|感謝|謝謝)/i.test(r)) {
+        hints.push({ sev: 'warning', msg: '回覆開頭建議加上感謝語句（如 Thank you for this comment / 感謝委員建議）。' });
+      }
+      if (comment.severity !== 'praise' && !/(section|page|table|figure|line|第.*節|第.*頁|表\s*\d|圖\s*\d)/i.test(r)) {
+        hints.push({ sev: 'warning', msg: '尚未指出修訂後的論文位置（如 Section 4.2, Page 11），方便編輯與審稿人快速複查。' });
+      }
+      if (!hints.length) hints.push({ sev: 'success', msg: '語氣專業禮貌、結構完整，且包含修訂指引。' });
+      return hints;
+    }
+
+    function parseReviewerLetter(raw) {
+      const lines = String(raw || '').split(/\r?\n/);
+      const items = [];
+      let curRev = 'Reviewer 1';
+      let buf = [];
+      const flush = () => {
+        const text = buf.join(' ').trim(); buf = [];
+        if (text.length < 15) return;
+        const sev = /(small sample|baseline|missing experiment|major|invalid|not convinced|insufficient|必須|重大|缺乏實驗)/i.test(text)
+          ? 'major' : /(typo|grammar|spelling|wording|format|錯字|拼寫|格式)/i.test(text)
+            ? 'typo' : /(well-written|excellent|great|interesting|nice|practical|肯定|優秀)/i.test(text) && !/(however|but|please|should|could|建議|但)/i.test(text)
+              ? 'praise' : 'minor';
+        const rNum = curRev.match(/\d+/)?.[0] || 'E';
+        const cNum = items.filter(x => x.reviewer === curRev).length + 1;
+        items.push({ id: uid('rc'), code: `R${rNum}-C${cNum}`, reviewer: curRev, severity: sev, category: '方法論', status: '待處理', location: '', comment: text, response: '', originalText: '', revisedText: '' });
+      };
+      for (const ln of lines) {
+        const tr = ln.trim();
+        if (!tr) { if (buf.length) flush(); continue; }
+        const revM = tr.match(/^(reviewer\s*#?\s*\d+|editor|associate editor|審稿人\s*\d+)/i);
+        if (revM) { flush(); curRev = revM[1].replace(/\s*#\s*/, ' ').trim(); continue; }
+        if (/^(\d+[.)]|Q\d+[:.)]|comment\s*\d+[:.)]|[-*]\s)/i.test(tr) && buf.length) flush();
+        buf.push(tr.replace(/^(\d+[.)]|Q\d+[:.)]|comment\s*\d+[:.)]|[-*])\s*/i, ''));
+      }
+      flush();
+      return items;
+    }
+
+    function getRound() {
+      let r = state.rebuttals.find(x => x.id === ui.roundId) || state.rebuttals[0];
+      if (r) ui.roundId = r.id;
+      return r;
+    }
+
+    function buildExportMarkdown(round) {
+      const lines = [`# Response to Reviewers`, `**Manuscript:** ${round.manuscriptTitle}`, `**Journal / Round:** ${round.journal}`, `**Deadline:** ${round.deadline || '—'}`, '', 'Dear Editor and Reviewers,', '', 'We sincerely thank you for your thoughtful and constructive feedback. We have carefully addressed every comment below.', ''];
+      const revs = Array.from(new Set(round.comments.map(c => c.reviewer)));
+      revs.forEach(rv => {
+        lines.push(`## ${rv}`, '');
+        round.comments.filter(c => c.reviewer === rv).forEach(c => {
+          lines.push(`### ${c.code} (${c.severity.toUpperCase()}${c.location ? ` · ${c.location}` : ''})`);
+          lines.push(`> **Reviewer Comment:** ${c.comment}`, '');
+          lines.push(`**Author Response:** ${c.response || '(Pending)'}`, '');
+          if (c.revisedText) lines.push(`**Revised Manuscript Text:**\n- *Before:* ${c.originalText || '—'}\n- *After:* ${c.revisedText}`, '');
+        });
+      });
+      return lines.join('\n');
+    }
+
+    function render() {
+      const root = document.getElementById('reb-root');
+      const round = getRound();
+      if (!round) return;
+      const total = round.comments.length;
+      const done = round.comments.filter(c => c.status === '已定稿').length;
+      const majorPending = round.comments.filter(c => c.severity === 'major' && c.status !== '已定稿').length;
+      const reviewers = Array.from(new Set(round.comments.map(c => c.reviewer)));
+
+      const q = ui.query.trim().toLowerCase();
+      const filtered = round.comments.filter(c => {
+        if (ui.reviewerFilter !== 'all' && c.reviewer !== ui.reviewerFilter) return false;
+        if (ui.severityFilter !== 'all' && c.severity !== ui.severityFilter) return false;
+        if (ui.statusFilter !== 'all' && c.status !== ui.statusFilter) return false;
+        if (q && !`${c.code} ${c.comment} ${c.response} ${c.location} ${c.category}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      let active = filtered.find(c => c.id === ui.commentId) || filtered[0] || round.comments[0] || null;
+      if (active) ui.commentId = active.id;
+      const toneHints = active ? checkTone(active) : [];
+
+      root.innerHTML = `
+        <!-- KPI & Round bar -->
+        <section class="flex flex-wrap items-center justify-between gap-3 bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 text-xs">
+          <div class="flex flex-wrap items-center gap-2 min-w-0">
+            <select id="round-sel" class="px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] font-semibold max-w-[320px]">
+              ${state.rebuttals.map(r => `<option value="${r.id}" ${r.id === round.id ? 'selected' : ''}>${esc(r.journal)}</option>`).join('')}
+            </select>
+            <button id="btn-new-round" class="px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">+ 新修訂輪次</button>
+          </div>
+          <div class="flex flex-wrap items-center gap-4">
+            <span>總意見 <strong class="mono-num">${total}</strong></span>
+            <span class="text-[var(--error)]">未完 Major <strong class="mono-num">${majorPending}</strong></span>
+            <span class="text-[var(--success)]">已定稿 <strong class="mono-num">${done}/${total}</strong> (${total ? Math.round(done / total * 100) : 0}%)</span>
+            <div class="w-24 h-2 rounded-full bg-[var(--content)] overflow-hidden border border-[var(--border)]"><div class="h-full bg-[var(--success)]" style="width:${total ? Math.round(done / total * 100) : 0}%"></div></div>
+          </div>
+        </section>
+
+        <!-- Filter bar -->
+        <section class="flex flex-wrap items-center gap-2 text-xs">
+          <input id="reb-q" type="search" value="${esc(ui.query)}" placeholder="搜尋意見編號、內容或回覆…" class="flex-1 min-w-[200px] px-3 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)]" />
+          <select id="flt-rev" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)]">
+            <option value="all">全部審稿人</option>
+            ${reviewers.map(r => `<option value="${esc(r)}" ${ui.reviewerFilter === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}
+          </select>
+          <select id="flt-sev" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)]">
+            <option value="all">全部嚴重度</option>
+            ${SEVERITIES.map(s => `<option value="${s.id}" ${ui.severityFilter === s.id ? 'selected' : ''}>${s.label}</option>`).join('')}
+          </select>
+          <select id="flt-st" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)]">
+            <option value="all">全部狀態</option>
+            ${STATUSES.map(s => `<option value="${s}" ${ui.statusFilter === s ? 'selected' : ''}>${s}</option>`).join('')}
+          </select>
+          <button id="btn-toggle-left" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] font-medium">${ui.leftCollapsed ? '» 展開意見清單' : '« 收合意見清單'}</button>
+          <button id="btn-add-cmt" class="px-3 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">+ 新增單條意見</button>
+        </section>
+
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+          <!-- Left: Comments list -->
+          ${ui.leftCollapsed ? '' : `
+          <aside class="xl:col-span-4 space-y-2 max-h-[640px] overflow-y-auto scrollbar-thin pr-0.5">
+            ${filtered.length ? filtered.map(c => {
+              const sm = SEVERITIES.find(s => s.id === c.severity) || SEVERITIES[1];
+              const isAct = active?.id === c.id;
+              return `
+                <button data-sel-c="${c.id}" class="w-full text-left p-3 rounded-xl border text-xs space-y-1.5 transition-colors ${isAct ? 'border-[var(--primary)] bg-[var(--card)]' : 'border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]'}">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-bold mono-num">${esc(c.code)} · ${esc(c.reviewer)}</span>
+                    <span class="px-1.5 py-0.5 rounded border text-xs" style="border-color:var(${sm.colorVar});color:var(${sm.colorVar})">${sm.id.toUpperCase()}</span>
+                  </div>
+                  <div class="line-clamp-2 leading-relaxed">${esc(c.comment)}</div>
+                  <div class="flex items-center justify-between text-[var(--muted-foreground)]">
+                    <span>${esc(c.category)}${c.location ? ` · ${esc(c.location)}` : ''}</span>
+                    <span class="${c.status === '已定稿' ? 'text-[var(--success)] font-semibold' : ''}">${esc(c.status)}</span>
+                  </div>
+                </button>
+              `;
+            }).join('') : `<div class="p-8 bg-[var(--card)] border border-[var(--border)] rounded-xl text-center text-xs text-[var(--muted-foreground)]">無符合篩選的審稿意見。</div>`}
+          </aside>`}
+
+          <!-- Right: Detailed Composer -->
+          <section class="${ui.leftCollapsed ? 'xl:col-span-12' : 'xl:col-span-8'} bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden">
+            ${active ? `
+              <div class="p-3.5 bg-[var(--sidebar)] border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div class="flex flex-wrap items-center gap-2">
+                  <input id="c-code" value="${esc(active.code)}" class="w-20 px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] font-mono font-bold" />
+                  <input id="c-rev" value="${esc(active.reviewer)}" class="w-28 px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)]" />
+                  <select id="c-sev" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)]">${SEVERITIES.map(s => `<option value="${s.id}" ${active.severity === s.id ? 'selected' : ''}>${s.label}</option>`).join('')}</select>
+                  <select id="c-cat" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)]">${CATEGORIES.map(ct => `<option ${active.category === ct ? 'selected' : ''}>${ct}</option>`).join('')}</select>
+                  <select id="c-st" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] font-medium">${STATUSES.map(st => `<option ${active.status === st ? 'selected' : ''}>${st}</option>`).join('')}</select>
+                </div>
+                <button id="c-del" class="text-[var(--error)] hover:underline">刪除意見</button>
+              </div>
+
+              <div class="p-4 space-y-4 text-xs">
+                <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                  <div class="sm:col-span-3"><label class="block text-[var(--muted-foreground)] mb-1 font-semibold">審稿意見原文 (Reviewer Comment)</label><textarea id="c-comment" rows="3" class="w-full p-2.5 rounded-lg border border-[var(--border)] bg-[var(--content)] font-serif-academic leading-relaxed">${esc(active.comment)}</textarea></div>
+                  <div><label class="block text-[var(--muted-foreground)] mb-1 font-semibold">論文修訂位置</label><input id="c-loc" value="${esc(active.location)}" placeholder="Section 3.2, p. 8" class="w-full px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--content)]" /></div>
+                </div>
+
+                <!-- Tone & completeness live checker -->
+                <div class="space-y-1.5">
+                  ${toneHints.map(h => `
+                    <div class="px-3 py-2 rounded-lg border text-xs ${h.sev === 'error' ? 'border-[var(--error)] text-[var(--error)]' : h.sev === 'warning' ? 'border-[var(--warning)] text-[var(--warning)]' : 'border-[var(--success)] text-[var(--success)]'} bg-[var(--content)]">${esc(h.msg)}</div>
+                  `).join('')}
+                </div>
+
+                <!-- Response templates -->
+                <div class="space-y-1.5">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="font-semibold">作者回覆草稿 (Author Response)</span>
+                    <div class="flex flex-wrap items-center gap-1">
+                      <button data-tl="en" class="px-2 py-0.5 rounded border ${ui.tplLang === 'en' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'border-[var(--border)]'}">EN</button>
+                      <button data-tl="zh" class="px-2 py-0.5 rounded border ${ui.tplLang === 'zh' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'border-[var(--border)]'}">中文</button>
+                      ${TEMPLATES[ui.tplLang].map(t => `<button data-ins-tpl="${esc(t.txt)}" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">+ ${esc(t.name)}</button>`).join('')}
+                    </div>
+                  </div>
+                  <textarea id="c-resp" rows="4" class="w-full p-3 rounded-lg border border-[var(--border)] bg-[var(--card)] font-serif-academic text-[13px] leading-relaxed" placeholder="撰寫專業、禮貌且具證據指引的審稿回覆…">${esc(active.response)}</textarea>
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-center gap-1">
+                      ${(state.papers || []).slice(0, 4).map(p => `<button data-ins-cite="${esc(p.citeKey)}" class="px-2 py-0.5 rounded bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)] mono-num">+ [@${esc(p.citeKey)}]</button>`).join('')}
+                      <a href="./scholar_workbench.html?tab=library" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--link)] hover:border-[var(--primary)]">檢視文獻庫 →</a>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">
+                      <button id="btn-ai-polish-reb" class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">AI 潤飾回覆</button>
+                      <button id="btn-send-writer" class="px-2.5 py-1 rounded border border-[var(--primary)] bg-[var(--content)] text-[var(--link)] font-medium hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)]">送至 AI 寫作台精修 →</button>
+                      <button id="btn-copy-prompt" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">複製 AI 回覆 Prompt</button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Before / After Manuscript diff -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[var(--border)]">
+                  <div><label class="block text-[var(--error)] font-semibold mb-1">修改前原文 (Before)</label><textarea id="c-orig" rows="3" placeholder="貼上論文中原本的句子…" class="w-full p-2.5 rounded-lg border border-[var(--border)] bg-[var(--content)] font-serif-academic">${esc(active.originalText)}</textarea></div>
+                  <div><label class="block text-[var(--success)] font-semibold mb-1">修改後文字 (After / Highlighted)</label><textarea id="c-rev-txt" rows="3" placeholder="貼上論文中修訂後的新文字…" class="w-full p-2.5 rounded-lg border border-[var(--border)] bg-[var(--content)] font-serif-academic">${esc(active.revisedText)}</textarea></div>
+                </div>
+                ${(active.originalText || active.revisedText) ? `
+                  <div class="p-3 rounded-lg border border-[var(--border)] bg-[var(--content)] space-y-1">
+                    <div class="flex items-center justify-between">
+                      <span class="font-semibold">逐詞修訂差異預覽 (Inline Diff)</span>
+                      <span class="text-[var(--muted-foreground)]"><span class="line-through text-[var(--error)]">刪除</span> · <span class="text-[var(--success)] font-semibold">新增</span></span>
+                    </div>
+                    <div id="c-diff-box" class="font-serif-academic text-[13px] leading-relaxed">${computeWordDiffHtml(active.originalText, active.revisedText)}</div>
+                  </div>
+                ` : ''}
+              </div>
+            ` : '<div class="p-10 text-center text-xs text-[var(--muted-foreground)]">請新增審稿意見或貼上審稿信自動切條。</div>'}
+          </section>
+        </div>
+      `;
+
+      // Events
+      document.getElementById('round-sel').addEventListener('change', e => { ui.roundId = e.target.value; ui.commentId = ''; render(); });
+      document.getElementById('btn-new-round').addEventListener('click', () => {
+        const nr = { id: uid('round'), journal: `新修訂輪次 ${state.rebuttals.length + 1}`, manuscriptTitle: 'Untitled Manuscript', deadline: '', comments: [] };
+        state.rebuttals.push(nr); ui.roundId = nr.id; ui.commentId = ''; persist(); render(); toast('已新增修訂輪次', 'success');
+      });
+      const rq = document.getElementById('reb-q');
+      rq.addEventListener('input', () => { const pos = rq.selectionStart; ui.query = rq.value; render(); const ag = document.getElementById('reb-q'); if (ag) { ag.focus(); ag.setSelectionRange(pos, pos); } });
+      document.getElementById('flt-rev').addEventListener('change', e => { ui.reviewerFilter = e.target.value; render(); });
+      document.getElementById('flt-sev').addEventListener('change', e => { ui.severityFilter = e.target.value; render(); });
+      document.getElementById('flt-st').addEventListener('change', e => { ui.statusFilter = e.target.value; render(); });
+      root.querySelectorAll('[data-sel-c]').forEach(b => b.addEventListener('click', () => { ui.commentId = b.getAttribute('data-sel-c'); render(); }));
+      root.querySelectorAll('[data-tl]').forEach(b => b.addEventListener('click', () => { ui.tplLang = b.getAttribute('data-tl'); render(); }));
+
+      document.getElementById('btn-toggle-left')?.addEventListener('click', () => { ui.leftCollapsed = !ui.leftCollapsed; render(); });
+      document.getElementById('btn-add-cmt').addEventListener('click', () => {
+        const nc = { id: uid('rc'), code: `R1-C${round.comments.length + 1}`, reviewer: 'Reviewer 1', severity: 'minor', category: '方法論', status: '待處理', location: '', comment: '', response: '', originalText: '', revisedText: '' };
+        round.comments.push(nc); ui.commentId = nc.id; persist(); render();
+      });
+
+      if (active) {
+        try {
+          if (window.parent && window.parent !== window) {
+            window.parent.postMessage({ type: 'sf-context-ping', title: `${active.code || '審稿回覆'} (${active.reviewer || ''})`, href: `./rebuttal_studio.html?round=${encodeURIComponent(round.id)}` }, '*');
+          }
+        } catch (e) {}
+        const bind = (id, key, rerender = false) => {
+          const el = document.getElementById(id);
+          if (!el) return;
+          el.addEventListener(rerender ? 'change' : 'input', () => {
+            const prevVal = active[key];
+            active[key] = el.value; persist();
+            if (key === 'status' && el.value === '已定稿' && prevVal !== '已定稿') {
+              try {
+                if (window.parent && window.parent !== window) {
+                  window.parent.postMessage({ type: 'sf-record-win', winType: 'rebuttal', title: `定稿審稿回覆：${active.code || 'R1'}`, detail: round.title || '', celebrate: true }, '*');
+                }
+              } catch (e) {}
+            }
+            if (key === 'originalText' || key === 'revisedText') {
+              const db = document.getElementById('c-diff-box');
+              if (db) db.innerHTML = computeWordDiffHtml(active.originalText, active.revisedText);
+            }
+            if (rerender) render();
+          });
+        };
+        bind('c-code', 'code', true); bind('c-rev', 'reviewer', true); bind('c-sev', 'severity', true);
+        bind('c-cat', 'category', true); bind('c-st', 'status', true); bind('c-loc', 'location', false);
+        bind('c-comment', 'comment', false); bind('c-resp', 'response', false);
+        bind('c-orig', 'originalText', false); bind('c-rev-txt', 'revisedText', false);
+        document.getElementById('c-resp').addEventListener('blur', () => render());
+        document.getElementById('c-del').addEventListener('click', () => { round.comments = round.comments.filter(x => x.id !== active.id); ui.commentId = ''; persist(); render(); toast('已刪除意見'); });
+        root.querySelectorAll('[data-ins-tpl]').forEach(b => b.addEventListener('click', () => {
+          active.response = (active.response ? active.response + '\n' : '') + b.getAttribute('data-ins-tpl');
+          if (active.status === '待處理') active.status = '撰寫中';
+          persist(); render(); toast('已插入回覆範本');
+        }));
+        root.querySelectorAll('[data-ins-cite]').forEach(b => b.addEventListener('click', () => {
+          active.response = (active.response ? active.response + ' ' : '') + `[@${b.getAttribute('data-ins-cite')}]`;
+          persist(); render();
+        }));
+        document.getElementById('btn-ai-polish-reb')?.addEventListener('click', async () => {
+          let cfg = state.aiConfig || {};
+          try { const raw = localStorage.getItem('scholarflow_ai_config_v1'); if (raw) cfg = { ...cfg, ...JSON.parse(raw) }; } catch {}
+          if (!cfg || cfg.mode !== 'api' || !cfg.endpoint) {
+            toast('請先至 Hub 頂部「AI 模型設定」啟用外部 API（設定一次全站共用）', 'info');
+            return;
+          }
+          const btn = document.getElementById('btn-ai-polish-reb');
+          btn.textContent = 'AI 潤飾中…';
+          try {
+            const headers = { 'Content-Type': 'application/json' };
+            if (cfg.apiKey) headers['Authorization'] = `Bearer ${cfg.apiKey}`;
+            const resp = await fetch(cfg.endpoint, {
+              method: 'POST', headers,
+              body: JSON.stringify({
+                model: cfg.model || 'gpt-4o-mini',
+                messages: [
+                  { role: 'system', content: 'You are a senior journal editor helping a PhD author in Educational Measurement and Causal AI polish a polite, rigorous, non-defensive peer-review response. Output only the polished response.' },
+                  { role: 'user', content: `Reviewer Comment:\n${active.comment}\n\nCurrent Draft Response:\n${active.response || '(Please draft a polite, constructive response)'}\n\nManuscript Location: ${active.location || 'TBD'}` }
+                ],
+                temperature: 0.35
+              })
+            });
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            const j = await resp.json();
+            const txt = j.choices?.[0]?.message?.content?.trim();
+            if (!txt) throw new Error('無回傳內容');
+            active.response = txt;
+            if (active.status === '待處理') active.status = '撰寫中';
+            persist(); render(); toast('已完成 AI 專業語氣潤飾！', 'success');
+          } catch (err) {
+            btn.textContent = 'AI 潤飾回覆';
+            toast(`連線失敗：${err.message}（可改用「複製 AI 回覆 Prompt」）`, 'error');
+          }
+        });
+        document.getElementById('btn-send-writer')?.addEventListener('click', () => {
+          const txt = (active.response || active.revisedText || '').trim();
+          if (!txt) return toast('請先撰寫回覆草稿或修訂文字', 'error');
+          if (!Array.isArray(state.docs) || !state.docs.length) {
+            state.docs = [{ id: uid('doc'), title: '論文與審稿回覆草稿', updatedAt: Date.now(), paragraphs: [] }];
+          }
+          const doc = state.docs[0];
+          const pid = `para_reb_${active.id}`;
+          const existing = doc.paragraphs.find(p => p.id === pid);
+          if (existing) {
+            existing.text = txt;
+            existing.label = `審稿回覆｜${active.code}`;
+          } else {
+            doc.paragraphs.push({
+              id: pid, label: `審稿回覆｜${active.code}`, role: '討論與限制', topicId: state.topics?.[0]?.id || '',
+              secondaryTopicIds: [], tags: ['審稿回覆', active.reviewer], status: '待潤飾', text: txt
+            });
+          }
+          state.activeParaId = pid;
+          persist();
+          const targetHref = `./ai_writing_studio.html?para=${encodeURIComponent(pid)}`;
+          if (window.__SF_EMBEDDED__ && window.parent && window.parent !== window) {
+            window.parent.postMessage({ type: 'sf-nav', href: targetHref }, '*');
+          } else {
+            try {
+              if (window.parent && window.parent !== window && typeof window.parent.__SF_HOST_NAV__ === 'function') {
+                window.parent.__SF_HOST_NAV__(targetHref); return;
+              }
+            } catch (_) {}
+            window.location.href = targetHref;
+          }
+        });
+        document.getElementById('btn-copy-prompt').addEventListener('click', () => {
+          copyText(`你是頂尖期刊的學術寫作顧問。請幫我針對以下審稿意見撰寫禮貌、專業且具體的英文 Author Response（並附簡短中文說明與建議修改之論文位置）：\n\nReviewer Comment (${active.severity}):\n${active.comment}\n\n我的修訂方向：\n${active.response || '(請依意見草擬)'}`, '已複製 AI 回覆 Prompt');
+        });
+      }
+    }
+
+    function computeWordDiffHtml(beforeStr, afterStr) {
+      const tok = s => String(s || '').match(/[\u4e00-\u9fff]|[A-Za-z0-9_@\[\]-]+|\s+|[^\s]/g) || [];
+      const a = tok(beforeStr), b = tok(afterStr);
+      if (!a.length && !b.length) return '<span class="text-[var(--muted-foreground)]">（尚未輸入對照文字）</span>';
+      if (a.length * b.length > 90000) {
+        return `<div class="line-through text-[var(--error)]">${esc(beforeStr)}</div><div class="text-[var(--success)] mt-1">${esc(afterStr)}</div>`;
+      }
+      const m = a.length, n = b.length;
+      const dp = Array.from({ length: m + 1 }, () => new Uint16Array(n + 1));
+      for (let i = m - 1; i >= 0; i--) {
+        for (let j = n - 1; j >= 0; j--) {
+          dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+        }
+      }
+      let i = 0, j = 0, out = '';
+      while (i < m && j < n) {
+        if (a[i] === b[j]) { out += esc(a[i]); i++; j++; }
+        else if (dp[i + 1][j] >= dp[i][j + 1]) { out += `<del class="line-through text-[var(--error)] bg-[var(--card)] px-0.5 rounded">${esc(a[i])}</del>`; i++; }
+        else { out += `<ins class="no-underline font-semibold text-[var(--success)] bg-[var(--card)] px-0.5 rounded">${esc(b[j])}</ins>`; j++; }
+      }
+      while (i < m) { out += `<del class="line-through text-[var(--error)] bg-[var(--card)] px-0.5 rounded">${esc(a[i++])}</del>`; }
+      while (j < n) { out += `<ins class="no-underline font-semibold text-[var(--success)] bg-[var(--card)] px-0.5 rounded">${esc(b[j++])}</ins>`; }
+      return out.replace(/\n/g, '<br/>');
+    }
+
+    // Header actions
+    document.getElementById('m-close').addEventListener('click', () => document.getElementById('modal').classList.add('hidden'));
+    document.getElementById('btn-import-letter').addEventListener('click', () => {
+      document.getElementById('m-title').textContent = '貼上審稿意見信件 → 自動切條匯入';
+      document.getElementById('m-body').innerHTML = `
+        <p class="text-xs text-[var(--muted-foreground)]">貼上包含 <code>Reviewer #1</code>、<code>Reviewer #2</code> 與編號意見的信件內容，系統會自動切條並預判嚴重度（Major / Minor / Typo / Praise）。</p>
+        <textarea id="imp-raw" rows="10" placeholder="Reviewer #1:\n1. The sample size is too small; please justify statistical power...\n2. Please add references on knowledge graphs...\n\nReviewer #2:\n1. Minor typo in Figure 2 caption." class="w-full p-2.5 rounded-lg border border-[var(--border)] bg-[var(--content)] font-mono text-xs"></textarea>
+      `;
+      const ft = document.getElementById('m-footer');
+      ft.innerHTML = `<button id="imp-go" class="px-4 py-1.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium">解析並加入本輪修訂</button>`;
+      ft.classList.remove('hidden'); ft.classList.add('flex');
+      document.getElementById('modal').classList.remove('hidden');
+      document.getElementById('imp-go').addEventListener('click', () => {
+        const items = parseReviewerLetter(document.getElementById('imp-raw').value);
+        if (!items.length) return toast('未偵測到有效意見段落', 'error');
+        const round = getRound();
+        round.comments.push(...items);
+        ui.commentId = items[0].id;
+        persist(); document.getElementById('modal').classList.add('hidden'); render();
+        toast(`已自動切分並匯入 ${items.length} 條審稿意見`, 'success');
+      });
+    });
+
+    document.getElementById('btn-export-md').addEventListener('click', () => {
+      const round = getRound(); if (!round) return;
+      dl(buildExportMarkdown(round), 'response_to_reviewers.md', 'text/markdown;charset=utf-8');
+    });
+    document.getElementById('btn-export-tex').addEventListener('click', () => {
+      const round = getRound(); if (!round) return;
+      const body = round.comments.map(c => `\\subsection*{${c.code} (${c.reviewer} -- ${c.severity.toUpperCase()})}\n\\begin{quote}\\textit{${c.comment}}\\end{quote}\n\\textbf{Response:} ${c.response}\n${c.revisedText ? `\\\\\\textbf{Revised text (${c.location}):} \\textcolor{blue}{${c.revisedText}}` : ''}`).join('\n\n');
+      dl(`\\documentclass[11pt]{article}\n\\usepackage{xcolor}\n\\begin{document}\n\\section*{Response to Reviewers}\n${body}\n\\end{document}`, 'response_to_reviewers.tex', 'application/x-tex;charset=utf-8');
+    });
+
+    window.addEventListener('storage', e => {
+      if (e.key === STORAGE_KEY) { state = loadState(); render(); toast('已同步其他分頁的最新研究資料'); }
+    });
+    document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      if (window.__SF_EMBEDDED__ && window.parent && window.parent !== window) {
+        e.preventDefault();
+        window.parent.postMessage({ type: 'sf-open-cmdk' }, '*');
+      }
+      return;
+    }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'j') {
+        if (window.__SF_EMBEDDED__ && window.parent && window.parent !== window) {
+          e.preventDefault();
+          window.parent.postMessage({ type: 'sf-open-aichat' }, '*');
+        }
+        return;
+      }
+    if (e.key === 'Escape') document.getElementById('modal').classList.add('hidden');
+  });
+
+    document.addEventListener('click', e => {
+      const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+      if (!a) return;
+      const href = a.getAttribute('href') || '';
+      if (/^\.\/(scholar_hub|project_manager|scholar_workbench|pdf_reader|ai_writing_studio|rebuttal_studio)\.html/.test(href)) {
+        if (window.__SF_EMBEDDED__ && window.parent && window.parent !== window) {
+          e.preventDefault();
+          window.parent.postMessage({ type: 'sf-nav', href }, '*');
+          return;
+        }
+        try {
+          if (window.parent && window.parent !== window && typeof window.parent.__SF_HOST_NAV__ === 'function') {
+            e.preventDefault();
+            window.parent.__SF_HOST_NAV__(href);
+          }
+        } catch (_) {}
+      }
+    });
+
+    try {
+      const rid = new URLSearchParams(window.__SF_QUERY__ || window.location.search || '').get('round');
+      if (rid && state.rebuttals.some(r => r.id === rid)) ui.roundId = rid;
+    } catch (e) {}
+    render();
+  })();
+  </script>
+<script id="sf-theme-sync">
+    (function () {
+      const TK = "scholarflow_theme_v1";
+      function getT() {
+        if (window.__SF_THEME__) return window.__SF_THEME__;
+        try { const v = localStorage.getItem(TK); if (v === "light" || v === "dark") return v; } catch {}
+        return "";
+      }
+      function applyT(t) {
+        if (t === "light" || t === "dark") document.documentElement.setAttribute("data-sf-theme", t);
+        const btn = document.getElementById("sf-theme-btn");
+        if (btn) btn.textContent = (document.documentElement.getAttribute("data-sf-theme") === "dark") ? "☀ 亮色" : "☾ 暗色";
+      }
+      const initT = getT();
+      if (initT) applyT(initT);
+      window.addEventListener("message", e => {
+        if (e && e.data && e.data.type === "sf-theme") applyT(e.data.theme);
+      });
+      window.addEventListener("storage", e => {
+        if (e.key === TK && (e.newValue === "light" || e.newValue === "dark")) applyT(e.newValue);
+      });
+      function mountBtn() {
+        if (window.__SF_EMBEDDED__) return;
+        const nav = document.getElementById("sf-switcher");
+        if (!nav || document.getElementById("sf-theme-btn")) return;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.id = "sf-theme-btn";
+        btn.title = "切換亮色／暗色顯示模式";
+        btn.className = "ml-auto px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-[var(--primary)] shrink-0 cursor-pointer";
+        const cur = document.documentElement.getAttribute("data-sf-theme") || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        btn.textContent = cur === "dark" ? "☀ 亮色" : "☾ 暗色";
+        btn.addEventListener("click", () => {
+          const isDark = document.documentElement.getAttribute("data-sf-theme") === "dark" || (!document.documentElement.getAttribute("data-sf-theme") && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+          const next = isDark ? "light" : "dark";
+          try { localStorage.setItem(TK, next); } catch {}
+          applyT(next);
+        });
+        nav.appendChild(btn);
+      }
+      if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mountBtn);
+      else mountBtn();
+    })();
+</script>
+</body>
+</html>
