@@ -12294,16 +12294,17 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       list.querySelectorAll('[data-open-b]').forEach(b => b.addEventListener('click', () => {
         ui.activeBoardId = b.getAttribute('data-open-b');
         clearSelection(); history.undo = []; history.redo = [];
-        ui.activeExcalRecordId = '';
-        ui.offlineSavedFingerprint = currentOfflineFingerprint();
+        detachOfflineHistoryRecord();
         renderBoards(); drawAll(); renderExcalHistory();
       }));
       list.querySelectorAll('[data-del-b]').forEach(b => b.addEventListener('click', () => {
         const bid = b.getAttribute('data-del-b');
+        const deletingActive = ui.activeBoardId === bid;
         state.boards = state.boards.filter(x => x.id !== bid);
-        if (ui.activeBoardId === bid) ui.activeBoardId = state.boards[0].id;
+        if (deletingActive) ui.activeBoardId = state.boards[0].id;
         clearSelection();
-        saveState(); renderBoards(); drawAll();
+        if (deletingActive) detachOfflineHistoryRecord();
+        saveState(); renderBoards(); drawAll(); renderExcalHistory();
       }));
     }
 
@@ -12311,7 +12312,8 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       const nb = { id: uid('brd'), name: `自由草圖畫布 ${state.boards.length + 1}`, updatedAt: Date.now(), elements: [] };
       state.boards.unshift(nb);
       ui.activeBoardId = nb.id; clearSelection();
-      saveState(); renderBoards(); drawAll(); toast('已建立空白畫布', 'success');
+      detachOfflineHistoryRecord();
+      saveState(); renderBoards(); drawAll(); renderExcalHistory(); toast('已建立空白畫布', 'success');
     });
 
     document.getElementById('btn-clear-board').addEventListener('click', () => {
@@ -12397,7 +12399,8 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
           });
           const nb = { id: uid('brd'), name: f.name.replace(/\.(excalidraw|json)$/i, ''), updatedAt: Date.now(), elements: imported };
           state.boards.unshift(nb); ui.activeBoardId = nb.id; clearSelection();
-          saveState(); renderBoards(); drawAll();
+          detachOfflineHistoryRecord();
+          saveState(); renderBoards(); drawAll(); renderExcalHistory();
           toast(`已匯入 ${imported.length} 個 Excalidraw 物件`, 'success');
         } catch { toast('無法解析 .excalidraw 檔案', 'error'); }
       };
@@ -12648,12 +12651,19 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       try {
         return JSON.stringify(((board && board.elements) || []).map(el => [
           el.id, el.type, el.x, el.y, el.w, el.h, el.x2, el.y2, el.text || '',
-          el.stroke, el.fill, el.strokeWidth, el.dash, el.rough, (el.points || []).length,
+          el.stroke, el.fill, el.strokeWidth, el.dash, el.rough, el.fontSize || 0,
+          el.points || [],
           (el.groupIds || []).join(',')
         ]));
       } catch {
         return '';
       }
+    }
+
+    function detachOfflineHistoryRecord() {
+      const rec = (state.excalidrawRecords || []).find(r => r.id === ui.activeExcalRecordId);
+      if (!rec || recordKind(rec) === 'offline') ui.activeExcalRecordId = '';
+      ui.offlineSavedFingerprint = currentOfflineFingerprint();
     }
 
     function currentOfflineFingerprint() {
@@ -12852,10 +12862,29 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
     }
 
     function applyOfflineRecord(rec) {
-      const board = getBoard();
-      board.elements = JSON.parse(JSON.stringify(((rec && rec.board && rec.board.elements) || [])));
-      board.name = (rec && rec.name) || board.name;
-      board.updatedAt = Date.now();
+      const snapshot = (rec && rec.board) || {};
+      const elements = JSON.parse(JSON.stringify(snapshot.elements || []));
+      const wantedId = snapshot.id || '';
+      let board = wantedId ? state.boards.find(b => b.id === wantedId) : null;
+      if (board && board.id !== ui.activeBoardId) {
+        const livePrint = boardFingerprint(board);
+        const savedPrint = boardFingerprint({ elements });
+        if (livePrint !== savedPrint) board = null;
+      }
+      if (!board) {
+        board = {
+          id: wantedId && !state.boards.some(b => b.id === wantedId) ? wantedId : uid('brd'),
+          name: (rec && rec.name) || snapshot.name || '未命名畫布',
+          updatedAt: Date.now(),
+          elements
+        };
+        state.boards.unshift(board);
+      } else {
+        board.elements = elements;
+        board.name = (rec && rec.name) || board.name;
+        board.updatedAt = Date.now();
+      }
+      ui.activeBoardId = board.id;
       clearSelection();
       history.undo = [];
       history.redo = [];
@@ -12908,9 +12937,8 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         if (!metadataOnly) {
           if (kind === 'offline') {
             const current = getBoard();
-            current.name = name;
-            current.updatedAt = Date.now();
             board = cloneBoardSnapshot(current);
+            board.name = name;
           } else {
             scene = await currentExcalScene();
             if (!scene) { toast('畫布尚未載入完成，請稍後再保存', 'error'); return; }
@@ -12940,6 +12968,12 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
           state.excalidrawRecords = previousRecords;
           toast('保存失敗，可能是瀏覽器儲存空間不足', 'error');
           return;
+        }
+        if (!metadataOnly && recordKind(rec) === 'offline') {
+          const current = getBoard();
+          current.name = name;
+          current.updatedAt = Date.now();
+          saveState();
         }
         if (!metadataOnly) {
           ui.activeExcalRecordId = rec.id;
@@ -13021,8 +13055,6 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       state.excalidrawRecords = state.excalidrawRecords.filter(r => r.id !== id);
       if (ui.activeExcalRecordId === id) {
         ui.activeExcalRecordId = '';
-        ui.excalSavedFingerprint = '';
-        ui.offlineSavedFingerprint = currentOfflineFingerprint();
       }
       saveState();
       renderExcalHistory();
@@ -13152,7 +13184,8 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
           if (api) liveScene = api.getScene();
         } catch {}
         const rec = (state.excalidrawRecords || []).find(r => r.id === ui.activeExcalRecordId);
-        pendingExcalRestore = liveScene || (rec && rec.scene) || { elements: [], appState: { viewBackgroundColor: '#ffffff' }, files: {} };
+        const savedScene = rec && recordKind(rec) === 'official' ? rec.scene : null;
+        pendingExcalRestore = liveScene || savedScene || { elements: [], appState: { viewBackgroundColor: '#ffffff' }, files: {} };
         pendingExcalRestoreToken += 1;
         setExcalRestoring(true);
         ensureExcalHost(true);
