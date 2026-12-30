@@ -827,6 +827,21 @@ window.__SF_APPS__ = {
       });
     }
 
+    const PHASE_STATUSES = [
+      { id: 'not_started', label: '未開始' },
+      { id: 'in_progress', label: '進行中' },
+      { id: 'done', label: '已完成' }
+    ];
+
+    function getPhaseStatus(proj, phaseId, phaseMilestones) {
+      const explicit = proj && proj.phaseStatuses && proj.phaseStatuses[phaseId];
+      if (explicit === 'not_started' || explicit === 'in_progress' || explicit === 'done') return explicit;
+      const list = Array.isArray(phaseMilestones) ? phaseMilestones : ((proj && proj.milestones) || []).filter(x => x.phase === phaseId);
+      if (list.length > 0 && list.every(x => x.status === 'done')) return 'done';
+      if (list.some(x => x.status === 'in_progress' || x.status === 'done') || (proj && proj.phase === phaseId)) return 'in_progress';
+      return 'not_started';
+    }
+
     function renderOverviewHtml(allMetrics) {
       const totalProj = allMetrics.length;
       const avgPct = totalProj ? Math.round(allMetrics.reduce((a, m) => a + m.overallPct, 0) / totalProj) : 0;
@@ -876,15 +891,18 @@ window.__SF_APPS__ = {
                     </div>
                   </div>
 
-                  <\!-- 5-Stage Visual Roadmap Strip --\>
+                  <\!-- Non-Linear 5-Stage Visual Roadmap Strip --\>
                   <div class="grid grid-cols-5 gap-1.5">
-                    ${PHASES.map((ph, idx) => {
-                      const stateCls = idx < phaseIdx
-                        ? 'border-[var(--success)] bg-[var(--content)] text-[var(--success)] font-medium'
-                        : idx === phaseIdx
-                          ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold'
-                          : 'border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)]';
-                      return `<div class="px-2 py-1.5 rounded-md border text-center truncate ${stateCls}">${idx < phaseIdx ? '✓ ' : ''}${ph.short}</div>`;
+                    ${PHASES.map(ph => {
+                      const phMs = m.ms.filter(x => x.phase === ph.id);
+                      const st = getPhaseStatus(m.proj, ph.id, phMs);
+                      const stateCls = st === 'done'
+                        ? 'border-[var(--success)]/60 bg-[var(--success)]/10 text-[var(--success)] font-medium'
+                        : st === 'in_progress'
+                          ? 'border-[var(--primary)] bg-[var(--primary)]/12 text-[var(--primary)] font-semibold'
+                          : 'border-dashed border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)]';
+                      const prefix = st === 'done' ? '✓ ' : st === 'in_progress' ? '● ' : '';
+                      return `<div class="px-2 py-1.5 rounded-md border text-center truncate ${stateCls}">${prefix}${ph.short}</div>`;
                     }).join('')}
                   </div>
 
@@ -981,65 +999,99 @@ window.__SF_APPS__ = {
 
           <\!-- 2-Column Workspace: Left Vertical Roadmap Stages + Right Sub-tabs & Content --\>
           <div class="flex flex-col lg:flex-row items-start gap-5">
-            <\!-- Left Vertical 5-Stage Research Roadmap (Nodes + Directed Edges) --\>
-            <aside aria-label="研究路線圖階段" class="w-full lg:w-[270px] xl:w-[290px] shrink-0 lg:sticky lg:top-4 p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3 text-xs">
-              <div class="pb-3 border-b border-[var(--border)] space-y-1">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="font-bold text-sm">研究路線圖階段</span>
-                  <span class="px-2 py-0.5 rounded-full bg-[var(--content)] text-[11px] font-medium text-[var(--primary)] shrink-0">${PHASES[phaseIdx].short}</span>
-                </div>
-                <p class="text-[11px] text-[var(--muted-foreground)]">點擊任一節點可直接更新目前進度</p>
-              </div>
+            <\!-- Left Vertical 5-Stage Research Roadmap (Non-Linear Independent Stage Statuses) --\>
+            <aside aria-label="研究路線圖階段" class="w-full lg:w-[275px] xl:w-[295px] shrink-0 lg:sticky lg:top-4 p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3 text-xs">
+              ${(() => {
+                const phStatuses = PHASES.map(ph => getPhaseStatus(m.proj, ph.id, m.ms.filter(x => x.phase === ph.id)));
+                const cntDone = phStatuses.filter(s => s === 'done').length;
+                const cntProg = phStatuses.filter(s => s === 'in_progress').length;
+                const cntTodo = phStatuses.filter(s => s === 'not_started').length;
+                return `
+                  <div class="pb-3 border-b border-[var(--border)] space-y-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="font-bold text-sm">研究路線圖階段</span>
+                      <span class="px-2 py-0.5 rounded-full bg-[var(--content)] text-[10px] font-medium text-[var(--primary)] shrink-0">焦點：${PHASES[phaseIdx].short}</span>
+                    </div>
+                    <p class="text-[11px] text-[var(--muted-foreground)]">各階段可獨立切換狀態，不限先後順序</p>
+                    <div class="flex items-center gap-2.5 text-[10px] text-[var(--muted-foreground)] pt-0.5">
+                      <span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-[var(--success)]"></span>完成 ${cntDone}</span>
+                      <span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-[var(--primary)]"></span>進行 ${cntProg}</span>
+                      <span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full border border-dashed border-[var(--muted-foreground)]"></span>未始 ${cntTodo}</span>
+                    </div>
+                  </div>
 
-              <div class="flex flex-col">
-                ${PHASES.map((ph, idx) => {
-                  const phMs = m.ms.filter(x => x.phase === ph.id);
-                  const phDone = phMs.filter(x => x.status === 'done').length;
-                  const isCur = ph.id === m.proj.phase;
-                  const isPast = idx < phaseIdx;
-                  const col = ph.colorVar || '--primary';
-                  const edgeDone = idx < phaseIdx;
-                  const edgeNext = idx === phaseIdx;
-                  const edgeStroke = edgeDone ? 'var(--success)' : edgeNext ? 'var(--primary)' : 'var(--border)';
-                  const arrowFill = edgeDone ? 'var(--success)' : edgeNext ? 'var(--primary)' : 'var(--muted-foreground)';
-                  const arrowOpacity = edgeDone || edgeNext ? '1' : '0.6';
-                  return `
-                    <\!-- Graph Node --\>
-                    <button type="button" data-set-phase="${ph.id}" aria-pressed="${isCur ? 'true' : 'false'}" class="group w-full flex items-center gap-3 p-2.5 rounded-xl border transition-all text-left ${isCur
-                      ? 'border-[var(--primary)] bg-[var(--content)] shadow-sm'
-                      : isPast
-                        ? 'border-[var(--success)]/60 bg-[var(--background)] hover:border-[var(--primary)]'
-                        : 'border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)]'}">
-                      <div class="w-9 h-9 rounded-full flex items-center justify-center shrink-0 font-bold text-xs mono-num transition-transform group-hover:scale-105" style="${isCur
-                        ? `background:var(--primary);color:var(--primary-foreground);box-shadow:0 0 0 3px color-mix(in srgb, var(--primary) 24%, transparent);`
-                        : isPast
-                          ? `background:var(--success);color:var(--primary-foreground);`
-                          : `background:color-mix(in srgb, var(${col}) 14%, transparent);color:var(${col});border:1.5px solid color-mix(in srgb, var(${col}) 40%, transparent);`}">
-                        ${isPast ? '✓' : idx + 1}
-                      </div>
-                      <div class="min-w-0 flex-1">
-                        <div class="flex items-center justify-between gap-1.5">
-                          <span class="font-bold text-xs truncate ${isCur ? 'text-[var(--foreground)]' : ''}">${ph.short}</span>
-                          <span class="mono-num text-[11px] text-[var(--muted-foreground)] shrink-0">${phDone}/${phMs.length}</span>
+                  <div class="flex flex-col">
+                    ${PHASES.map((ph, idx) => {
+                      const phMs = m.ms.filter(x => x.phase === ph.id);
+                      const phDone = phMs.filter(x => x.status === 'done').length;
+                      const isCur = ph.id === m.proj.phase;
+                      const st = phStatuses[idx];
+                      const isDone = st === 'done';
+                      const isProg = st === 'in_progress';
+                      const isTodo = st === 'not_started';
+                      const col = ph.colorVar || '--primary';
+
+                      const cardCls = isCur
+                        ? (isDone
+                            ? 'border-[var(--success)] bg-[var(--success)]/[0.06] shadow-sm ring-1 ring-[var(--success)]/30'
+                            : isProg
+                              ? 'border-[var(--primary)] bg-[var(--primary)]/[0.05] shadow-sm ring-1 ring-[var(--primary)]/25'
+                              : 'border-[var(--primary)]/70 bg-[var(--content)] shadow-sm')
+                        : (isDone
+                            ? 'border-[var(--success)]/55 bg-[var(--success)]/[0.03] hover:border-[var(--success)]'
+                            : isProg
+                              ? 'border-[var(--primary)]/50 bg-[var(--background)] hover:border-[var(--primary)]'
+                              : 'border-dashed border-[var(--border)] bg-[var(--background)]/75 hover:border-[var(--muted-foreground)]/60');
+
+                      const badgeStyle = isDone
+                        ? `background:var(--success);color:var(--primary-foreground);box-shadow:0 0 0 2px color-mix(in srgb, var(--success) 20%, transparent);`
+                        : isProg
+                          ? `background:var(--primary);color:var(--primary-foreground);box-shadow:0 0 0 3px color-mix(in srgb, var(--primary) 24%, transparent);`
+                          : `background:var(--background);color:var(--muted-foreground);border:1.5px dashed color-mix(in srgb, var(${col}) 48%, var(--border));`;
+
+                      const pillHtml = isDone
+                        ? `<button type="button" data-cycle-phase-status="${ph.id}" title="點擊切換此階段狀態（目前：已完成）" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--success)]/14 text-[var(--success)] border border-[var(--success)]/30 hover:bg-[var(--success)]/22 transition-colors cursor-pointer shrink-0"><span>✓</span><span>已完成</span></button>`
+                        : isProg
+                          ? `<button type="button" data-cycle-phase-status="${ph.id}" title="點擊切換此階段狀態（目前：進行中）" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--primary)]/12 text-[var(--primary)] border border-[var(--primary)]/30 hover:bg-[var(--primary)]/20 transition-colors cursor-pointer shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-[var(--primary)] animate-pulse"></span><span>進行中</span></button>`
+                          : `<button type="button" data-cycle-phase-status="${ph.id}" title="點擊切換此階段狀態（目前：未開始）" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-[var(--content)] text-[var(--muted-foreground)] border border-[var(--border)] hover:border-[var(--primary)]/50 hover:text-[var(--foreground)] transition-colors cursor-pointer shrink-0"><span class="w-1.5 h-1.5 rounded-full border border-[var(--muted-foreground)]"></span><span>未開始</span></button>`;
+
+                      const edgeStroke = isDone ? 'var(--success)' : isProg ? 'var(--primary)' : 'var(--border)';
+                      const arrowFill = isDone ? 'var(--success)' : isProg ? 'var(--primary)' : 'var(--muted-foreground)';
+                      const arrowOpacity = isDone || isProg ? '1' : '0.45';
+                      return `
+                        <\!-- Graph Node --\>
+                        <div data-phase-node="${ph.id}" data-phase-status="${st}" class="group w-full flex items-center gap-2.5 p-2.5 rounded-xl border transition-all text-left ${cardCls}">
+                          <button type="button" data-set-phase="${ph.id}" aria-pressed="${isCur ? 'true' : 'false'}" title="設為目前焦點階段（不影響其他階段狀態）" class="w-9 h-9 rounded-full flex items-center justify-center shrink-0 font-bold text-xs mono-num transition-transform group-hover:scale-105 cursor-pointer" style="${badgeStyle}">
+                            ${isDone ? '✓' : idx + 1}
+                          </button>
+                          <div class="min-w-0 flex-1">
+                            <div class="flex items-center justify-between gap-1.5">
+                              <button type="button" data-set-phase="${ph.id}" class="font-bold text-xs truncate text-left cursor-pointer ${isTodo && !isCur ? 'text-[var(--muted-foreground)] group-hover:text-[var(--foreground)]' : 'text-[var(--foreground)]'}">${ph.short}</button>
+                              <span class="mono-num text-[11px] text-[var(--muted-foreground)] shrink-0">${phDone}/${phMs.length}</span>
+                            </div>
+                            <div class="mt-1 flex items-center justify-between gap-1.5">
+                              ${pillHtml}
+                              ${isCur ? `<span class="text-[10px] font-medium text-[var(--primary)] shrink-0">目前焦點</span>` : ''}
+                            </div>
+                          </div>
                         </div>
-                        <div class="mt-0.5 text-[11px] ${isCur ? 'text-[var(--primary)] font-semibold' : isPast ? 'text-[var(--success)] font-medium' : 'text-[var(--muted-foreground)]'}">${isCur ? '進行中階段' : isPast ? '已完成階段' : '規劃中'}</div>
-                      </div>
-                    </button>
-                    ${idx < PHASES.length - 1 ? `
-                      <\!-- Vertical Directed Edge --\>
-                      <div class="flex items-center gap-3 pl-2.5 py-0.5 select-none" aria-hidden="true">
-                        <div class="w-9 flex justify-center shrink-0">
-                          <svg width="16" height="26" viewBox="0 0 16 26" fill="none" class="overflow-visible">
-                            <line x1="8" y1="0" x2="8" y2="18" stroke="${edgeStroke}" stroke-width="${edgeDone || edgeNext ? '2' : '1.5'}" ${edgeNext ? 'stroke-dasharray="4 3"' : ''} stroke-linecap="round" />
-                            <polygon points="3.5,16.5 12.5,16.5 8,24.5" fill="${arrowFill}" opacity="${arrowOpacity}" />
-                          </svg>
-                        </div>
-                        <span class="text-[11px] ${edgeDone ? 'text-[var(--success)] font-medium' : edgeNext ? 'text-[var(--primary)] font-medium' : 'text-[var(--muted-foreground)]'}">${ph.edgeLabel || ''}</span>
-                      </div>
-                    ` : ''}
-                  `;
-                }).join('')}
-              </div>
+                        ${idx < PHASES.length - 1 ? `
+                          <\!-- Vertical Directed Edge --\>
+                          <div class="flex items-center gap-3 pl-2.5 py-0.5 select-none" aria-hidden="true">
+                            <div class="w-9 flex justify-center shrink-0">
+                              <svg width="16" height="26" viewBox="0 0 16 26" fill="none" class="overflow-visible">
+                                <line x1="8" y1="0" x2="8" y2="18" stroke="${edgeStroke}" stroke-width="${isDone || isProg ? '2' : '1.5'}" ${isProg ? 'stroke-dasharray="4 3"' : ''} stroke-linecap="round" />
+                                <polygon points="3.5,16.5 12.5,16.5 8,24.5" fill="${arrowFill}" opacity="${arrowOpacity}" />
+                              </svg>
+                            </div>
+                            <span class="text-[11px] ${isDone ? 'text-[var(--success)] font-medium' : isProg ? 'text-[var(--primary)] font-medium' : 'text-[var(--muted-foreground)]'}">${ph.edgeLabel || ''}</span>
+                          </div>
+                        ` : ''}
+                      `;
+                    }).join('')}
+                  </div>
+                `;
+              })()}
             </aside>
 
             <\!-- Right Main Content: Level-1 Section Tabs + Level-2 Sub-workspace --\>
@@ -1114,12 +1166,31 @@ window.__SF_APPS__ = {
             const list = m.ms.filter(x => x.phase === ph.id);
             const doneCnt = list.filter(x => x.status === 'done').length;
             const isCur = ph.id === m.proj.phase;
+            const st = getPhaseStatus(m.proj, ph.id, list);
+            const isDone = st === 'done';
+            const isProg = st === 'in_progress';
+            const borderCls = isDone
+              ? 'border-[var(--success)]/55'
+              : isProg
+                ? 'border-[var(--primary)]/55'
+                : 'border-dashed border-[var(--border)]';
+            const headerTint = isDone
+              ? 'bg-[var(--success)]/[0.05]'
+              : isProg
+                ? 'bg-[var(--primary)]/[0.04]'
+                : '';
+            const statusPill = isDone
+              ? `<button type="button" data-cycle-phase-status="${ph.id}" title="點擊切換階段狀態" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--success)]/14 text-[var(--success)] border border-[var(--success)]/30 hover:bg-[var(--success)]/22 cursor-pointer">✓ 已完成</button>`
+              : isProg
+                ? `<button type="button" data-cycle-phase-status="${ph.id}" title="點擊切換階段狀態" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--primary)]/12 text-[var(--primary)] border border-[var(--primary)]/30 hover:bg-[var(--primary)]/20 cursor-pointer"><span class="w-1.5 h-1.5 rounded-full bg-[var(--primary)] animate-pulse"></span>進行中</button>`
+                : `<button type="button" data-cycle-phase-status="${ph.id}" title="點擊切換階段狀態" class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-[var(--content)] text-[var(--muted-foreground)] border border-[var(--border)] hover:border-[var(--primary)]/50 cursor-pointer">○ 未開始</button>`;
             return `
-              <details ${isCur || doneCnt < list.length ? 'open' : ''} class="bg-[var(--card)] border ${isCur ? 'border-[var(--primary)]' : 'border-[var(--border)]'} rounded-2xl overflow-hidden">
-                <summary class="px-5 py-3.5 flex items-center justify-between cursor-pointer select-none hover:bg-[var(--content)]">
-                  <div class="flex items-center gap-2">
+              <details ${isCur || isProg || doneCnt < list.length ? 'open' : ''} class="bg-[var(--card)] border ${borderCls} rounded-2xl overflow-hidden transition-colors" data-phase-box="${ph.id}" data-phase-box-status="${st}">
+                <summary class="px-5 py-3.5 flex items-center justify-between cursor-pointer select-none hover:bg-[var(--content)] ${headerTint}">
+                  <div class="flex flex-wrap items-center gap-2">
                     <span class="font-bold text-sm">${ph.label}</span>
-                    ${isCur ? `<span class="px-2 py-0.5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium">目前階段</span>` : ''}
+                    ${statusPill}
+                    ${isCur ? `<span class="px-2 py-0.5 rounded-full bg-[var(--content)] border border-[var(--border)] text-[var(--primary)] text-[10px] font-medium">目前焦點</span>` : ''}
                   </div>
                   <span class="mono-num text-[var(--muted-foreground)]">${doneCnt}/${list.length} 完成</span>
                 </summary>
@@ -2010,8 +2081,30 @@ window.__SF_APPS__ = {
         const proj = state.projects[topic.id];
 
         root.querySelectorAll('[data-set-phase]').forEach(b => b.addEventListener('click', () => {
-          proj.phase = b.getAttribute('data-set-phase');
-          persist(); render(); toast('已更新研究路線階段', 'success');
+          const pid = b.getAttribute('data-set-phase');
+          proj.phase = pid;
+          if (!proj.phaseStatuses || typeof proj.phaseStatuses !== 'object') proj.phaseStatuses = {};
+          const phMs = (proj.milestones || []).filter(x => x.phase === pid);
+          if (!proj.phaseStatuses[pid] && getPhaseStatus(proj, pid, phMs) === 'not_started') {
+            proj.phaseStatuses[pid] = 'in_progress';
+          }
+          const phName = PHASES.find(p => p.id === pid)?.short || pid;
+          persist(); render(); toast(`已將「${phName}」設為目前焦點階段（其他階段狀態維持不變）`, 'info');
+        }));
+        root.querySelectorAll('[data-cycle-phase-status]').forEach(b => b.addEventListener('click', e => {
+          e.preventDefault();
+          e.stopPropagation();
+          const pid = b.getAttribute('data-cycle-phase-status');
+          if (!proj.phaseStatuses || typeof proj.phaseStatuses !== 'object') proj.phaseStatuses = {};
+          const phMs = (proj.milestones || []).filter(x => x.phase === pid);
+          const cur = getPhaseStatus(proj, pid, phMs);
+          const order = ['not_started', 'in_progress', 'done'];
+          const next = order[(order.indexOf(cur) + 1) % order.length];
+          proj.phaseStatuses[pid] = next;
+          const phName = PHASES.find(p => p.id === pid)?.short || pid;
+          const stLabel = PHASE_STATUSES.find(s => s.id === next)?.label || next;
+          persist(); render();
+          toast(`「${phName}」狀態已獨立更新為：${stLabel}`, next === 'done' ? 'success' : 'info');
         }));
         root.querySelectorAll('[data-sub]').forEach(b => b.addEventListener('click', () => { ui.subTab = b.getAttribute('data-sub'); render(); }));
         document.getElementById('btn-add-ms')?.addEventListener('click', () => openAddMilestoneModal(topic));
