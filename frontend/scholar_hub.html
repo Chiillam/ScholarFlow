@@ -15256,21 +15256,52 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         ${shownSections.map(({ sec, idx }) => {
           const ss = stats.secStats[idx];
           const secFigs = (ms.figuresTables || []).filter(f => f.sectionId === sec.id);
+          const secSt = getSectionStageStatus(sec, ss); // 'not_started' | 'in_progress' | 'done'
+          const secDone = secSt === 'done';
+          const secProg = secSt === 'in_progress';
+          const secTodo = secSt === 'not_started';
+          const secCol = sec.colorVar || SEC_STAGE_COLORS[idx % SEC_STAGE_COLORS.length].id;
+
+          const secCardCls = secDone
+            ? 'border-[var(--success)]/55 bg-[var(--card)] shadow-[0_1px_3px_rgba(21,128,61,0.06)]'
+            : secProg
+              ? 'border-[var(--primary)]/50 bg-[var(--card)] shadow-[0_1px_4px_rgba(37,99,235,0.07)]'
+              : 'border-dashed border-[var(--border)] bg-[var(--card)]/80';
+
+          const secHeaderCls = secDone
+            ? 'bg-[var(--success)]/[0.06] border-b border-[var(--success)]/25'
+            : secProg
+              ? 'bg-[var(--primary)]/[0.05] border-b border-[var(--primary)]/20'
+              : 'bg-[var(--sidebar)] border-b border-[var(--border)]';
+
+          const secBadgeStyle = secDone
+            ? 'background:var(--success);color:var(--primary-foreground);box-shadow:0 0 0 2px color-mix(in srgb, var(--success) 20%, transparent);'
+            : secProg
+              ? 'background:var(--primary);color:var(--primary-foreground);box-shadow:0 0 0 3px color-mix(in srgb, var(--primary) 22%, transparent);'
+              : `background:var(--background);color:var(--muted-foreground);border:1.5px dashed color-mix(in srgb, var(${secCol}) 48%, var(--border));`;
+
+          const secStatusPill = secDone
+            ? `<button type="button" data-sec-cycle-status="${esc(sec.id)}" title="點擊切換章節狀態（目前：已完成）" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--success)]/14 text-[var(--success)] border border-[var(--success)]/30 hover:bg-[var(--success)]/22 transition-colors cursor-pointer shrink-0"><span>✓</span><span>已完成</span></button>`
+            : secProg
+              ? `<button type="button" data-sec-cycle-status="${esc(sec.id)}" title="點擊切換章節狀態（目前：進行中）" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--primary)]/12 text-[var(--primary)] border border-[var(--primary)]/30 hover:bg-[var(--primary)]/20 transition-colors cursor-pointer shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-[var(--primary)] animate-pulse"></span><span>進行中</span></button>`
+              : `<button type="button" data-sec-cycle-status="${esc(sec.id)}" title="點擊切換章節狀態（目前：未開始）" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-[var(--content)] text-[var(--muted-foreground)] border border-[var(--border)] hover:border-[var(--primary)]/50 hover:text-[var(--foreground)] transition-colors cursor-pointer shrink-0"><span class="w-1.5 h-1.5 rounded-full border border-[var(--muted-foreground)]"></span><span>未開始</span></button>`;
+
           return `
-            <section class="rounded-2xl border border-[var(--border)] bg-[var(--card)] overflow-hidden" data-sec-box="${esc(sec.id)}">
-              <div class="px-4 py-3 bg-[var(--sidebar)] border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2">
-                <div class="flex items-center gap-2 min-w-0 flex-1">
-                  <span class="px-2 py-0.5 rounded-md bg-[var(--primary)]/15 text-[var(--primary)] font-bold mono-num text-xs shrink-0">${idx + 1}</span>
-                  <input type="text" data-sec-title="${esc(sec.id)}" value="${esc(sec.title)}" class="font-bold text-sm bg-transparent border-b border-transparent hover:border-[var(--border)] focus:border-[var(--primary)] min-w-0 flex-1" />
+            <section class="rounded-2xl border overflow-hidden transition-all ${secCardCls}" data-sec-box="${esc(sec.id)}" data-sec-box-status="${secSt}">
+              <div class="px-4 py-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 ${secHeaderCls}">
+                <div class="flex items-center gap-2 min-w-[210px] flex-1">
+                  <span class="w-6 h-6 rounded-full inline-flex items-center justify-center font-bold mono-num text-xs shrink-0" style="${secBadgeStyle}">${secDone ? '✓' : idx + 1}</span>
+                  <input type="text" data-sec-title="${esc(sec.id)}" value="${esc(sec.title)}" class="w-full min-w-[80px] flex-1 font-bold text-sm bg-transparent border-b border-transparent hover:border-[var(--border)] focus:border-[var(--primary)] ${secTodo ? 'text-[var(--muted-foreground)] focus:text-[var(--foreground)]' : 'text-[var(--foreground)]'}" />
+                  ${secStatusPill}
                 </div>
                 <div class="flex flex-wrap items-center gap-2 text-xs shrink-0">
                   <label class="flex items-center gap-1 text-[11px] text-[var(--muted-foreground)]">
                     目標字數
                     <input type="number" min="100" step="100" data-sec-target="${esc(sec.id)}" value="${sec.targetWords || 1000}" class="w-16 px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] mono-num text-right" />
                   </label>
-                  <span class="mono-num text-[11px] font-semibold ${ss.pct >= 80 ? 'text-[var(--success)]' : 'text-[var(--muted-foreground)]'}">${ss.words} 字 (${ss.pct}%)</span>
-                  <button type="button" data-add-para="${esc(sec.id)}" class="px-2.5 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-[11px] font-medium">+ 新增段落</button>
-                  ${ms.sections.length > 1 ? `<button type="button" data-del-sec="${esc(sec.id)}" title="刪除此章節" class="px-2 py-1 rounded-lg border border-[var(--border)] text-[11px] text-[var(--muted-foreground)] hover:text-[var(--error)] hover:border-[var(--error)]">✕</button>` : ''}
+                  <span class="mono-num text-[11px] font-semibold ${secDone || ss.pct >= 80 ? 'text-[var(--success)]' : secProg ? 'text-[var(--primary)]' : 'text-[var(--muted-foreground)]'}">${ss.words} 字 (${ss.pct}%)</span>
+                  <button type="button" data-add-para="${esc(sec.id)}" class="px-2.5 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-[11px] font-medium cursor-pointer">+ 新增段落</button>
+                  ${ms.sections.length > 1 ? `<button type="button" data-del-sec="${esc(sec.id)}" title="刪除此章節" class="px-2 py-1 rounded-lg border border-[var(--border)] text-[11px] text-[var(--muted-foreground)] hover:text-[var(--error)] hover:border-[var(--error)] cursor-pointer">✕</button>` : ''}
                 </div>
               </div>
 
@@ -15287,22 +15318,52 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
                   const pTarget = Math.max(80, Number(p.targetWords) || 250);
                   const pPct = Math.min(100, Math.round((pw / pTarget) * 100));
                   const statusCol = STATUS_COLORS[p.status] || '--muted-foreground';
+                  const pDone = p.status === '已定稿';
+                  const pPolish = p.status === '待潤飾';
+                  const pWriting = p.status === '撰寫中';
+                  const pDraft = !pDone && !pPolish && !pWriting; // 大綱構想
+
+                  const pCardCls = pDone
+                    ? `border-[var(--success)]/50 border-l-[3px] border-l-[var(--success)] bg-[var(--success)]/[0.025] ${isSel ? 'ring-1 ring-[var(--success)]/35' : 'hover:border-[var(--success)]'}`
+                    : pPolish
+                      ? `border-[var(--warning)]/50 border-l-[3px] border-l-[var(--warning)] bg-[var(--warning)]/[0.025] ${isSel ? 'ring-1 ring-[var(--warning)]/35' : 'hover:border-[var(--warning)]'}`
+                      : pWriting
+                        ? `border-[var(--primary)]/50 border-l-[3px] border-l-[var(--primary)] bg-[var(--background)] ${isSel ? 'ring-1 ring-[var(--primary)]/30' : 'hover:border-[var(--primary)]'}`
+                        : `border-dashed border-[var(--border)] bg-[var(--background)]/55 ${isSel ? 'border-[var(--primary)] ring-1 ring-[var(--primary)]/25' : 'hover:border-[var(--muted-foreground)]/60'}`;
+
+                  const pHeaderCls = pDone
+                    ? 'bg-[var(--success)]/[0.06] border-b border-[var(--success)]/20'
+                    : pPolish
+                      ? 'bg-[var(--warning)]/[0.06] border-b border-[var(--warning)]/20'
+                      : pWriting
+                        ? 'bg-[var(--primary)]/[0.04] border-b border-[var(--primary)]/18'
+                        : 'border-b border-[var(--border)]/80';
+
+                  const pSelectCls = pDone
+                    ? 'border-[var(--success)]/40 bg-[var(--success)]/12 text-[var(--success)] font-semibold'
+                    : pPolish
+                      ? 'border-[var(--warning)]/40 bg-[var(--warning)]/12 text-[var(--warning)] font-semibold'
+                      : pWriting
+                        ? 'border-[var(--primary)]/40 bg-[var(--primary)]/12 text-[var(--primary)] font-semibold'
+                        : 'border-[var(--border)] bg-[var(--content)] text-[var(--muted-foreground)] font-medium';
+
+                  const pBarCol = pDone ? '--success' : pPolish ? '--warning' : pWriting ? '--primary' : '--muted-foreground';
                   const inlineKeys = [...new Set([...extractInlineCiteKeys(p.text || ''), ...(p.citeKeys || [])])];
                   const isBusy = ui.aiBusyParaId === p.id;
 
                   return `
-                    <article data-para-card="${esc(p.id)}" class="rounded-xl border transition-all ${isSel ? 'border-[var(--primary)] ring-1 ring-[var(--primary)]/30 bg-[var(--background)]' : 'border-[var(--border)] bg-[var(--background)]/60 hover:border-[var(--primary)]/50'}">
-                      <div class="px-3 py-2 border-b border-[var(--border)]/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <article data-para-card="${esc(p.id)}" data-para-status="${esc(p.status)}" class="rounded-xl border transition-all overflow-hidden ${pCardCls}">
+                      <div class="px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs ${pHeaderCls}">
                         <div class="flex items-center gap-2 min-w-0 flex-1">
-                          <span class="w-2 h-2 rounded-full shrink-0" style="background:var(${statusCol})"></span>
-                          <input type="text" data-p-title="${esc(p.id)}" value="${esc(p.title)}" class="font-bold bg-transparent border-b border-transparent hover:border-[var(--border)] focus:border-[var(--primary)] min-w-0 flex-1 text-xs" />
+                          <span class="w-2 h-2 rounded-full shrink-0 ${pWriting ? 'animate-pulse' : ''}" style="${pDraft ? 'border:1.5px solid var(--muted-foreground);background:transparent;' : `background:var(${statusCol});`}"></span>
+                          <input type="text" data-p-title="${esc(p.id)}" value="${esc(p.title)}" class="font-bold bg-transparent border-b border-transparent hover:border-[var(--border)] focus:border-[var(--primary)] min-w-0 flex-1 text-xs ${pDraft ? 'text-[var(--muted-foreground)] focus:text-[var(--foreground)]' : 'text-[var(--foreground)]'}" />
                           ${p.linkedParaId ? `<span title="已與 AI 段落寫作台雙向即時同步" class="px-1.5 py-0.5 rounded bg-[var(--success)]/12 text-[var(--success)] text-[10px] font-medium shrink-0">⇄ 寫作台連動</span>` : ''}
                         </div>
                         <div class="flex flex-wrap items-center gap-1 shrink-0">
                           <select data-p-role="${esc(p.id)}" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-[11px]">
                             ${PARA_ROLES.map(r => `<option value="${esc(r)}" ${p.role === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}
                           </select>
-                          <select data-p-status="${esc(p.id)}" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-[11px] font-medium">
+                          <select data-p-status="${esc(p.id)}" class="px-1.5 py-0.5 rounded border text-[11px] cursor-pointer transition-colors ${pSelectCls}">
                             ${DRAFT_STATUSES.map(st => `<option value="${esc(st)}" ${p.status === st ? 'selected' : ''}>${esc(st)}</option>`).join('')}
                           </select>
                           <span class="mono-num text-[11px] px-1.5 text-[var(--muted-foreground)]">${pw}/${pTarget}字</span>
@@ -15342,7 +15403,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
                           </div>
                           <textarea data-para-text="${esc(p.id)}" rows="${Math.max(3, Math.min(9, Math.ceil((p.text || '').length / 110) + 1))}" placeholder="在此直接撰寫本段正文，或先填上方 MEAL 骨架再點「✨ 依骨架展開草稿」…" class="w-full p-2.5 rounded-lg border border-[var(--border)] bg-[var(--card)] font-serif-academic text-sm leading-relaxed resize-y">${esc(p.text || '')}</textarea>
                           <div class="h-1 rounded-full bg-[var(--content)] overflow-hidden mt-1">
-                            <div class="h-full rounded-full transition-all" style="width:${pPct}%;background:var(${pPct >= 85 ? '--success' : '--primary'})"></div>
+                            <div class="h-full rounded-full transition-all" style="width:${pDone ? 100 : pPct}%;background:var(${pBarCol});opacity:${pDraft ? '0.45' : '1'}"></div>
                           </div>
                         </div>
 
@@ -15394,6 +15455,19 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       el.querySelector('#ms-kw-inp')?.addEventListener('change', e => { ms.keywords = e.target.value.split(/[,，;；]/).map(s => s.trim()).filter(Boolean); persist(); });
       el.querySelector('#ms-abs-inp')?.addEventListener('input', e => { ms.abstractText = e.target.value; persist(true); });
 
+      el.querySelectorAll('[data-sec-cycle-status]').forEach(b => b.addEventListener('click', () => {
+        const sid = b.getAttribute('data-sec-cycle-status');
+        const si = ms.sections.findIndex(x => x.id === sid);
+        const sec = ms.sections[si];
+        if (!sec) return;
+        const cur = getSectionStageStatus(sec, computeStats(ms).secStats[si]);
+        const order = ['not_started', 'in_progress', 'done'];
+        const next = order[(order.indexOf(cur) + 1) % order.length];
+        sec.stageStatus = next;
+        const label = SEC_STAGE_STATUSES.find(x => x.id === next)?.label || next;
+        persist(); render();
+        toast(`「${sec.title}」階段狀態已更新為：${label}`, next === 'done' ? 'success' : 'info');
+      }));
       el.querySelectorAll('[data-sec-title]').forEach(inp => inp.addEventListener('change', () => {
         const s = ms.sections.find(x => x.id === inp.getAttribute('data-sec-title'));
         if (s) { s.title = inp.value.trim() || 'Untitled Section'; persist(); render(); }
