@@ -22134,9 +22134,13 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
 
     function splitQuickCaptureText(raw) {
       const text = String(raw || '').trim();
-      const firstLine = (text.split(/\r?\n/).map(s => s.trim()).find(Boolean) || text);
+      const lines = text.split(/\r?\n/);
+      const firstIdx = lines.findIndex(line => line.trim());
+      const firstLine = firstIdx >= 0 ? lines[firstIdx].trim() : '';
       const title = firstLine.slice(0, 120);
-      const content = text === title ? '' : text;
+      const overflow = firstLine.length > 120 ? firstLine.slice(120).trim() : '';
+      const later = firstIdx >= 0 ? lines.slice(firstIdx + 1).join('\n').trim() : '';
+      const content = [overflow, later].filter(Boolean).join('\n');
       return { title, content, text };
     }
 
@@ -22375,8 +22379,10 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
     }
 
     function classifyInboxItem(item, data) {
-      const text = String(item?.text || '').trim();
-      const fullText = [text, item?.notes || ''].filter(Boolean).join('\n');
+      const title = String(item?.title || item?.text || '').trim();
+      const body = String(item?.content ?? item?.notes ?? '').trim();
+      const fullText = [title, body].filter(Boolean).join('\n');
+      const text = fullText;
       const hint = item?.kindHint || 'auto';
       const d = data || readSharedData() || { topics: [], projects: {} };
       const explicitTopic = item?.topicId ? (d.topics || []).find(t => t.id === item.topicId) : null;
@@ -22390,7 +22396,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
 
       if (hint === 'paper' || doiM || /\b(19|20)\d{2}\b/.test(text) && /(et al|paper|論文|文獻|doi|arxiv|閱讀|精讀)/i.test(text)) {
         const yearM = text.match(/\b(19\d{2}|20\d{2})\b/);
-        const cleanTitle = text.replace(doiM ? doiM[0] : '', '').replace(/^(讀|看|文獻|論文|paper)[：:\s]*/i, '').trim() || (doiM ? `DOI: ${doiM[1]}` : text);
+        const cleanTitle = title.replace(doiM ? doiM[0] : '', '').replace(/^(讀|看|文獻|論文|paper)[：:\s]*/i, '').trim() || (doiM ? `DOI: ${doiM[1]}` : title || text);
         return {
           targetLabel: '文獻工作台（待讀文獻）',
           confidence: doiM ? '高（偵測到 DOI）' : '高',
@@ -22400,7 +22406,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
             year: yearM ? parseInt(yearM[1], 10) : new Date().getFullYear(),
             status: 'inbox',
             topicHint: topicName,
-            researchGap: doiM ? `待透過 DOI ${doiM[1]} 查補摘要與研究缺口` : ''
+            researchGap: doiM ? `待透過 DOI ${doiM[1]} 查補摘要與研究缺口` : (body || '')
           }
         };
       }
@@ -22426,7 +22432,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
           confidence: '中',
           action: {
             type: 'add_paragraph',
-            label: `快收靈感｜${text.slice(0, 20)}`,
+            label: `快收靈感｜${(title || text).slice(0, 20)}`,
             role,
             topicHint: topicName,
             status: '構想草稿',
@@ -22441,8 +22447,8 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
           action: {
             type: 'add_method_node',
             topicHint: topicName,
-            label: text.slice(0, 32),
-            sub: text.length > 32 ? text.slice(32, 90) : '來自快速收件匣的方法構想',
+            label: (title || text).slice(0, 32),
+            sub: body || (text.length > 32 ? text.slice(32, 90) : '來自快速收件匣的方法構想'),
             status: 'todo'
           }
         };
@@ -22454,7 +22460,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
           action: {
             type: 'add_experiment',
             topicHint: topicName,
-            name: text.slice(0, 40),
+            name: (title || text).slice(0, 40),
             notes: text
           }
         };
@@ -22465,10 +22471,10 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         action: {
           type: 'add_milestone',
           topicHint: topicName,
-          title: text.replace(/(20\d{2}[-/]\d{1,2}[-/]\d{1,2})/, '').trim().slice(0, 80) || text.slice(0, 80),
+          title: (title || text).replace(/(20\d{2}[-/]\d{1,2}[-/]\d{1,2})/, '').trim().slice(0, 80) || text.slice(0, 80),
           dueDate,
           status: 'todo',
-          note: '由全域快速收件匣自動歸類'
+          note: body || '由全域快速收件匣自動歸類'
         }
       };
     }
