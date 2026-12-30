@@ -2547,9 +2547,11 @@
         const tick = () => {
           const api = allowRestoring ? readExcalHostApi() : getExcalHost();
           if (api) {
+            // A restore wait can succeed after an earlier load timeout. The
+            // host is usable again, so mode switching must save the live canvas.
+            ui.excalHostLoadFailed = false;
             if (!allowRestoring) {
               ui.excalHostReady = true;
-              ui.excalHostLoadFailed = false;
               setExcalStatus('');
               try { api.setTheme(currentThemeName()); } catch {}
             }
@@ -2629,10 +2631,10 @@
       if (!readExcalHostApi() && (!frame || !frame.getAttribute('src'))) return true;
       // A failed load can leave the frame marked busy if the iframe never
       // finishes. There is no live official drawing to protect in that case.
-      if (ui.excalHostLoadFailed && !pendingOfficialScene()) return true;
+      if (ui.excalHostLoadFailed && !pendingOfficialScene() && !readExcalHostApi()) return true;
       const scene = await currentExcalScene();
       if (!scene) {
-        if (ui.excalHostLoadFailed && !pendingOfficialScene()) return true;
+        if (ui.excalHostLoadFailed && !pendingOfficialScene() && !readExcalHostApi()) return true;
         return window.confirm('目前畫布尚未保存，仍要離開這張畫布嗎？');
       }
       if (!canvasLooksDirty(scene)) return true;
@@ -2703,10 +2705,12 @@
           scene = pending;
         } else if (!hostStarted) {
           return true;
-        } else if (ui.excalHostLoadFailed) {
+        } else if (ui.excalHostLoadFailed && !readExcalHostApi()) {
           // The load error already tells the user to switch to offline drawing.
           // A hung iframe can stay marked busy after that failure, so this
-          // must not wait for the frame to become idle.
+          // must not wait for the frame to become idle. A later successful
+          // restore makes the host readable again, and that live canvas still
+          // has to be saved.
           return true;
         } else {
           const api = getExcalHost() || readExcalHostApi() || await waitForExcalHost();
@@ -3070,6 +3074,7 @@
         pendingExcalRestore = null;
         setExcalRestoring(false);
         ui.excalHostReady = true;
+        ui.excalHostLoadFailed = false;
         setExcalStatus('');
         try { api.setTheme(currentThemeName()); } catch {}
         toast('已重新載入 Excalidraw');
@@ -3088,15 +3093,20 @@
       }
       excalReloadPromise = (async () => {
         if (pendingExcalRestore || excalRestorePromise) await applyPendingExcalRestore();
-        let liveScene = null;
-        try {
-          const api = getExcalHost();
-          if (api) liveScene = api.getScene();
-        } catch {}
-        const rec = (state.excalidrawRecords || []).find(r => r.id === canvasRecordId('official'));
-        const savedScene = rec && recordKind(rec) === 'official' ? rec.scene : null;
-        pendingExcalRestore = liveScene || savedScene || { elements: [], appState: { viewBackgroundColor: '#ffffff' }, files: {} };
-        pendingExcalRestoreToken += 1;
+        // A failed restore keeps the captured scene so it can still be saved.
+        // Retry that scene. Replacing it with the live canvas or the last saved
+        // record would drop unsaved edits the failed restore never applied.
+        if (!pendingExcalRestore) {
+          let liveScene = null;
+          try {
+            const api = getExcalHost();
+            if (api) liveScene = api.getScene();
+          } catch {}
+          const rec = (state.excalidrawRecords || []).find(r => r.id === canvasRecordId('official'));
+          const savedScene = rec && recordKind(rec) === 'official' ? rec.scene : null;
+          pendingExcalRestore = liveScene || savedScene || { elements: [], appState: { viewBackgroundColor: '#ffffff' }, files: {} };
+          pendingExcalRestoreToken += 1;
+        }
         setExcalRestoring(true);
         ensureExcalHost(true);
         await applyPendingExcalRestore();
