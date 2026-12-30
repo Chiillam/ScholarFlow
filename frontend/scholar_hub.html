@@ -12921,6 +12921,9 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
 
     function waitForExcalHost(timeoutMs, options) {
       const allowRestoring = !!(options && options.allowRestoring);
+      // A short wait only means the host is not ready yet. Only the full load
+      // wait may mark the host failed and offer the offline fallback.
+      const markFailure = !(options && options.markFailure === false);
       return new Promise(resolve => {
         const start = Date.now();
         const tick = () => {
@@ -12938,8 +12941,10 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
           const elapsed = Date.now() - start;
           const limit = timeoutMs || 60000;
           if (elapsed > limit) {
-            ui.excalHostLoadFailed = true;
-            setExcalStatus('無法載入 Excalidraw。請確認網路後按「重新載入」，或改用離線手繪備援。', true);
+            if (markFailure) {
+              ui.excalHostLoadFailed = true;
+              setExcalStatus('無法載入 Excalidraw。請確認網路後按「重新載入」，或改用離線手繪備援。', true);
+            }
             resolve(null);
             return;
           }
@@ -12947,6 +12952,21 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         };
         tick();
       });
+    }
+
+    async function settleOfficialCanvas() {
+      // Reload keeps unsaved official edits in pendingExcalRestore until the
+      // host is ready again. Finish that restore before treating the canvas
+      // as missing.
+      if (excalReloadPromise) {
+        try { await excalReloadPromise; } catch {}
+      } else if (pendingExcalRestore || excalHostBusy()) {
+        try { await applyPendingExcalRestore(); } catch {}
+      }
+    }
+
+    function pendingOfficialScene() {
+      return pendingExcalRestore || null;
     }
 
     async function currentExcalScene() {
@@ -12975,12 +12995,22 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       }
       // Hub offline mode does not load the Excalidraw host. Waiting for it here
       // stalls opening an official record for up to a minute. If the host was
-      // never started, or already failed to load, there is no live official
-      // drawing to discard.
+      // never started, there is no live official drawing to discard.
+      await settleOfficialCanvas();
+      const pending = pendingOfficialScene();
+      if (pending) {
+        if (!canvasLooksDirty(pending)) return true;
+        return window.confirm('目前畫布尚未保存，仍要離開這張畫布嗎？');
+      }
       const frame = document.getElementById('excalidraw-frame');
-      if (!readExcalHostApi() && (!frame || !frame.getAttribute('src') || ui.excalHostLoadFailed)) return true;
+      if (!readExcalHostApi() && (!frame || !frame.getAttribute('src'))) return true;
+      if (!readExcalHostApi() && ui.excalHostLoadFailed && !excalHostBusy()) return true;
       const scene = await currentExcalScene();
-      if (!scene || !canvasLooksDirty(scene)) return true;
+      if (!scene) {
+        if (ui.excalHostLoadFailed && !pendingOfficialScene()) return true;
+        return window.confirm('目前畫布尚未保存，仍要離開這張畫布嗎？');
+      }
+      if (!canvasLooksDirty(scene)) return true;
       return window.confirm('目前畫布尚未保存，仍要離開這張畫布嗎？');
     }
 
@@ -13040,22 +13070,28 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         board = cloneBoardSnapshot(current);
         board.name = existing ? (existing.name || defaultCanvasRecordName('offline')) : defaultCanvasRecordName('offline');
       } else {
+        await settleOfficialCanvas();
+        const pending = pendingOfficialScene();
         const frame = document.getElementById('excalidraw-frame');
         const hostStarted = !!(frame && frame.getAttribute('src'));
-        // A failed or never-started host has no live official drawing to save.
-        // The load error already tells the user to switch to offline drawing,
-        // so this leave must not wait a minute or refuse that switch.
-        if (!readExcalHostApi() && (!hostStarted || ui.excalHostLoadFailed)) return true;
-        if (!readExcalHostApi()) {
-          const api = await waitForExcalHost(10000);
-          if (!api) return true;
-          try { scene = api.getScene(); } catch { scene = null; }
-          if (!scene) return true;
+        if (pending) {
+          scene = pending;
+        } else if (!hostStarted) {
+          return true;
+        } else if (!readExcalHostApi() && ui.excalHostLoadFailed && !excalHostBusy()) {
+          // The load error already tells the user to switch to offline drawing.
+          return true;
         } else {
-          scene = await currentExcalScene();
-          if (!scene) {
-            toast('畫布尚未載入完成，請稍後再切換', 'error');
-            return false;
+          const api = getExcalHost() || readExcalHostApi() || await waitForExcalHost();
+          if (!api) {
+            if (pendingOfficialScene()) scene = pendingOfficialScene();
+            else return true;
+          } else {
+            try { scene = api.getScene(); } catch { scene = null; }
+            if (!scene) {
+              toast('畫布尚未載入完成，請稍後再切換', 'error');
+              return false;
+            }
           }
         }
         if (officialSceneIsEmpty(scene) && !existing) return true;
