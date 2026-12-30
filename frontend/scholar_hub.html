@@ -12865,11 +12865,15 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       const snapshot = (rec && rec.board) || {};
       const elements = JSON.parse(JSON.stringify(snapshot.elements || []));
       const wantedId = snapshot.id || '';
+      const savedPrint = boardFingerprint({ elements });
       let board = wantedId ? state.boards.find(b => b.id === wantedId) : null;
-      if (board && board.id !== ui.activeBoardId) {
-        const livePrint = boardFingerprint(board);
-        const savedPrint = boardFingerprint({ elements });
-        if (livePrint !== savedPrint) board = null;
+      if (board && board.id !== ui.activeBoardId && boardFingerprint(board) !== savedPrint) {
+        board = null;
+      }
+      // A diverged original board keeps its own edits. Reopening should restore the
+      // board this record was last opened onto, not add another copy.
+      if (!board && elements.length) {
+        board = state.boards.find(b => b.id !== wantedId && boardFingerprint(b) === savedPrint) || null;
       }
       if (!board) {
         board = {
@@ -12883,6 +12887,10 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         board.elements = elements;
         board.name = (rec && rec.name) || board.name;
         board.updatedAt = Date.now();
+      }
+      if (rec) {
+        if (!rec.board || typeof rec.board !== 'object') rec.board = cloneBoardSnapshot(board);
+        else rec.board.id = board.id;
       }
       ui.activeBoardId = board.id;
       clearSelection();
@@ -13052,9 +13060,14 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       const rec = (state.excalidrawRecords || []).find(r => r.id === id);
       if (!rec) return;
       if (!window.confirm(`刪除畫布紀錄「${rec.name}」？`)) return;
+      const kind = recordKind(rec);
       state.excalidrawRecords = state.excalidrawRecords.filter(r => r.id !== id);
       if (ui.activeExcalRecordId === id) {
         ui.activeExcalRecordId = '';
+        // The drawing stays on the canvas, but no saved record backs it anymore.
+        // Clear only this canvas kind's baseline so later edits are not marked saved.
+        if (kind === 'offline') ui.offlineSavedFingerprint = '';
+        else ui.excalSavedFingerprint = '';
       }
       saveState();
       renderExcalHistory();
