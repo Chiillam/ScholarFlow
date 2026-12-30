@@ -437,6 +437,7 @@
       officialActiveRecordId: '',
       excalSavedFingerprint: '',
       excalHostReady: false,
+      excalHostLoadFailed: false,
       boardMode: 'official',
       historyTagFilter: '',
       offlineSavedFingerprint: null
@@ -2508,6 +2509,7 @@
       const next = excalHostSrc();
       if (forceReload || !fr.getAttribute('src')) {
         ui.excalHostReady = false;
+        ui.excalHostLoadFailed = false;
         fr.dataset.awaitingLoad = '1';
         setExcalStatus('正在載入可保存的 Excalidraw 畫布…');
         fr.src = next;
@@ -2544,6 +2546,7 @@
           if (api) {
             if (!allowRestoring) {
               ui.excalHostReady = true;
+              ui.excalHostLoadFailed = false;
               setExcalStatus('');
               try { api.setTheme(currentThemeName()); } catch {}
             }
@@ -2553,6 +2556,7 @@
           const elapsed = Date.now() - start;
           const limit = timeoutMs || 60000;
           if (elapsed > limit) {
+            ui.excalHostLoadFailed = true;
             setExcalStatus('無法載入 Excalidraw。請確認網路後按「重新載入」，或改用離線手繪備援。', true);
             resolve(null);
             return;
@@ -2589,9 +2593,10 @@
       }
       // Hub offline mode does not load the Excalidraw host. Waiting for it here
       // stalls opening an official record for up to a minute. If the host was
-      // never started, there is no live official drawing to discard.
+      // never started, or already failed to load, there is no live official
+      // drawing to discard.
       const frame = document.getElementById('excalidraw-frame');
-      if (!readExcalHostApi() && (!frame || !frame.getAttribute('src'))) return true;
+      if (!readExcalHostApi() && (!frame || !frame.getAttribute('src') || ui.excalHostLoadFailed)) return true;
       const scene = await currentExcalScene();
       if (!scene || !canvasLooksDirty(scene)) return true;
       return window.confirm('目前畫布尚未保存，仍要離開這張畫布嗎？');
@@ -2654,11 +2659,22 @@
         board.name = existing ? (existing.name || defaultCanvasRecordName('offline')) : defaultCanvasRecordName('offline');
       } else {
         const frame = document.getElementById('excalidraw-frame');
-        if (!readExcalHostApi() && (!frame || !frame.getAttribute('src'))) return true;
-        scene = await currentExcalScene();
-        if (!scene) {
-          toast('畫布尚未載入完成，請稍後再切換', 'error');
-          return false;
+        const hostStarted = !!(frame && frame.getAttribute('src'));
+        // A failed or never-started host has no live official drawing to save.
+        // The load error already tells the user to switch to offline drawing,
+        // so this leave must not wait a minute or refuse that switch.
+        if (!readExcalHostApi() && (!hostStarted || ui.excalHostLoadFailed)) return true;
+        if (!readExcalHostApi()) {
+          const api = await waitForExcalHost(10000);
+          if (!api) return true;
+          try { scene = api.getScene(); } catch { scene = null; }
+          if (!scene) return true;
+        } else {
+          scene = await currentExcalScene();
+          if (!scene) {
+            toast('畫布尚未載入完成，請稍後再切換', 'error');
+            return false;
+          }
         }
         if (officialSceneIsEmpty(scene) && !existing) return true;
         if (existing && !canvasLooksDirty(scene)) return true;
@@ -2807,6 +2823,7 @@
     }
 
     async function openCanvasRecord(id) {
+      await waitForModeSwitch();
       const rec = (state.excalidrawRecords || []).find(r => r.id === id);
       if (!rec) return;
       const kind = recordKind(rec);
@@ -2837,6 +2854,7 @@
     }
 
     async function startBlankExcalCanvas() {
+      await waitForModeSwitch();
       if (!(await confirmDiscardIfDirty('official'))) return;
       const api = await waitForExcalHost();
       if (!api) { toast('畫布尚未載入完成', 'error'); return; }
@@ -2848,6 +2866,7 @@
     }
 
     async function startBlankOfflineCanvas() {
+      await waitForModeSwitch();
       if (!(await confirmDiscardIfDirty('offline'))) return;
       const nb = { id: uid('brd'), name: '自由草圖畫布', updatedAt: Date.now(), elements: [] };
       state.boards = [nb];
@@ -2863,13 +2882,19 @@
       toast('已開啟空白畫布');
     }
 
-    function deleteExcalRecord(id) {
+    async function deleteExcalRecord(id) {
+      await waitForModeSwitch();
       const rec = (state.excalidrawRecords || []).find(r => r.id === id);
       if (!rec) return;
       if (!window.confirm(`刪除畫布紀錄「${rec.name}」？`)) return;
       const kind = recordKind(rec);
+      // Capture the backing record before removal. canvasRecordId looks the
+      // record up in history, so after the filter it always returns empty and
+      // would leave a hidden canvas marked clean.
+      const activeForKind = kind === 'offline' ? ui.offlineActiveRecordId : ui.officialActiveRecordId;
+      const backsCanvas = activeForKind === id || ui.activeExcalRecordId === id;
       state.excalidrawRecords = state.excalidrawRecords.filter(r => r.id !== id);
-      if (canvasRecordId(kind) === id || ui.activeExcalRecordId === id) {
+      if (backsCanvas) {
         rememberCanvasRecord(kind, '');
         // The drawing stays on the canvas, but no saved record backs it anymore.
         // Clear only this canvas kind's baseline so later edits are not marked saved.
@@ -2882,6 +2907,11 @@
     }
 
     let modeSwitchInFlight = false;
+    let modeSwitchPromise = null;
+
+    function waitForModeSwitch() {
+      return modeSwitchPromise || Promise.resolve();
+    }
 
     function setBoardMode(mode, skipDirty) {
       const next = mode === 'offline' ? 'offline' : 'official';
@@ -2912,8 +2942,12 @@
         if (modeSwitchInFlight) return;
         modeSwitchInFlight = true;
         // The canvas being left is written to shared history first, so this
-        // switch does not ask to discard unsaved work.
-        saveLeavingCanvas().then(ok => { if (ok) apply(); }).finally(() => { modeSwitchInFlight = false; });
+        // switch does not ask to discard unsaved work. History opens wait for
+        // this save so a later mode apply cannot hide the record just opened.
+        modeSwitchPromise = saveLeavingCanvas().then(ok => { if (ok) apply(); }).finally(() => {
+          modeSwitchInFlight = false;
+          modeSwitchPromise = null;
+        });
         return;
       }
       apply();
