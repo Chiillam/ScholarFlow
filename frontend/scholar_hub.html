@@ -12954,6 +12954,11 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         if (!offlineLooksDirty()) return true;
         return window.confirm('目前畫布尚未保存，仍要離開這張畫布嗎？');
       }
+      // Hub offline mode does not load the Excalidraw host. Waiting for it here
+      // stalls opening an official record for up to a minute. If the host was
+      // never started, there is no live official drawing to discard.
+      const frame = document.getElementById('excalidraw-frame');
+      if (!readExcalHostApi() && (!frame || !frame.getAttribute('src'))) return true;
       const scene = await currentExcalScene();
       if (!scene || !canvasLooksDirty(scene)) return true;
       return window.confirm('目前畫布尚未保存，仍要離開這張畫布嗎？');
