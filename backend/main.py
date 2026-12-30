@@ -483,9 +483,17 @@ async def api_generate_weekly_report(payload: ReportGeneratePayload) -> Dict[str
 
 # -------------------- Static Frontend Hosting (Whitelisted Public Assets Only) --------------------
 
-ALLOWED_FRONTEND_FILES = {
+FRONTEND_DIR = PROJECT_ROOT / "frontend"
+PLATFORMS_DIR = FRONTEND_DIR / "platforms"
+
+FRONTEND_ROOT_FILES = {
     "index.html",
     "scholar_hub.html",
+    "platform_registry.json",
+    "sf_backend_bridge.js",
+}
+
+PLATFORM_FILES = {
     "project_manager.html",
     "scholar_workbench.html",
     "pdf_reader.html",
@@ -494,16 +502,32 @@ ALLOWED_FRONTEND_FILES = {
     "ai_writing_studio.html",
     "rebuttal_studio.html",
     "analytics_studio.html",
-    "platform_registry.json",
-    "sf_backend_bridge.js",
 }
+
+
+def _resolve_frontend_file(req_path: str) -> Optional[Path]:
+    clean = req_path.lstrip("/")
+    if clean.startswith("frontend/"):
+        clean = clean[len("frontend/"):]
+    if clean in FRONTEND_ROOT_FILES:
+        fp = FRONTEND_DIR / clean
+        return fp if fp.is_file() else None
+    if clean.startswith("platforms/"):
+        name = clean[len("platforms/"):]
+        if name in PLATFORM_FILES:
+            fp = PLATFORMS_DIR / name
+            return fp if fp.is_file() else None
+    if clean in PLATFORM_FILES:
+        fp = PLATFORMS_DIR / clean
+        return fp if fp.is_file() else None
+    return None
 
 
 @app.get("/")
 def serve_root() -> FileResponse:
-    target = PROJECT_ROOT / "index.html"
+    target = FRONTEND_DIR / "index.html"
     if not target.is_file():
-        target = PROJECT_ROOT / "scholar_hub.html"
+        target = FRONTEND_DIR / "scholar_hub.html"
     return FileResponse(str(target), headers={"Cache-Control": "no-cache"})
 
 
@@ -515,9 +539,7 @@ def serve_favicon():
 
 @app.get("/{filename:path}")
 def serve_frontend_asset(filename: str) -> FileResponse:
-    clean = filename.lstrip("/")
-    if clean in ALLOWED_FRONTEND_FILES:
-        fp = PROJECT_ROOT / clean
-        if fp.is_file():
-            return FileResponse(str(fp), headers={"Cache-Control": "no-cache"})
+    fp = _resolve_frontend_file(filename)
+    if fp is not None:
+        return FileResponse(str(fp), headers={"Cache-Control": "no-cache"})
     raise HTTPException(status_code=404, detail="Not Found")

@@ -11,6 +11,8 @@ const path = require('path');
 const vm = require('vm');
 
 const ROOT = path.resolve(__dirname, '..');
+const FRONTEND_DIR = path.join(ROOT, 'frontend');
+const PLATFORMS_DIR = path.join(FRONTEND_DIR, 'platforms');
 const FILES = [
   'project_manager.html',
   'scholar_workbench.html',
@@ -78,7 +80,7 @@ function extractSubApp(filePath) {
 let appsBundle = 'window.__SF_APPS__ = {\n';
 for (let i = 0; i < FILES.length; i++) {
   const f = FILES[i];
-  const app = extractSubApp(path.join(ROOT, f));
+  const app = extractSubApp(path.join(PLATFORMS_DIR, f));
   new vm.Script(`(function(window, document, localStorage, self, globalThis){\n${app.scriptCode}\n})`);
   appsBundle += `  ${JSON.stringify(f)}: {\n`;
   appsBundle += `    bodyClass: ${escapeJsStr(app.bodyClass)},\n`;
@@ -94,10 +96,10 @@ new vm.Script(appsBundle).runInNewContext(sandbox);
 const keys = Object.keys(sandbox.window.__SF_APPS__);
 if (keys.length !== FILES.length) throw new Error('Sub-app key count mismatch');
 
-const hubPath = path.join(ROOT, 'scholar_hub.html');
+const hubPath = path.join(FRONTEND_DIR, 'scholar_hub.html');
 const hub = fs.readFileSync(hubPath, 'utf8');
 const sIdx = hub.indexOf('<script id="sf-apps-bundle">');
-if (sIdx === -1) throw new Error('Missing <script id="sf-apps-bundle"> in scholar_hub.html');
+if (sIdx === -1) throw new Error('Missing <script id="sf-apps-bundle"> in frontend/scholar_hub.html');
 const eIdx = hub.indexOf('</script>', sIdx);
 if (eIdx === -1) throw new Error('Missing closing </script> for sf-apps-bundle');
 
@@ -115,5 +117,5 @@ if (stats.html[0] !== 1 || stats.html[1] !== 1 || stats.body[0] !== 1 || stats.b
 }
 
 fs.writeFileSync(hubPath, updatedHub, 'utf8');
-fs.writeFileSync(path.join(ROOT, 'index.html'), updatedHub, 'utf8');
-console.log('Bundled all', keys.length, 'platforms into scholar_hub.html & index.html | tags:', JSON.stringify(stats));
+fs.writeFileSync(path.join(FRONTEND_DIR, 'index.html'), updatedHub, 'utf8');
+console.log('Bundled all', keys.length, 'platforms from frontend/platforms/ into frontend/scholar_hub.html & frontend/index.html | tags:', JSON.stringify(stats));

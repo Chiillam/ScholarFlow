@@ -242,6 +242,11 @@ def test_ics_calendar_deadlines_and_weekly_report(client: TestClient):
 def test_static_frontend_serving_and_security(client: TestClient):
     assert client.get("/").status_code == 200
     assert client.get("/sf_backend_bridge.js").status_code == 200
+    assert client.get("/pdf_reader.html").status_code == 200
+    assert client.get("/frontend/index.html").status_code == 200
+    assert client.get("/frontend/sf_backend_bridge.js").status_code == 200
+    assert client.get("/frontend/platforms/pdf_reader.html").status_code == 200
+    assert client.get("/favicon.ico").status_code == 204
     # Must block direct access to backend internals / .env
     assert client.get("/.env").status_code == 404
     assert client.get("/backend/config.py").status_code == 404

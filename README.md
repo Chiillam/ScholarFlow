@@ -47,19 +47,48 @@ docker compose up -d
 
 ---
 
-## 9 大前端研究平台一覽
+## 專案目錄結構
 
-| 檔案 | 平台名稱 | 核心功能 |
+```text
+ScholarFlow/
+├── frontend/                   # 前端統一整合介面與 8 大平台
+│   ├── index.html              # 統一整合入口（等同 scholar_hub.html）
+│   ├── scholar_hub.html        # 統一主殼（已打包全部 8 大研究平台）
+│   ├── sf_backend_bridge.js    # 前端 ↔ FastAPI 後端橋接與控制中心 UI
+│   ├── platform_registry.json  # 平台註冊表設定
+│   └── platforms/              # 8 大獨立研究平台原始碼
+│       ├── project_manager.html
+│       ├── scholar_workbench.html
+│       ├── pdf_reader.html
+│       ├── sketch_board.html
+│       ├── draft_architect.html
+│       ├── ai_writing_studio.html
+│       ├── rebuttal_studio.html
+│       └── analytics_studio.html
+├── backend/                    # Python FastAPI 後端（SQLite / PyMuPDF / RAG / AI 代理 / ICS / 排程）
+├── scripts/                    # 前端重現式打包腳本（bundle_hub.js）
+├── tests/                      # 後端自動化測試套件
+├── index.html                  # GitHub Pages 根目錄自動跳轉入口 → frontend/index.html
+├── run_server.py               # 本機一鍵啟動腳本
+├── Dockerfile                  # Docker 容器建置檔
+└── docker-compose.yml          # Docker Compose 部署設定
+```
+
+---
+
+## 9 大前端研究平台一覽（`frontend/`）
+
+| 檔案路徑 | 平台名稱 | 核心功能 |
 | :--- | :--- | :--- |
-| `index.html` / `scholar_hub.html` | **ScholarFlow 整合首頁** | 統一單頁入口、今日焦點 Top 3、7 階段研究管線、研究行程日曆（含 `.ics` 匯出）、統一筆記／待辦／收件匣（雙向連結）、跨平台可讀寫 AI 對話框（`Ctrl/Cmd+J` 整合全文 PDF RAG）、全域搜尋（`Ctrl/Cmd+K`）與番茄鐘 |
-| `project_manager.html` | **研究專案與路線圖** | 5 階段路線圖里程碑、可無限縮放與自由連線的研究方法流程圖畫布、自訂實驗紀錄、研究資料知識庫、目標期刊與口試 Q&A |
-| `scholar_workbench.html` | **文獻研究工作台** | 卡片／列表切換、自訂標籤、DOI 查補、Zotero 同步、關係圖譜與 Related Work 合成矩陣 |
-| `pdf_reader.html` | **AI PDF 精讀整理器 (v2.0)** | PDF 先經 Python PyMuPDF + AI 清洗精讀、預設輸出「✨ AI 整理版」（含萃出表格與公式）、自動填表並跨 4 大平台同步寫入 |
-| `sketch_board.html` | **自由白板（Excalidraw 風格）** | 官方 Excalidraw 與離線手繪雙模式；先選取再拖動、空白處框選、8 向控點縮放、無限層級群組組合／解組、6 向對齊／等距分佈／智慧吸附線 |
-| `draft_architect.html` | **論文初稿架構台** | 5 種論文結構＋8 大期刊格式範本＋自訂範本庫、MEAL 段落骨架、參考文獻健檢與 Word / LaTeX / BibTeX 匯出 |
-| `ai_writing_studio.html` | **AI 段落寫作平台** | 單段專注寫作、寫作卡關救援、語法檢查、AI 味偵測與 APA 7th / Word 匯出 |
-| `rebuttal_studio.html` | **期刊審稿回覆工作台** | 審稿信自動切條、語氣檢查、逐詞 Diff 與 LaTeX / Markdown 回覆信匯出 |
-| `analytics_studio.html` | **研究數據與能力統計台** | 六維博士能力雷達圖、84 天習慣熱力圖、研究 vs 寫作次數趨勢、24 小時黃金時段與 Markdown 報告匯出 |
+| `frontend/index.html`<br>`frontend/scholar_hub.html` | **ScholarFlow 整合首頁** | 統一單頁入口、今日焦點 Top 3、7 階段研究管線、研究行程日曆（含 `.ics` 匯出）、統一筆記／待辦／收件匣（雙向連結）、跨平台可讀寫 AI 對話框（`Ctrl/Cmd+J` 整合全文 PDF RAG）、全域搜尋（`Ctrl/Cmd+K`）與番茄鐘 |
+| `frontend/platforms/project_manager.html` | **研究專案與路線圖** | 5 階段路線圖里程碑、可無限縮放與自由連線的研究方法流程圖畫布、自訂實驗紀錄、研究資料知識庫、目標期刊與口試 Q&A |
+| `frontend/platforms/scholar_workbench.html` | **文獻研究工作台** | 卡片／列表切換、自訂標籤、DOI 查補、Zotero 同步、關係圖譜與 Related Work 合成矩陣 |
+| `frontend/platforms/pdf_reader.html` | **AI PDF 精讀整理器 (v2.0)** | PDF 先經 Python PyMuPDF + AI 清洗精讀、預設輸出「✨ AI 整理版」（含萃出表格與公式）、自動填表並跨 4 大平台同步寫入 |
+| `frontend/platforms/sketch_board.html` | **自由白板（Excalidraw 風格）** | 官方 Excalidraw 與離線手繪雙模式；先選取再拖動、空白處框選、8 向控點縮放、無限層級群組組合／解組、6 向對齊／等距分佈／智慧吸附線 |
+| `frontend/platforms/draft_architect.html` | **論文初稿架構台** | 5 種論文結構＋8 大期刊格式範本＋自訂範本庫、MEAL 段落骨架、參考文獻健檢與 Word / LaTeX / BibTeX 匯出 |
+| `frontend/platforms/ai_writing_studio.html` | **AI 段落寫作平台** | 單段專注寫作、寫作卡關救援、語法檢查、AI 味偵測與 APA 7th / Word 匯出 |
+| `frontend/platforms/rebuttal_studio.html` | **期刊審稿回覆工作台** | 審稿信自動切條、語氣檢查、逐詞 Diff 與 LaTeX / Markdown 回覆信匯出 |
+| `frontend/platforms/analytics_studio.html` | **研究數據與能力統計台** | 六維博士能力雷達圖、84 天習慣熱力圖、研究 vs 寫作次數趨勢、24 小時黃金時段與 Markdown 報告匯出 |
 
 ---
 
