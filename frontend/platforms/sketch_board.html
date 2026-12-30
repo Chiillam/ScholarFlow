@@ -108,8 +108,8 @@
         <button id="mode-official" type="button" class="px-3 py-1 rounded-lg font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">官方 Excalidraw</button>
         <button id="mode-offline" type="button" class="px-3 py-1 rounded-lg font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]">離線手繪備援</button>
       </div>
-      <span id="official-hint" class="text-[var(--muted-foreground)]">官方與離線畫布都可保存名稱、標籤與對應專案，並出現在同一欄以往紀錄</span>
-      <span id="offline-hint" class="hidden text-[var(--muted-foreground)]">離線畫布可保存名稱、標籤與對應專案；以往紀錄與官方 Excalidraw 放在同一欄</span>
+      <span id="official-hint" class="text-[var(--muted-foreground)]">切換到離線手繪時會先保存目前畫布。官方與離線紀錄出現在同一欄以往紀錄</span>
+      <span id="offline-hint" class="hidden text-[var(--muted-foreground)]">切換到官方 Excalidraw 時會先保存目前畫布。以往紀錄與官方畫布放在同一欄</span>
     </div>
 
     <!-- Official Excalidraw Quick Actions -->
@@ -433,6 +433,8 @@
       sbCollapsed: (() => { try { return localStorage.getItem(SB_KEY) === '1'; } catch { return false; } })(),
       excalHistoryCollapsed: (() => { try { return localStorage.getItem('scholarflow_excal_history_collapsed') === '1'; } catch { return false; } })(),
       activeExcalRecordId: '',
+      offlineActiveRecordId: '',
+      officialActiveRecordId: '',
       excalSavedFingerprint: '',
       excalHostReady: false,
       boardMode: 'official',
@@ -2313,14 +2315,27 @@
       try {
         localStorage.setItem(OFFLINE_BASELINE_KEY, JSON.stringify({
           fingerprint: ui.offlineSavedFingerprint,
-          recordId: ui.activeExcalRecordId || ''
+          recordId: ui.offlineActiveRecordId || ''
         }));
       } catch {}
     }
 
+    function rememberCanvasRecord(kind, recordId) {
+      const id = recordId || '';
+      if (kind === 'offline') ui.offlineActiveRecordId = id;
+      else ui.officialActiveRecordId = id;
+      if ((kind === 'offline') === (ui.boardMode === 'offline')) ui.activeExcalRecordId = id;
+    }
+
+    function canvasRecordId(kind) {
+      const id = kind === 'offline' ? ui.offlineActiveRecordId : ui.officialActiveRecordId;
+      const rec = id ? (state.excalidrawRecords || []).find(r => r.id === id) : null;
+      return rec && recordKind(rec) === kind ? rec.id : '';
+    }
+
     function setOfflineBaseline(fingerprint, recordId) {
       ui.offlineSavedFingerprint = fingerprint;
-      if (recordId !== undefined) ui.activeExcalRecordId = recordId || '';
+      if (recordId !== undefined) rememberCanvasRecord('offline', recordId || '');
       persistOfflineBaseline();
     }
 
@@ -2331,10 +2346,10 @@
         const recordId = saved.recordId || '';
         const rec = recordId ? (state.excalidrawRecords || []).find(r => r.id === recordId) : null;
         if (recordId && (!rec || recordKind(rec) !== 'offline')) {
-          ui.activeExcalRecordId = '';
+          rememberCanvasRecord('offline', '');
           ui.offlineSavedFingerprint = (getBoard().elements || []).length ? '' : currentOfflineFingerprint();
         } else {
-          ui.activeExcalRecordId = rec ? rec.id : '';
+          rememberCanvasRecord('offline', rec ? rec.id : '');
           ui.offlineSavedFingerprint = saved.fingerprint;
         }
         persistOfflineBaseline();
@@ -2350,8 +2365,8 @@
     }
 
     function detachOfflineHistoryRecord() {
-      const rec = (state.excalidrawRecords || []).find(r => r.id === ui.activeExcalRecordId);
-      if (!rec || recordKind(rec) === 'offline') ui.activeExcalRecordId = '';
+      const rec = (state.excalidrawRecords || []).find(r => r.id === canvasRecordId('offline'));
+      if (!rec) rememberCanvasRecord('offline', '');
       setOfflineBaseline(currentOfflineFingerprint());
     }
 
@@ -2608,6 +2623,90 @@
       setOfflineBaseline(currentOfflineFingerprint(), rec ? rec.id : '');
     }
 
+    function defaultCanvasRecordName(kind) {
+      if (kind === 'offline') {
+        const name = String((getBoard() && getBoard().name) || '').trim();
+        return name || '離線畫布';
+      }
+      return 'Excalidraw 畫布';
+    }
+
+    function officialSceneIsEmpty(scene) {
+      const els = ((scene && scene.elements) || []).filter(el => !el.isDeleted);
+      const bg = (scene && scene.appState && scene.appState.viewBackgroundColor) || '#ffffff';
+      const files = referencedSceneFileIds(scene);
+      return els.length === 0 && files.length === 0 && (!bg || bg === '#ffffff');
+    }
+
+    async function saveLeavingCanvas() {
+      const kind = ui.boardMode === 'offline' ? 'offline' : 'official';
+      if (!Array.isArray(state.excalidrawRecords)) state.excalidrawRecords = [];
+      const existingId = canvasRecordId(kind);
+      const existing = existingId ? state.excalidrawRecords.find(r => r.id === existingId) : null;
+      let scene = null;
+      let board = null;
+      if (kind === 'offline') {
+        const current = getBoard();
+        const empty = !((current && current.elements) || []).length;
+        if (empty && !existing) return true;
+        if (existing && !offlineLooksDirty()) return true;
+        board = cloneBoardSnapshot(current);
+        board.name = existing ? (existing.name || defaultCanvasRecordName('offline')) : defaultCanvasRecordName('offline');
+      } else {
+        const frame = document.getElementById('excalidraw-frame');
+        if (!readExcalHostApi() && (!frame || !frame.getAttribute('src'))) return true;
+        scene = await currentExcalScene();
+        if (!scene) {
+          toast('畫布尚未載入完成，請稍後再切換', 'error');
+          return false;
+        }
+        if (officialSceneIsEmpty(scene) && !existing) return true;
+        if (existing && !canvasLooksDirty(scene)) return true;
+      }
+      const previousRecords = JSON.parse(JSON.stringify(state.excalidrawRecords));
+      const now = Date.now();
+      let rec = existing;
+      if (!rec) {
+        rec = {
+          id: uid('exr'),
+          kind,
+          name: kind === 'offline' ? board.name : defaultCanvasRecordName('official'),
+          tags: [],
+          topicId: '',
+          createdAt: now,
+          updatedAt: now
+        };
+        if (kind === 'offline') rec.board = board;
+        else rec.scene = scene;
+        state.excalidrawRecords.unshift(rec);
+      } else {
+        rec.kind = kind;
+        rec.updatedAt = now;
+        if (kind === 'offline') rec.board = board;
+        else rec.scene = scene;
+      }
+      if (!saveState()) {
+        state.excalidrawRecords = previousRecords;
+        toast('保存失敗，可能是瀏覽器儲存空間不足', 'error');
+        return false;
+      }
+      if (kind === 'offline') {
+        const current = getBoard();
+        current.name = rec.name;
+        current.updatedAt = Date.now();
+        saveState();
+        setOfflineBaseline(currentOfflineFingerprint(), rec.id);
+        renderBoards();
+      } else {
+        rememberCanvasRecord('official', rec.id);
+        const api = getExcalHost();
+        ui.excalSavedFingerprint = fingerprintLiveExcalScene(api, rec.scene);
+      }
+      renderExcalHistory();
+      toast('已保存畫布紀錄', 'success');
+      return true;
+    }
+
     function closeExcalSaveModal() {
       document.getElementById('excal-save-modal')?.classList.add('hidden');
     }
@@ -2689,7 +2788,7 @@
           saveState();
         }
         if (!metadataOnly) {
-          ui.activeExcalRecordId = rec.id;
+          rememberCanvasRecord(recordKind(rec), rec.id);
           if (recordKind(rec) === 'offline') {
             setOfflineBaseline(currentOfflineFingerprint(), rec.id);
             renderBoards();
@@ -2727,7 +2826,7 @@
       if (!api) { toast('畫布尚未載入完成', 'error'); return; }
       await waitForOfficialCanvas();
       api.loadScene(rec.scene || { elements: [] });
-      ui.activeExcalRecordId = rec.id;
+      rememberCanvasRecord('official', rec.id);
       ui.excalSavedFingerprint = fingerprintLiveExcalScene(api, rec.scene || { elements: [] });
       renderExcalHistory();
       toast(`已開啟「${rec.name}」`, 'success');
@@ -2742,7 +2841,7 @@
       const api = await waitForExcalHost();
       if (!api) { toast('畫布尚未載入完成', 'error'); return; }
       api.loadScene({ elements: [], appState: { viewBackgroundColor: '#ffffff' }, files: {} });
-      ui.activeExcalRecordId = '';
+      rememberCanvasRecord('official', '');
       ui.excalSavedFingerprint = fingerprintLiveExcalScene(api, { elements: [], appState: { viewBackgroundColor: '#ffffff' }, files: {} });
       renderExcalHistory();
       toast('已開啟空白畫布');
@@ -2770,8 +2869,8 @@
       if (!window.confirm(`刪除畫布紀錄「${rec.name}」？`)) return;
       const kind = recordKind(rec);
       state.excalidrawRecords = state.excalidrawRecords.filter(r => r.id !== id);
-      if (ui.activeExcalRecordId === id) {
-        ui.activeExcalRecordId = '';
+      if (canvasRecordId(kind) === id || ui.activeExcalRecordId === id) {
+        rememberCanvasRecord(kind, '');
         // The drawing stays on the canvas, but no saved record backs it anymore.
         // Clear only this canvas kind's baseline so later edits are not marked saved.
         if (kind === 'offline') setOfflineBaseline('', '');
@@ -2782,11 +2881,14 @@
       toast('已刪除畫布紀錄');
     }
 
+    let modeSwitchInFlight = false;
+
     function setBoardMode(mode, skipDirty) {
       const next = mode === 'offline' ? 'offline' : 'official';
       const apply = () => {
         const isOff = next === 'offline';
         ui.boardMode = next;
+        ui.activeExcalRecordId = canvasRecordId(next);
         document.getElementById('official-stage').classList.toggle('hidden', isOff);
         document.getElementById('official-actions').classList.toggle('hidden', isOff);
         document.getElementById('official-hint').classList.toggle('hidden', isOff);
@@ -2807,7 +2909,11 @@
         renderExcalHistory();
       };
       if (!skipDirty && ui.boardMode && ui.boardMode !== next) {
-        confirmDiscardIfDirty().then(ok => { if (ok) apply(); });
+        if (modeSwitchInFlight) return;
+        modeSwitchInFlight = true;
+        // The canvas being left is written to shared history first, so this
+        // switch does not ask to discard unsaved work.
+        saveLeavingCanvas().then(ok => { if (ok) apply(); }).finally(() => { modeSwitchInFlight = false; });
         return;
       }
       apply();
@@ -2824,14 +2930,10 @@
     document.getElementById('btn-toggle-excal-history').addEventListener('click', toggleCanvasHistory);
     document.getElementById('btn-toggle-excal-history-offline').addEventListener('click', toggleCanvasHistory);
     document.getElementById('btn-excal-save').addEventListener('click', () => {
-      const rec = (state.excalidrawRecords || []).find(r => r.id === ui.activeExcalRecordId);
-      const id = rec && recordKind(rec) === 'official' ? rec.id : '';
-      openExcalSaveModal(id, false);
+      openExcalSaveModal(canvasRecordId('official'), false);
     });
     document.getElementById('btn-offline-save').addEventListener('click', () => {
-      const rec = (state.excalidrawRecords || []).find(r => r.id === ui.activeExcalRecordId);
-      const id = rec && recordKind(rec) === 'offline' ? rec.id : '';
-      openExcalSaveModal(id, false);
+      openExcalSaveModal(canvasRecordId('offline'), false);
     });
     document.getElementById('btn-excal-new').addEventListener('click', () => { startBlankExcalCanvas(); });
     document.getElementById('btn-offline-new').addEventListener('click', () => { startBlankOfflineCanvas(); });
@@ -2904,7 +3006,7 @@
           const api = getExcalHost();
           if (api) liveScene = api.getScene();
         } catch {}
-        const rec = (state.excalidrawRecords || []).find(r => r.id === ui.activeExcalRecordId);
+        const rec = (state.excalidrawRecords || []).find(r => r.id === canvasRecordId('official'));
         const savedScene = rec && recordKind(rec) === 'official' ? rec.scene : null;
         pendingExcalRestore = liveScene || savedScene || { elements: [], appState: { viewBackgroundColor: '#ffffff' }, files: {} };
         pendingExcalRestoreToken += 1;
