@@ -1950,8 +1950,7 @@
       const nb = { id: uid('brd'), name: '自由草圖畫布', updatedAt: Date.now(), elements: [] };
       state.boards = [nb];
       ui.activeBoardId = nb.id; clearSelection();
-      ui.activeExcalRecordId = '';
-      ui.offlineSavedFingerprint = boardFingerprint(nb);
+      setOfflineBaseline(boardFingerprint(nb), '');
       saveState(); renderBoards(); drawAll(); renderExcalHistory(); toast('已建立空白畫布', 'success');
     });
 
@@ -2041,8 +2040,7 @@
             state.boards = [nb];
             ui.activeBoardId = nb.id;
             clearSelection();
-            ui.activeExcalRecordId = '';
-            ui.offlineSavedFingerprint = '';
+            setOfflineBaseline('', '');
             saveState(); renderBoards(); drawAll(); renderExcalHistory();
             toast(`已匯入 ${imported.length} 個 Excalidraw 物件`, 'success');
           };
@@ -2309,10 +2307,52 @@
       }
     }
 
+    const OFFLINE_BASELINE_KEY = 'scholarflow_offline_canvas_baseline_v1';
+
+    function persistOfflineBaseline() {
+      try {
+        localStorage.setItem(OFFLINE_BASELINE_KEY, JSON.stringify({
+          fingerprint: ui.offlineSavedFingerprint,
+          recordId: ui.activeExcalRecordId || ''
+        }));
+      } catch {}
+    }
+
+    function setOfflineBaseline(fingerprint, recordId) {
+      ui.offlineSavedFingerprint = fingerprint;
+      if (recordId !== undefined) ui.activeExcalRecordId = recordId || '';
+      persistOfflineBaseline();
+    }
+
+    function restoreOfflineBaseline() {
+      let saved = null;
+      try { saved = JSON.parse(localStorage.getItem(OFFLINE_BASELINE_KEY) || 'null'); } catch {}
+      if (saved && typeof saved.fingerprint === 'string') {
+        const recordId = saved.recordId || '';
+        const rec = recordId ? (state.excalidrawRecords || []).find(r => r.id === recordId) : null;
+        if (recordId && (!rec || recordKind(rec) !== 'offline')) {
+          ui.activeExcalRecordId = '';
+          ui.offlineSavedFingerprint = (getBoard().elements || []).length ? '' : currentOfflineFingerprint();
+        } else {
+          ui.activeExcalRecordId = rec ? rec.id : '';
+          ui.offlineSavedFingerprint = saved.fingerprint;
+        }
+        persistOfflineBaseline();
+        return;
+      }
+      // No saved baseline yet. A drawing that does not match a history record
+      // is unsaved, including after reload, so leaving it still asks first.
+      const print = currentOfflineFingerprint();
+      const match = (state.excalidrawRecords || []).find(rec => recordKind(rec) === 'offline' && boardFingerprint(rec.board || {}) === print);
+      if (match) setOfflineBaseline(print, match.id);
+      else if ((getBoard().elements || []).length) setOfflineBaseline('', '');
+      else setOfflineBaseline(print, '');
+    }
+
     function detachOfflineHistoryRecord() {
       const rec = (state.excalidrawRecords || []).find(r => r.id === ui.activeExcalRecordId);
       if (!rec || recordKind(rec) === 'offline') ui.activeExcalRecordId = '';
-      ui.offlineSavedFingerprint = currentOfflineFingerprint();
+      setOfflineBaseline(currentOfflineFingerprint());
     }
 
     function currentOfflineFingerprint() {
@@ -2320,9 +2360,10 @@
     }
 
     function offlineLooksDirty() {
-      // null means the baseline has not been set yet. '' means the open record
-      // was deleted, so a remaining drawing is unsaved.
-      if (ui.offlineSavedFingerprint == null || ui.offlineSavedFingerprint === '') {
+      // null means the baseline has not been restored yet. '' means the drawing
+      // is not backed by a saved history record, including after reload.
+      if (ui.offlineSavedFingerprint == null) restoreOfflineBaseline();
+      if (ui.offlineSavedFingerprint === '') {
         return (getBoard().elements || []).length > 0;
       }
       return currentOfflineFingerprint() !== ui.offlineSavedFingerprint;
@@ -2556,8 +2597,7 @@
       saveState();
       renderBoards();
       drawAll();
-      ui.activeExcalRecordId = rec ? rec.id : '';
-      ui.offlineSavedFingerprint = currentOfflineFingerprint();
+      setOfflineBaseline(currentOfflineFingerprint(), rec ? rec.id : '');
     }
 
     function closeExcalSaveModal() {
@@ -2643,7 +2683,7 @@
         if (!metadataOnly) {
           ui.activeExcalRecordId = rec.id;
           if (recordKind(rec) === 'offline') {
-            ui.offlineSavedFingerprint = currentOfflineFingerprint();
+            setOfflineBaseline(currentOfflineFingerprint(), rec.id);
             renderBoards();
           } else {
             const api = getExcalHost();
@@ -2662,7 +2702,10 @@
     async function openCanvasRecord(id) {
       const rec = (state.excalidrawRecords || []).find(r => r.id === id);
       if (!rec) return;
-      if (rec.id !== ui.activeExcalRecordId && !(await confirmDiscardIfDirty())) return;
+      // After reload the saved record is marked active again, but the canvas may
+      // still hold edits made after that save. Confirm whenever the drawing is dirty,
+      // including when the clicked record is the one already marked active.
+      if (!(await confirmDiscardIfDirty())) return;
       const kind = recordKind(rec);
       if (kind === 'offline') {
         if (ui.boardMode !== 'offline') setBoardMode('offline', true);
@@ -2705,8 +2748,7 @@
       clearSelection();
       history.undo = [];
       history.redo = [];
-      ui.activeExcalRecordId = '';
-      ui.offlineSavedFingerprint = boardFingerprint(nb);
+      setOfflineBaseline(boardFingerprint(nb), '');
       saveState();
       renderBoards();
       drawAll();
@@ -2724,7 +2766,7 @@
         ui.activeExcalRecordId = '';
         // The drawing stays on the canvas, but no saved record backs it anymore.
         // Clear only this canvas kind's baseline so later edits are not marked saved.
-        if (kind === 'offline') ui.offlineSavedFingerprint = '';
+        if (kind === 'offline') setOfflineBaseline('', '');
         else ui.excalSavedFingerprint = '';
       }
       saveState();
@@ -2748,7 +2790,7 @@
         bOff.className = `px-3 py-1 rounded-lg ${!isOff ? 'font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]' : 'font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}`;
         bLoc.className = `px-3 py-1 rounded-lg ${isOff ? 'font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]' : 'font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}`;
         if (isOff) {
-          if (ui.offlineSavedFingerprint == null) ui.offlineSavedFingerprint = currentOfflineFingerprint();
+          if (ui.offlineSavedFingerprint == null) restoreOfflineBaseline();
           setTimeout(resizeCanvas, 30);
         } else {
           ensureExcalHost(false);
@@ -2913,7 +2955,7 @@
     renderSwatches();
     renderBoards();
     setBoardMode(window.__SF_DIRECT_MOUNT__ ? 'offline' : 'official', true);
-    if (ui.offlineSavedFingerprint == null) ui.offlineSavedFingerprint = currentOfflineFingerprint();
+    if (ui.offlineSavedFingerprint == null) restoreOfflineBaseline();
   })();
   </script>
   <script id="sf-theme-sync">
