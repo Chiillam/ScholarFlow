@@ -251,7 +251,7 @@
         if (ui.type && noteTypeOf(note) !== ui.type) return false;
         if (ui.tag && !(note.tags || []).includes(ui.tag)) return false;
         if (!q) return true;
-        const hay = [note.title, note.content, noteTypeOf(note), topicName(note.topicId), ...(note.tags || [])].join(' ').toLowerCase();
+        const hay = [note.title, note.content || note.notes, noteTypeOf(note), topicName(note.topicId), ...(note.tags || [])].join(' ').toLowerCase();
         return hay.includes(q);
       }).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
     }
@@ -263,6 +263,7 @@
         seen.add(tag);
         tags.push(tag);
       }));
+      if (ui.tag && !seen.has(ui.tag)) ui.tag = '';
       const wrap = document.getElementById('note-tag-filters');
       wrap.innerHTML = tags.map(tag => {
         const active = ui.tag === tag;
@@ -336,17 +337,17 @@
         noteType: document.getElementById('note-type').value || '研究筆記',
         topicId: document.getElementById('note-project').value || '',
         tags: parseTags(document.getElementById('note-tags').value),
-        status: 'open',
         kindHint: 'note',
         updatedAt: now
       };
       if (ui.activeId) {
         const idx = list.findIndex(item => item && item.id === ui.activeId);
         if (idx < 0) { toast('找不到這則筆記', 'error'); return; }
-        list[idx] = { ...list[idx], ...payload };
+        list[idx] = { ...list[idx], ...payload, status: list[idx].status || 'open' };
       } else {
         payload.id = uid();
         payload.createdAt = now;
+        payload.status = 'open';
         payload.priority = 'medium';
         payload.links = [];
         list.unshift(payload);
@@ -376,9 +377,28 @@
     document.getElementById('note-search').addEventListener('input', e => { ui.query = e.target.value; renderList(); });
     document.getElementById('note-project-filter').addEventListener('change', e => { ui.project = e.target.value; renderList(); });
     document.getElementById('note-type-filter').addEventListener('change', e => { ui.type = e.target.value; renderList(); });
+    function editorHasUnsavedChanges() {
+      const title = document.getElementById('note-title').value;
+      const content = document.getElementById('note-content').value;
+      const tags = document.getElementById('note-tags').value;
+      const type = document.getElementById('note-type').value;
+      const project = document.getElementById('note-project').value;
+      if (!ui.activeId) return !!(title.trim() || content.trim() || tags.trim() || (type && type !== '研究筆記') || project);
+      const note = notes().find(item => item.id === ui.activeId);
+      if (!note) return !!(title.trim() || content.trim() || tags.trim());
+      return title !== (note.title || '')
+        || content !== (note.content || note.notes || '')
+        || tags !== (note.tags || []).join(', ')
+        || type !== noteTypeOf(note)
+        || project !== (note.topicId || '');
+    }
     window.addEventListener('storage', e => {
       if (e.key === NOTES_KEY || e.key === STATE_KEY) {
         fillProjectSelects();
+        if (editorHasUnsavedChanges()) {
+          renderList();
+          return;
+        }
         if (ui.activeId && notes().some(note => note.id === ui.activeId)) openNote(ui.activeId);
         else renderList();
       }
