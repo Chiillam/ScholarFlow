@@ -65,18 +65,18 @@
     {
       "id": "sketch_board",
       "name": "ScholarFlow 自由白板（Excalidraw 風格）",
-      "subtitle": "手繪草圖畫布、8 向控點放大縮小圖形、多畫布與 .excalidraw 匯出",
+      "subtitle": "官方 Excalidraw 畫布紀錄、名稱標籤與專案對應，以及離線手繪備援",
       "category": "資料與工具",
       "status": "live",
-      "version": "v1.1",
+      "version": "v1.2",
       "file": "sketch_board.html",
       "stage": "sketch",
       "icon": "sketch",
       "colorVar": "--chart-6",
-      "description": "類 Excalidraw 風格的自由手繪白板：支援官方 Excalidraw 與離線手繪備援，離線畫布提供選取框 8 向縮放控點與端點拖曳放大縮小圖形（Shift 等比例）、浮動縮放／複製／圖層列、雙擊編輯文字、適應畫面縮放，並支援匯出／匯入 .excalidraw 與 PNG / SVG。",
+      "description": "類 Excalidraw 風格的自由手繪白板：官方 Excalidraw 模式可保存目前畫布，自訂名稱、標籤並對應研究專案，左側可查看以往畫布紀錄並重新開啟；離線畫布提供選取框 8 向縮放控點與端點拖曳放大縮小圖形（Shift 等比例）、浮動縮放／複製／圖層列、雙擊編輯文字、適應畫面縮放，並支援匯出／匯入 .excalidraw 與 PNG / SVG。",
       "features": [
+        "官方 Excalidraw 保存畫布與以往紀錄",
         "8 向控點與端點拖曳放大／縮小圖形",
-        "手繪草圖筆、雙擊改字、複製與圖層管理",
         "匯出 PNG / SVG 與 .excalidraw 互通"
       ],
       "metricKey": "boards"
@@ -160,6 +160,11 @@
   ],
   "plannedSlots": [],
   "changelog": [
+    {
+      "date": "2026-12-30",
+      "version": "v2.18",
+      "summary": "自由白板的官方 Excalidraw 模式新增以往畫布紀錄欄：可保存目前畫布，自訂名稱、標籤並對應研究專案，之後可從紀錄重新開啟同一張畫布。"
+    },
     {
       "date": "2026-12-30",
       "version": "v2.17",
