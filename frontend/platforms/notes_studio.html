@@ -307,6 +307,7 @@
       document.getElementById('note-project').value = ui.project && ui.project !== '__none__' ? ui.project : '';
       renderTagPreview();
       renderList();
+      rememberEditorBaseline();
     }
     function openNote(id) {
       const note = notes().find(item => item.id === id);
@@ -321,6 +322,19 @@
       document.getElementById('note-project').value = note.topicId || '';
       renderTagPreview();
       renderList();
+      rememberEditorBaseline();
+    }
+    function readEditorFields() {
+      return {
+        title: document.getElementById('note-title').value,
+        content: document.getElementById('note-content').value,
+        tags: document.getElementById('note-tags').value,
+        type: document.getElementById('note-type').value,
+        project: document.getElementById('note-project').value
+      };
+    }
+    function rememberEditorBaseline() {
+      ui.editorBaseline = readEditorFields();
     }
     function saveCurrent(e) {
       e.preventDefault();
@@ -378,19 +392,13 @@
     document.getElementById('note-project-filter').addEventListener('change', e => { ui.project = e.target.value; renderList(); });
     document.getElementById('note-type-filter').addEventListener('change', e => { ui.type = e.target.value; renderList(); });
     function editorHasUnsavedChanges() {
-      const title = document.getElementById('note-title').value;
-      const content = document.getElementById('note-content').value;
-      const tags = document.getElementById('note-tags').value;
-      const type = document.getElementById('note-type').value;
-      const project = document.getElementById('note-project').value;
-      if (!ui.activeId) return !!(title.trim() || content.trim() || tags.trim() || (type && type !== '研究筆記') || project);
-      const note = notes().find(item => item.id === ui.activeId);
-      if (!note) return !!(title.trim() || content.trim() || tags.trim());
-      return title !== (note.title || '')
-        || content !== (note.content || note.notes || '')
-        || tags !== (note.tags || []).join(', ')
-        || type !== noteTypeOf(note)
-        || project !== (note.topicId || '');
+      if (!ui.editorBaseline) return false;
+      const now = readEditorFields();
+      return now.title !== ui.editorBaseline.title
+        || now.content !== ui.editorBaseline.content
+        || now.tags !== ui.editorBaseline.tags
+        || now.type !== ui.editorBaseline.type
+        || now.project !== ui.editorBaseline.project;
     }
     window.addEventListener('storage', e => {
       if (e.key === NOTES_KEY || e.key === STATE_KEY) {
