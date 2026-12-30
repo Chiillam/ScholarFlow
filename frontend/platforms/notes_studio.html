@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ScholarFlow 研究筆記台</title>
+  <meta name="description" content="管理全部研究筆記：標籤、對應研究專案、筆記類型，以及搜尋與篩選。與研究專案路線圖讀寫同一份筆記。" />
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; height: 100%; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      font-size: 14px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+    .mono-num { font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+    textarea:focus, input:focus, select:focus { outline: none; border-color: var(--primary); }
+  </style>
+  <style id="sf-theme-vars">
+    :root[data-sf-theme="light"] {
+      color-scheme: light;
+      --background: #faf9f6 !important;
+      --content: #f3f2ee !important;
+      --card: #ffffff !important;
+      --sidebar: #f6f5f1 !important;
+      --border: #e6e4dd !important;
+      --foreground: #18181b !important;
+      --muted-foreground: #64748b !important;
+      --primary: #2563eb !important;
+      --primary-foreground: #ffffff !important;
+      --link: #1d4ed8 !important;
+      --success: #15803d !important;
+      --warning: #b45309 !important;
+      --error: #dc2626 !important;
+      --destructive: #dc2626 !important;
+      --chart-1: #2563eb !important;
+      --chart-2: #16a34a !important;
+      --chart-3: #d97706 !important;
+      --chart-4: #4f46e5 !important;
+      --chart-5: #0891b2 !important;
+      --chart-6: #64748b !important;
+    }
+    :root[data-sf-theme="dark"] {
+      color-scheme: dark;
+      --background: #0e1117 !important;
+      --content: #161b26 !important;
+      --card: #131822 !important;
+      --sidebar: #10141d !important;
+      --border: #242c3d !important;
+      --foreground: #f1f5f9 !important;
+      --muted-foreground: #94a3b8 !important;
+      --primary: #60a5fa !important;
+      --primary-foreground: #0b1120 !important;
+      --link: #93c5fd !important;
+      --success: #4ade80 !important;
+      --warning: #fbbf24 !important;
+      --error: #f87171 !important;
+      --destructive: #f87171 !important;
+      --chart-1: #60a5fa !important;
+      --chart-2: #4ade80 !important;
+      --chart-3: #fb923c !important;
+      --chart-4: #38bdf8 !important;
+      --chart-5: #22d3ee !important;
+      --chart-6: #94a3b8 !important;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] h-screen flex flex-col overflow-hidden">
+  <nav id="sf-switcher" data-sf-current="notes_studio" aria-label="跨平台切換列" class="shrink-0 z-40 bg-[var(--content)] border-b border-[var(--border)] px-4 py-2 flex items-center gap-2 overflow-x-auto whitespace-nowrap text-xs"></nav>
+
+  <header class="shrink-0 z-30 bg-[var(--card)] border-b border-[var(--border)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+    <div class="min-w-0">
+      <h1 class="font-bold text-sm">研究筆記台</h1>
+      <p class="text-[11px] text-[var(--muted-foreground)]">管理全部筆記。標籤、對應專案與筆記類型會同步到研究專案路線圖。</p>
+    </div>
+    <button id="btn-new-note" type="button" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">+ 新增筆記</button>
+  </header>
+
+  <div class="flex-1 min-h-0 flex">
+    <aside class="w-72 shrink-0 border-r border-[var(--border)] bg-[var(--sidebar)] flex flex-col">
+      <div class="p-3 space-y-2 border-b border-[var(--border)] text-xs">
+        <input id="note-search" type="search" placeholder="搜尋標題、內容、標籤或專案" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]" />
+        <select id="note-project-filter" class="w-full px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]">
+          <option value="">全部專案</option>
+        </select>
+        <select id="note-type-filter" class="w-full px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]">
+          <option value="">全部類型</option>
+        </select>
+        <div id="note-tag-filters" class="flex flex-wrap gap-1"></div>
+      </div>
+      <div id="note-list" class="flex-1 overflow-y-auto scrollbar-thin p-2.5 space-y-1.5 text-xs"></div>
+    </aside>
+
+    <main class="flex-1 min-w-0 overflow-y-auto scrollbar-thin p-4 md:p-6">
+      <form id="note-form" class="max-w-3xl mx-auto p-4 rounded-2xl border border-[var(--border)] bg-[var(--card)] space-y-3 text-xs">
+        <div class="flex items-center justify-between gap-2">
+          <h2 id="note-form-title" class="font-bold text-sm">新增筆記</h2>
+          <button id="btn-delete-note" type="button" class="hidden px-2.5 py-1 rounded-lg border border-[var(--destructive)]/40 text-[var(--destructive)]">刪除</button>
+        </div>
+        <label class="block space-y-1">
+          <span class="font-semibold">標題</span>
+          <input id="note-title" type="text" maxlength="120" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]" />
+        </label>
+        <label class="block space-y-1">
+          <span class="font-semibold">內容</span>
+          <textarea id="note-content" rows="8" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] leading-relaxed"></textarea>
+        </label>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <label class="block space-y-1">
+            <span class="font-semibold">筆記類型</span>
+            <select id="note-type" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]"></select>
+          </label>
+          <label class="block space-y-1">
+            <span class="font-semibold">對應研究專案</span>
+            <select id="note-project" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]"></select>
+          </label>
+        </div>
+        <label class="block space-y-1">
+          <span class="font-semibold">標籤</span>
+          <input id="note-tags" type="text" placeholder="以逗號分隔，例：方法, 組會" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]" />
+        </label>
+        <div id="note-tag-preview" class="flex flex-wrap gap-1"></div>
+        <div class="flex justify-end gap-2 pt-1">
+          <button id="btn-reset-note" type="button" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)]">清空</button>
+          <button type="submit" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">保存筆記</button>
+        </div>
+      </form>
+    </main>
+  </div>
+
+  <div id="toast-root" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+  (function () {
+    const REG_KEY = 'scholarflow_platform_registry_v1';
+    const FALLBACK = [
+      { id: 'project_manager', name: '研究專案與路線圖', file: 'project_manager.html', status: 'live' },
+      { id: 'workbench', name: '文獻工作台', file: 'scholar_workbench.html', status: 'live' },
+      { id: 'pdf_reader', name: 'PDF 提取器', file: 'pdf_reader.html', status: 'live' },
+      { id: 'sketch_board', name: '自由白板', file: 'sketch_board.html', status: 'live' },
+      { id: 'notes_studio', name: '研究筆記台', file: 'notes_studio.html', status: 'live' },
+      { id: 'draft_architect', name: '論文初稿架構台', file: 'draft_architect.html', status: 'live' },
+      { id: 'writer', name: 'AI 段落寫作', file: 'ai_writing_studio.html', status: 'live' },
+      { id: 'rebuttal_studio', name: '審稿回覆', file: 'rebuttal_studio.html', status: 'live' },
+      { id: 'analytics_studio', name: '數據與能力統計', file: 'analytics_studio.html', status: 'live' }
+    ];
+    function renderSwitcher() {
+      const nav = document.getElementById('sf-switcher');
+      if (!nav) return;
+      if (window.__SF_EMBEDDED__) { nav.style.display = 'none'; return; }
+      let platforms = FALLBACK;
+      try {
+        const raw = localStorage.getItem(REG_KEY);
+        if (raw) {
+          const r = JSON.parse(raw);
+          if (Array.isArray(r.platforms) && r.platforms.length) platforms = r.platforms.filter(p => p.status === 'live' && p.file);
+        }
+      } catch {}
+      const cur = nav.getAttribute('data-sf-current') || '';
+      nav.innerHTML = `
+        <a href="./scholar_hub.html" class="px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] font-semibold shrink-0">⌂ Hub 總覽</a>
+        <span class="text-[var(--muted-foreground)]">|</span>
+        ${platforms.map(p => {
+          const active = p.id === cur;
+          const shortName = String(p.name || p.id).replace(/^ScholarFlow\s*/, '');
+          return `<a href="./${p.file}" class="px-2.5 py-1 rounded-md border shrink-0 transition-colors ${active ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-semibold' : 'bg-[var(--card)] border-[var(--border)] hover:border-[var(--primary)]'}">${shortName}</a>`;
+        }).join('')}
+      `;
+    }
+    renderSwitcher();
+  })();
+  </script>
+
+  <script>
+  (function () {
+    const STATE_KEY = 'scholarflow_state_v2';
+    const NOTES_KEY = 'scholarflow_unified_items_v1';
+    const NOTE_TYPES = ['研究筆記', '會議紀錄', '文獻摘錄', '方法備忘', '靈感'];
+    const ui = { query: '', project: '', type: '', tag: '', activeId: '' };
+
+    function esc(s) {
+      return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+    function uid() {
+      return 'nte_' + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
+    }
+    function toast(msg, type) {
+      const root = document.getElementById('toast-root');
+      const el = document.createElement('div');
+      el.className = 'pointer-events-auto px-3 py-2 rounded-lg border text-xs shadow ' + (type === 'error' ? 'border-[var(--error)] bg-[var(--card)] text-[var(--error)]' : 'border-[var(--border)] bg-[var(--card)]');
+      el.textContent = msg;
+      root.appendChild(el);
+      setTimeout(() => el.remove(), 2200);
+    }
+    function parseTags(raw) {
+      return Array.from(new Set(String(raw || '').split(/[,，]/).map(t => t.trim().replace(/^#/, '')).filter(Boolean)));
+    }
+    function noteTypeOf(item) {
+      return NOTE_TYPES.includes(item && item.noteType) ? item.noteType : '研究筆記';
+    }
+    function loadItems() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(NOTES_KEY) || '[]');
+        return Array.isArray(raw) ? raw : [];
+      } catch { return []; }
+    }
+    function saveItems(list) {
+      localStorage.setItem(NOTES_KEY, JSON.stringify(list));
+    }
+    function loadTopics() {
+      try {
+        const state = JSON.parse(localStorage.getItem(STATE_KEY) || '{}');
+        return Array.isArray(state.topics) ? state.topics : [];
+      } catch { return []; }
+    }
+    function topicName(id) {
+      const topic = loadTopics().find(t => t.id === id);
+      return topic ? topic.name : '未對應專案';
+    }
+    function notes() {
+      return loadItems().filter(item => item && item.itemType === 'note' && item.status !== 'archived');
+    }
+    function fillProjectSelects() {
+      const topics = loadTopics();
+      const options = `<option value="">不綁定特定專案</option>` + topics.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
+      const project = document.getElementById('note-project');
+      const filter = document.getElementById('note-project-filter');
+      const keep = project.value;
+      const keepFilter = filter.value;
+      project.innerHTML = options;
+      filter.innerHTML = `<option value="">全部專案</option><option value="__none__">未對應專案</option>` + topics.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
+      project.value = keep;
+      filter.value = keepFilter || ui.project;
+    }
+    function fillTypeSelects() {
+      const type = document.getElementById('note-type');
+      const filter = document.getElementById('note-type-filter');
+      type.innerHTML = NOTE_TYPES.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
+      filter.innerHTML = `<option value="">全部類型</option>` + NOTE_TYPES.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
+      filter.value = ui.type;
+    }
+    function filteredNotes() {
+      const q = ui.query.trim().toLowerCase();
+      return notes().filter(note => {
+        if (ui.project === '__none__' && note.topicId) return false;
+        if (ui.project && ui.project !== '__none__' && note.topicId !== ui.project) return false;
+        if (ui.type && noteTypeOf(note) !== ui.type) return false;
+        if (ui.tag && !(note.tags || []).includes(ui.tag)) return false;
+        if (!q) return true;
+        const hay = [note.title, note.content, noteTypeOf(note), topicName(note.topicId), ...(note.tags || [])].join(' ').toLowerCase();
+        return hay.includes(q);
+      }).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    }
+    function renderTags() {
+      const seen = new Set();
+      const tags = [];
+      notes().forEach(note => (note.tags || []).forEach(tag => {
+        if (!tag || seen.has(tag)) return;
+        seen.add(tag);
+        tags.push(tag);
+      }));
+      const wrap = document.getElementById('note-tag-filters');
+      wrap.innerHTML = tags.map(tag => {
+        const active = ui.tag === tag;
+        return `<button type="button" data-filter-tag="${esc(tag)}" class="px-2 py-0.5 rounded-full border ${active ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]' : 'border-[var(--border)] bg-[var(--content)]'}">#${esc(tag)}</button>`;
+      }).join('');
+      wrap.querySelectorAll('[data-filter-tag]').forEach(btn => btn.addEventListener('click', () => {
+        const tag = btn.getAttribute('data-filter-tag');
+        ui.tag = ui.tag === tag ? '' : tag;
+        renderList();
+      }));
+    }
+    function renderList() {
+      renderTags();
+      const list = filteredNotes();
+      const root = document.getElementById('note-list');
+      if (!list.length) {
+        root.innerHTML = `<div class="p-3 text-[11px] text-[var(--muted-foreground)]">沒有符合的筆記。</div>`;
+        return;
+      }
+      root.innerHTML = list.map(note => `
+        <button type="button" data-open-note="${esc(note.id)}" class="w-full text-left p-2.5 rounded-xl border ${note.id === ui.activeId ? 'border-[var(--primary)] bg-[var(--card)]' : 'border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]'}">
+          <div class="font-semibold truncate">${esc(note.title || '未命名筆記')}</div>
+          <div class="text-[11px] text-[var(--muted-foreground)] mt-0.5">${esc(noteTypeOf(note))} · ${esc(topicName(note.topicId))}</div>
+          <div class="flex flex-wrap gap-1 mt-1">${(note.tags || []).map(tag => `<span class="px-1.5 py-0.5 rounded-full border border-[var(--border)] bg-[var(--content)]">#${esc(tag)}</span>`).join('')}</div>
+        </button>
+      `).join('');
+      root.querySelectorAll('[data-open-note]').forEach(btn => btn.addEventListener('click', () => openNote(btn.getAttribute('data-open-note'))));
+    }
+    function renderTagPreview() {
+      const tags = parseTags(document.getElementById('note-tags').value);
+      document.getElementById('note-tag-preview').innerHTML = tags.map(tag => `<span class="px-2 py-0.5 rounded-full border border-[var(--border)] bg-[var(--content)]">#${esc(tag)}</span>`).join('');
+    }
+    function blankForm() {
+      ui.activeId = '';
+      document.getElementById('note-form-title').textContent = '新增筆記';
+      document.getElementById('btn-delete-note').classList.add('hidden');
+      document.getElementById('note-title').value = '';
+      document.getElementById('note-content').value = '';
+      document.getElementById('note-tags').value = '';
+      document.getElementById('note-type').value = '研究筆記';
+      document.getElementById('note-project').value = ui.project && ui.project !== '__none__' ? ui.project : '';
+      renderTagPreview();
+      renderList();
+    }
+    function openNote(id) {
+      const note = notes().find(item => item.id === id);
+      if (!note) return;
+      ui.activeId = note.id;
+      document.getElementById('note-form-title').textContent = '編輯筆記';
+      document.getElementById('btn-delete-note').classList.remove('hidden');
+      document.getElementById('note-title').value = note.title || '';
+      document.getElementById('note-content').value = note.content || note.notes || '';
+      document.getElementById('note-tags').value = (note.tags || []).join(', ');
+      document.getElementById('note-type').value = noteTypeOf(note);
+      document.getElementById('note-project').value = note.topicId || '';
+      renderTagPreview();
+      renderList();
+    }
+    function saveCurrent(e) {
+      e.preventDefault();
+      const title = document.getElementById('note-title').value.trim();
+      if (!title) { toast('請先填寫筆記標題', 'error'); return; }
+      const list = loadItems();
+      const now = Date.now();
+      const payload = {
+        itemType: 'note',
+        title,
+        text: title,
+        content: document.getElementById('note-content').value.trim(),
+        notes: document.getElementById('note-content').value.trim(),
+        noteType: document.getElementById('note-type').value || '研究筆記',
+        topicId: document.getElementById('note-project').value || '',
+        tags: parseTags(document.getElementById('note-tags').value),
+        status: 'open',
+        kindHint: 'note',
+        updatedAt: now
+      };
+      if (ui.activeId) {
+        const idx = list.findIndex(item => item && item.id === ui.activeId);
+        if (idx < 0) { toast('找不到這則筆記', 'error'); return; }
+        list[idx] = { ...list[idx], ...payload };
+      } else {
+        payload.id = uid();
+        payload.createdAt = now;
+        payload.priority = 'medium';
+        payload.links = [];
+        list.unshift(payload);
+        ui.activeId = payload.id;
+      }
+      saveItems(list);
+      openNote(ui.activeId);
+      toast('已保存筆記', 'success');
+    }
+    function deleteCurrent() {
+      if (!ui.activeId) return;
+      const list = loadItems().filter(item => !(item && item.id === ui.activeId));
+      saveItems(list);
+      blankForm();
+      toast('已刪除筆記');
+    }
+
+    fillTypeSelects();
+    fillProjectSelects();
+    blankForm();
+
+    document.getElementById('btn-new-note').addEventListener('click', blankForm);
+    document.getElementById('btn-reset-note').addEventListener('click', blankForm);
+    document.getElementById('btn-delete-note').addEventListener('click', deleteCurrent);
+    document.getElementById('note-form').addEventListener('submit', saveCurrent);
+    document.getElementById('note-tags').addEventListener('input', renderTagPreview);
+    document.getElementById('note-search').addEventListener('input', e => { ui.query = e.target.value; renderList(); });
+    document.getElementById('note-project-filter').addEventListener('change', e => { ui.project = e.target.value; renderList(); });
+    document.getElementById('note-type-filter').addEventListener('change', e => { ui.type = e.target.value; renderList(); });
+    window.addEventListener('storage', e => {
+      if (e.key === NOTES_KEY || e.key === STATE_KEY) {
+        fillProjectSelects();
+        if (ui.activeId && notes().some(note => note.id === ui.activeId)) openNote(ui.activeId);
+        else renderList();
+      }
+    });
+  })();
+  </script>
+</body>
+</html>

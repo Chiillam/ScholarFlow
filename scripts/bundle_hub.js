@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Reproducible bundler for ScholarFlow Unified Hub:
- * Packs all 8 sub-platform HTML files into window.__SF_APPS__ inside scholar_hub.html
+ * Packs all 9 sub-platform HTML files into window.__SF_APPS__ inside scholar_hub.html
  * and keeps index.html in sync, with strict CSP/HTML5 & vm.Script verification.
  */
 'use strict';
@@ -18,6 +18,7 @@ const FILES = [
   'scholar_workbench.html',
   'pdf_reader.html',
   'sketch_board.html',
+  'notes_studio.html',
   'draft_architect.html',
   'ai_writing_studio.html',
   'rebuttal_studio.html',
