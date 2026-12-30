@@ -23,8 +23,8 @@
     .tool-btn { transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease; }
     .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
     .scrollbar-thin::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
-    #sb-sidebar { transition: width 180ms ease; }
-    #sb-sidebar.sf-collapsed { width: 0 !important; min-width: 0 !important; border-right-width: 0 !important; overflow: hidden !important; opacity: 0; pointer-events: none; }
+    #sb-sidebar, #excal-history { transition: width 180ms ease; }
+    #sb-sidebar.sf-collapsed, #excal-history.sf-collapsed { width: 0 !important; min-width: 0 !important; border-right-width: 0 !important; overflow: hidden !important; opacity: 0; pointer-events: none; }
   </style>
   <style id="sf-theme-vars">
     :root[data-sf-theme="light"] {
@@ -85,14 +85,17 @@
         <button id="mode-official" type="button" class="px-3 py-1 rounded-lg font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">官方 Excalidraw</button>
         <button id="mode-offline" type="button" class="px-3 py-1 rounded-lg font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]">離線手繪備援</button>
       </div>
-      <span id="official-hint" class="text-[var(--muted-foreground)] hidden md:inline">直接調用 excalidraw.com（若預覽沙盒限制外網，可改開新分頁或切換離線備援）</span>
+      <span id="official-hint" class="text-[var(--muted-foreground)]">官方 Excalidraw 畫布可保存名稱、標籤與對應專案；載入失敗時可改開新分頁或切換離線備援</span>
     </div>
 
     <!-- Official Excalidraw Quick Actions -->
-    <div id="official-actions" class="flex items-center gap-1.5">
+    <div id="official-actions" class="flex items-center gap-1.5 flex-wrap justify-end">
+      <button id="btn-toggle-excal-history" type="button" title="收合／展開以往畫布紀錄" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">☰ 紀錄</button>
+      <button id="btn-excal-save" type="button" class="px-2.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">保存目前畫布</button>
+      <button id="btn-excal-new" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">新空白畫布</button>
       <button id="btn-excal-reload" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">重新載入</button>
       <button id="btn-excal-full" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">全螢幕</button>
-      <a href="https://excalidraw.com" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">新分頁開啟 Excalidraw ↗</a>
+      <a href="https://excalidraw.com" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] font-medium">新分頁開啟 Excalidraw ↗</a>
     </div>
 
     <!-- Offline Mode Controls (hidden by default) -->
@@ -121,16 +124,33 @@
   </header>
 
   <!-- Official Excalidraw Embed View (Default) -->
-  <section id="official-stage" class="flex-1 min-h-0 w-full relative bg-[var(--background)]">
-    <iframe
-      id="excalidraw-frame"
-      src="https://excalidraw.com"
-      title="Excalidraw 官方白板"
-      allow="clipboard-read; clipboard-write; fullscreen"
-      allowfullscreen
-      referrerpolicy="no-referrer"
-      class="w-full h-full border-0 block"
-    ></iframe>
+  <section id="official-stage" class="flex-1 min-h-0 w-full flex bg-[var(--background)]">
+    <aside id="excal-history" class="w-64 shrink-0 bg-[var(--sidebar)] border-r border-[var(--border)] flex flex-col overflow-hidden text-xs">
+      <div class="p-3 border-b border-[var(--border)] space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-bold">以往畫布紀錄</span>
+          <span id="excal-history-count" class="mono-num text-[11px] text-[var(--muted-foreground)]">0</span>
+        </div>
+        <input id="excal-history-search" type="search" placeholder="搜尋名稱、標籤或專案" class="w-full px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]" />
+        <select id="excal-history-project" class="w-full px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]">
+          <option value="">全部專案</option>
+        </select>
+      </div>
+      <div id="excal-history-list" class="flex-1 overflow-y-auto scrollbar-thin p-2.5 space-y-1.5"></div>
+      <div id="excal-history-empty" class="hidden"></div>
+    </aside>
+    <div class="flex-1 min-w-0 relative">
+      <iframe
+        id="excalidraw-frame"
+        title="Excalidraw 官方白板"
+        allow="clipboard-read; clipboard-write; fullscreen"
+        allowfullscreen
+        class="w-full h-full border-0 block"
+      ></iframe>
+      <div id="excal-host-status" class="hidden absolute inset-0 z-10 flex items-center justify-center p-6 bg-[var(--background)]/90 text-xs text-center text-[var(--muted-foreground)]">
+        正在載入可保存的 Excalidraw 畫布…
+      </div>
+    </div>
   </section>
 
   <!-- Offline Fallback Whiteboard Workspace (Hidden by default) -->
@@ -243,6 +263,34 @@
     </div>
   </div>
 
+  <div id="excal-save-modal" class="hidden fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/40">
+    <div class="w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--card)] shadow-xl p-4 space-y-3 text-xs">
+      <div class="flex items-center justify-between gap-2">
+        <div class="font-bold text-sm" id="excal-save-title">保存目前畫布</div>
+        <button id="excal-save-close" type="button" class="px-2 py-1 rounded-lg border border-[var(--border)] hover:border-[var(--primary)]">關閉</button>
+      </div>
+      <label class="block space-y-1">
+        <span class="font-semibold">畫布名稱</span>
+        <input id="excal-save-name" type="text" maxlength="80" placeholder="例：方法架構草圖" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]" />
+      </label>
+      <label class="block space-y-1">
+        <span class="font-semibold">標籤</span>
+        <input id="excal-save-tags" type="text" placeholder="以逗號分隔，例：方法, 架構, 組會" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]" />
+      </label>
+      <label class="block space-y-1">
+        <span class="font-semibold">對應研究專案</span>
+        <select id="excal-save-project" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]">
+          <option value="">不綁定特定專案</option>
+        </select>
+      </label>
+      <p id="excal-save-hint" class="text-[11px] text-[var(--muted-foreground)]">保存後會出現在左側以往畫布紀錄，之後可再開啟同一張畫布。</p>
+      <div class="flex items-center justify-end gap-2 pt-1">
+        <button id="excal-save-cancel" type="button" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">取消</button>
+        <button id="excal-save-confirm" type="button" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">保存</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast-root" class="fixed bottom-12 right-4 z-[60] flex flex-col gap-2 pointer-events-none"></div>
 
   <script>
@@ -323,10 +371,12 @@
       let s = {};
       try { const r = localStorage.getItem(STORAGE_KEY); if (r) s = JSON.parse(r); } catch {}
       if (!Array.isArray(s.boards) || !s.boards.length) s.boards = [createStarterBoard()];
+      if (!Array.isArray(s.excalidrawRecords)) s.excalidrawRecords = [];
+      if (!Array.isArray(s.topics)) s.topics = [];
       return s;
     }
     function saveState() {
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); return true; } catch { return false; }
     }
 
     let state = loadState();
@@ -343,7 +393,11 @@
       zoom: 1,
       panX: 0,
       panY: 0,
-      sbCollapsed: (() => { try { return localStorage.getItem(SB_KEY) === '1'; } catch { return false; } })()
+      sbCollapsed: (() => { try { return localStorage.getItem(SB_KEY) === '1'; } catch { return false; } })(),
+      excalHistoryCollapsed: (() => { try { return localStorage.getItem('scholarflow_excal_history_collapsed') === '1'; } catch { return false; } })(),
+      activeExcalRecordId: '',
+      excalSavedFingerprint: '',
+      excalHostReady: false
     };
 
     const history = { undo: [], redo: [] };
@@ -2040,6 +2094,287 @@
       }
     });
 
+    const EXCAL_HISTORY_KEY = 'scholarflow_excal_history_collapsed';
+
+    function currentThemeName() {
+      const attr = document.documentElement.getAttribute('data-sf-theme');
+      if (attr === 'dark' || attr === 'light') return attr;
+      try {
+        if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) return 'dark';
+      } catch {}
+      return 'light';
+    }
+
+    function excalHostSrc() {
+      const path = String((location && location.pathname) || '');
+      const theme = currentThemeName();
+      const file = path.includes('/platforms/') ? 'excalidraw_host.html' : 'platforms/excalidraw_host.html';
+      return `${file}?theme=${encodeURIComponent(theme)}`;
+    }
+
+    function getExcalHost() {
+      const fr = document.getElementById('excalidraw-frame');
+      if (!fr) return null;
+      try {
+        const api = fr.contentWindow && fr.contentWindow.__sfExcal;
+        return api && api.ready ? api : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function setExcalStatus(msg, isError) {
+      const el = document.getElementById('excal-host-status');
+      if (!el) return;
+      if (!msg) { el.classList.add('hidden'); return; }
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      el.classList.toggle('text-[var(--error)]', !!isError);
+    }
+
+    function sceneFingerprint(scene) {
+      try {
+        const els = (scene && scene.elements) || [];
+        return JSON.stringify(els.map(el => [el.id, el.version, el.versionNonce, el.isDeleted ? 1 : 0, el.x, el.y, el.width, el.height, el.text || '']));
+      } catch {
+        return '';
+      }
+    }
+
+    function readTopics() {
+      return Array.isArray(state.topics) ? state.topics.filter(t => t && t.id) : [];
+    }
+
+    function topicName(id) {
+      if (!id) return '';
+      const hit = readTopics().find(t => t.id === id);
+      return hit ? hit.name : '';
+    }
+
+    function parseTags(raw) {
+      return Array.from(new Set(String(raw || '').split(/[,，、;；]/).map(t => t.trim()).filter(Boolean))).slice(0, 8);
+    }
+
+    function formatRecordTime(ms) {
+      try { return new Date(ms).toLocaleString('zh-TW', { hour12: false }); } catch { return ''; }
+    }
+
+    function fillProjectSelect(select, includeAll) {
+      if (!select) return;
+      const current = select.value;
+      const topics = readTopics();
+      select.innerHTML = `<option value="">${includeAll ? '全部專案' : '不綁定特定專案'}</option>` +
+        topics.map(t => `<option value="${esc(t.id)}">${esc(t.name || t.id)}</option>`).join('') +
+        `<option value="__unlinked__">${includeAll ? '未對應專案' : ''}</option>`;
+      if (!includeAll) {
+        const last = select.querySelector('option[value="__unlinked__"]');
+        if (last) last.remove();
+      }
+      if ([...select.options].some(o => o.value === current)) select.value = current;
+    }
+
+    function applyExcalHistorySidebar() {
+      const side = document.getElementById('excal-history');
+      if (side) side.classList.toggle('sf-collapsed', !!ui.excalHistoryCollapsed);
+    }
+
+    function renderExcalHistory() {
+      const list = document.getElementById('excal-history-list');
+      const empty = document.getElementById('excal-history-empty');
+      const count = document.getElementById('excal-history-count');
+      const search = (document.getElementById('excal-history-search')?.value || '').trim().toLowerCase();
+      const projectFilter = document.getElementById('excal-history-project')?.value || '';
+      fillProjectSelect(document.getElementById('excal-history-project'), true);
+      const records = (state.excalidrawRecords || []).slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      if (count) count.textContent = String(records.length);
+      const shown = records.filter(rec => {
+        if (projectFilter === '__unlinked__' && rec.topicId) return false;
+        if (projectFilter && projectFilter !== '__unlinked__' && rec.topicId !== projectFilter) return false;
+        if (!search) return true;
+        const hay = [rec.name, topicName(rec.topicId), ...(rec.tags || [])].join(' ').toLowerCase();
+        return hay.includes(search);
+      });
+      if (!list || !empty) return;
+      if (!records.length) {
+        list.innerHTML = `<div id="excal-history-empty-msg" class="p-2 text-[11px] leading-relaxed text-[var(--muted-foreground)]">尚無已保存的畫布紀錄。畫好後按「保存目前畫布」，可自訂名稱、標籤，並對應到研究專案。</div>`;
+        empty.classList.add('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+      if (!shown.length) {
+        list.innerHTML = `<div class="p-2 text-[11px] text-[var(--muted-foreground)]">沒有符合篩選的畫布紀錄。</div>`;
+        return;
+      }
+      list.innerHTML = shown.map(rec => {
+        const active = rec.id === ui.activeExcalRecordId;
+        const tags = (rec.tags || []).map(t => `<span class="px-1.5 py-0.5 rounded bg-[var(--content)] border border-[var(--border)]">${esc(t)}</span>`).join('');
+        const proj = topicName(rec.topicId);
+        const n = ((rec.scene && rec.scene.elements) || []).filter(el => !el.isDeleted).length;
+        return `
+          <div class="p-2 rounded-lg border space-y-1.5 ${active ? 'border-[var(--primary)] bg-[var(--content)]' : 'border-[var(--border)] bg-[var(--card)]'}">
+            <button type="button" data-open-excal="${esc(rec.id)}" class="w-full text-left min-w-0">
+              <div class="font-semibold truncate">${esc(rec.name || '未命名畫布')}</div>
+              <div class="text-[11px] text-[var(--muted-foreground)]">${proj ? esc(proj) : '未對應專案'} · <span class="mono-num">${n}</span> 物件</div>
+              <div class="text-[10px] text-[var(--muted-foreground)] mono-num">${esc(formatRecordTime(rec.updatedAt))}</div>
+            </button>
+            ${tags ? `<div class="flex flex-wrap gap-1">${tags}</div>` : ''}
+            <div class="flex items-center justify-end gap-1">
+              <button type="button" data-edit-excal="${esc(rec.id)}" class="px-1.5 py-0.5 rounded border border-[var(--border)] hover:border-[var(--primary)]">編輯</button>
+              <button type="button" data-del-excal="${esc(rec.id)}" class="px-1.5 py-0.5 rounded text-[var(--destructive)] hover:underline">刪除</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+      list.querySelectorAll('[data-open-excal]').forEach(btn => btn.addEventListener('click', () => openExcalRecord(btn.getAttribute('data-open-excal'))));
+      list.querySelectorAll('[data-edit-excal]').forEach(btn => btn.addEventListener('click', () => openExcalSaveModal(btn.getAttribute('data-edit-excal'), true)));
+      list.querySelectorAll('[data-del-excal]').forEach(btn => btn.addEventListener('click', () => deleteExcalRecord(btn.getAttribute('data-del-excal'))));
+    }
+
+    function ensureExcalHost(forceReload) {
+      const fr = document.getElementById('excalidraw-frame');
+      if (!fr) return;
+      const next = excalHostSrc();
+      if (forceReload || !fr.getAttribute('src')) {
+        ui.excalHostReady = false;
+        setExcalStatus('正在載入可保存的 Excalidraw 畫布…');
+        fr.src = next;
+      }
+    }
+
+    function waitForExcalHost(timeoutMs) {
+      return new Promise(resolve => {
+        const start = Date.now();
+        const tick = () => {
+          const api = getExcalHost();
+          if (api) {
+            ui.excalHostReady = true;
+            setExcalStatus('');
+            try { api.setTheme(currentThemeName()); } catch {}
+            resolve(api);
+            return;
+          }
+          if (Date.now() - start > (timeoutMs || 16000)) {
+            setExcalStatus('無法載入 Excalidraw。請確認網路後按「重新載入」，或改用離線手繪備援。', true);
+            resolve(null);
+            return;
+          }
+          setTimeout(tick, 140);
+        };
+        tick();
+      });
+    }
+
+    async function currentExcalScene() {
+      const api = await waitForExcalHost();
+      if (!api) return null;
+      try { return api.getScene(); } catch { return null; }
+    }
+
+    function canvasLooksDirty(scene) {
+      if (!ui.excalSavedFingerprint) {
+        const els = ((scene && scene.elements) || []).filter(el => !el.isDeleted);
+        return els.length > 0;
+      }
+      return sceneFingerprint(scene) !== ui.excalSavedFingerprint;
+    }
+
+    async function confirmDiscardIfDirty() {
+      const scene = await currentExcalScene();
+      if (!scene || !canvasLooksDirty(scene)) return true;
+      return window.confirm('目前畫布尚未保存，仍要離開這張畫布嗎？');
+    }
+
+    function closeExcalSaveModal() {
+      document.getElementById('excal-save-modal')?.classList.add('hidden');
+    }
+
+    function openExcalSaveModal(recordId, metadataOnly) {
+      const modal = document.getElementById('excal-save-modal');
+      if (!modal) return;
+      const rec = recordId ? (state.excalidrawRecords || []).find(r => r.id === recordId) : null;
+      modal.dataset.recordId = rec ? rec.id : '';
+      modal.dataset.metadataOnly = metadataOnly ? '1' : '';
+      document.getElementById('excal-save-title').textContent = metadataOnly ? '編輯畫布資料' : (rec ? '更新這筆畫布紀錄' : '保存目前畫布');
+      document.getElementById('excal-save-name').value = rec ? (rec.name || '') : '';
+      document.getElementById('excal-save-tags').value = rec ? (rec.tags || []).join(', ') : '';
+      fillProjectSelect(document.getElementById('excal-save-project'), false);
+      document.getElementById('excal-save-project').value = rec && rec.topicId ? rec.topicId : '';
+      modal.classList.remove('hidden');
+      setTimeout(() => document.getElementById('excal-save-name')?.focus(), 20);
+    }
+
+    async function commitExcalSave() {
+      const modal = document.getElementById('excal-save-modal');
+      const name = (document.getElementById('excal-save-name')?.value || '').trim();
+      if (!name) { toast('請先填寫畫布名稱', 'error'); return; }
+      const tags = parseTags(document.getElementById('excal-save-tags')?.value || '');
+      const topicId = document.getElementById('excal-save-project')?.value || '';
+      const recordId = modal?.dataset.recordId || '';
+      const metadataOnly = modal?.dataset.metadataOnly === '1';
+      let scene = null;
+      if (!metadataOnly) {
+        scene = await currentExcalScene();
+        if (!scene) { toast('畫布尚未載入完成，請稍後再保存', 'error'); return; }
+      }
+      if (!Array.isArray(state.excalidrawRecords)) state.excalidrawRecords = [];
+      let rec = recordId ? state.excalidrawRecords.find(r => r.id === recordId) : null;
+      const now = Date.now();
+      if (!rec) {
+        rec = { id: uid('exr'), name, tags, topicId, scene, createdAt: now, updatedAt: now };
+        state.excalidrawRecords.unshift(rec);
+      } else {
+        rec.name = name;
+        rec.tags = tags;
+        rec.topicId = topicId;
+        rec.updatedAt = now;
+        if (!metadataOnly) rec.scene = scene;
+      }
+      if (!saveState()) {
+        toast('保存失敗，可能是瀏覽器儲存空間不足', 'error');
+        return;
+      }
+      ui.activeExcalRecordId = rec.id;
+      if (!metadataOnly) ui.excalSavedFingerprint = sceneFingerprint(rec.scene);
+      closeExcalSaveModal();
+      renderExcalHistory();
+      toast(metadataOnly ? '已更新畫布資料' : '已保存畫布紀錄', 'success');
+    }
+
+    async function openExcalRecord(id) {
+      const rec = (state.excalidrawRecords || []).find(r => r.id === id);
+      if (!rec) return;
+      if (ui.activeExcalRecordId !== id && !(await confirmDiscardIfDirty())) return;
+      const api = await waitForExcalHost();
+      if (!api) { toast('畫布尚未載入完成', 'error'); return; }
+      api.loadScene(rec.scene || { elements: [] });
+      ui.activeExcalRecordId = rec.id;
+      ui.excalSavedFingerprint = sceneFingerprint(rec.scene || { elements: [] });
+      renderExcalHistory();
+      toast(`已開啟「${rec.name}」`, 'success');
+    }
+
+    async function startBlankExcalCanvas() {
+      if (!(await confirmDiscardIfDirty())) return;
+      const api = await waitForExcalHost();
+      if (!api) { toast('畫布尚未載入完成', 'error'); return; }
+      api.loadScene({ elements: [], appState: { viewBackgroundColor: '#ffffff' }, files: {} });
+      ui.activeExcalRecordId = '';
+      ui.excalSavedFingerprint = sceneFingerprint({ elements: [] });
+      renderExcalHistory();
+      toast('已開啟空白畫布');
+    }
+
+    function deleteExcalRecord(id) {
+      const rec = (state.excalidrawRecords || []).find(r => r.id === id);
+      if (!rec) return;
+      if (!window.confirm(`刪除畫布紀錄「${rec.name}」？`)) return;
+      state.excalidrawRecords = state.excalidrawRecords.filter(r => r.id !== id);
+      if (ui.activeExcalRecordId === id) ui.activeExcalRecordId = '';
+      saveState();
+      renderExcalHistory();
+      toast('已刪除畫布紀錄');
+    }
+
     function setBoardMode(mode) {
       const isOff = mode === 'offline';
       document.getElementById('official-stage').classList.toggle('hidden', isOff);
@@ -2052,13 +2387,44 @@
       bOff.className = `px-3 py-1 rounded-lg ${!isOff ? 'font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]' : 'font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}`;
       bLoc.className = `px-3 py-1 rounded-lg ${isOff ? 'font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]' : 'font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}`;
       if (isOff) setTimeout(resizeCanvas, 30);
+      else {
+        ensureExcalHost(false);
+        waitForExcalHost();
+        renderExcalHistory();
+      }
     }
 
     document.getElementById('mode-official').addEventListener('click', () => setBoardMode('official'));
     document.getElementById('mode-offline').addEventListener('click', () => setBoardMode('offline'));
+    document.getElementById('btn-toggle-excal-history').addEventListener('click', () => {
+      ui.excalHistoryCollapsed = !ui.excalHistoryCollapsed;
+      try { localStorage.setItem(EXCAL_HISTORY_KEY, ui.excalHistoryCollapsed ? '1' : '0'); } catch {}
+      applyExcalHistorySidebar();
+    });
+    document.getElementById('btn-excal-save').addEventListener('click', () => {
+      openExcalSaveModal(ui.activeExcalRecordId || '', false);
+    });
+    document.getElementById('btn-excal-new').addEventListener('click', () => { startBlankExcalCanvas(); });
+    document.getElementById('excal-history-search').addEventListener('input', renderExcalHistory);
+    document.getElementById('excal-history-project').addEventListener('change', renderExcalHistory);
+    document.getElementById('excal-save-close').addEventListener('click', closeExcalSaveModal);
+    document.getElementById('excal-save-cancel').addEventListener('click', closeExcalSaveModal);
+    document.getElementById('excal-save-confirm').addEventListener('click', () => { commitExcalSave(); });
+    document.getElementById('excal-save-modal').addEventListener('click', e => {
+      if (e.target && e.target.id === 'excal-save-modal') closeExcalSaveModal();
+    });
     document.getElementById('btn-excal-reload').addEventListener('click', () => {
-      const fr = document.getElementById('excalidraw-frame');
-      if (fr) { fr.src = 'https://excalidraw.com'; toast('正在重新載入 Excalidraw…'); }
+      const keepId = ui.activeExcalRecordId;
+      ensureExcalHost(true);
+      waitForExcalHost().then(api => {
+        if (!api) return;
+        const rec = (state.excalidrawRecords || []).find(r => r.id === keepId);
+        if (rec) {
+          api.loadScene(rec.scene || { elements: [] });
+          ui.excalSavedFingerprint = sceneFingerprint(rec.scene || { elements: [] });
+        }
+        toast('已重新載入 Excalidraw');
+      });
     });
     document.getElementById('btn-excal-full').addEventListener('click', () => {
       const st = document.getElementById('official-stage');
@@ -2066,13 +2432,25 @@
       if (document.fullscreenElement) document.exitFullscreen?.();
       else st.requestFullscreen?.().catch(() => toast('此瀏覽器視窗不支援全螢幕，可點右側新分頁開啟'));
     });
+    document.getElementById('excalidraw-frame').addEventListener('load', () => {
+      waitForExcalHost();
+    });
+    applyExcalHistorySidebar();
+    renderExcalHistory();
 
     window.addEventListener('resize', resizeCanvas);
-    window.addEventListener('message', e => { if (e?.data?.type === 'sf-theme') setTimeout(drawAll, 30); });
+    window.addEventListener('message', e => {
+      if (e?.data?.type === 'sf-theme') {
+        setTimeout(drawAll, 30);
+        const api = getExcalHost();
+        if (api) { try { api.setTheme(currentThemeName()); } catch {} }
+      }
+    });
     window.addEventListener('storage', e => {
       if (e.key === STORAGE_KEY) {
         state = loadState();
         renderBoards();
+        renderExcalHistory();
         drawAll();
         toast('已同步其他平台的最新研究畫板資料');
       }
