@@ -650,7 +650,7 @@ window.__SF_APPS__ = {
           <form id="pm-note-form" data-topic-id="${esc(topic.id)}" data-edit-id="${esc(editing ? editing.id : '')}" class="grid grid-cols-1 md:grid-cols-2 gap-2 pt-1 border-t border-[var(--border)]">
             <label class="block space-y-1 md:col-span-2">
               <span class="font-semibold">${editing ? '編輯筆記' : '新增筆記'}</span>
-              <input id="pm-note-title" type="text" maxlength="120" value="${esc(titleValue)}" placeholder="筆記標題" class="w-full px-3.5 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-base" />
+              <input id="pm-note-title" type="text" value="${esc(titleValue)}" placeholder="筆記標題" class="w-full px-3.5 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-base" />
             </label>
             <label class="block space-y-1 md:col-span-2">
               <span class="font-semibold">內容</span>
@@ -13737,7 +13737,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
   "notes_studio.html": {
     bodyClass: "bg-[var(--background)] text-[var(--foreground)] h-screen flex flex-col overflow-hidden",
     styles: "\n    * { box-sizing: border-box; }\n    html, body { margin: 0; padding: 0; height: 100%; }\n    body {\n      font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang TC\", \"Noto Sans TC\", \"Microsoft JhengHei\", sans-serif;\n      font-size: 14px;\n      line-height: 1.55;\n      -webkit-font-smoothing: antialiased;\n    }\n    .mono-num { font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }\n    .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }\n    .scrollbar-thin::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }\n    textarea:focus, input:focus, select:focus { outline: none; border-color: var(--primary); }\n  ",
-    bodyHtml: "<header class=\"shrink-0 z-30 bg-[var(--card)] border-b border-[var(--border)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs\">\n    <div class=\"min-w-0\">\n      <h1 class=\"font-bold text-sm\">研究筆記台<\/h1>\n      <p class=\"text-[11px] text-[var(--muted-foreground)]\">管理全部筆記。標籤、對應專案與筆記類型會同步到研究專案路線圖。<\/p>\n    <\/div>\n    <button id=\"btn-new-note\" type=\"button\" class=\"px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium\">+ 新增筆記<\/button>\n  <\/header>\n\n  <div class=\"flex-1 min-h-0 flex\">\n    <aside class=\"w-72 shrink-0 border-r border-[var(--border)] bg-[var(--sidebar)] flex flex-col\">\n      <div class=\"p-3 space-y-2 border-b border-[var(--border)] text-xs\">\n        <input id=\"note-search\" type=\"search\" placeholder=\"搜尋標題、內容、標籤或專案\" class=\"w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]\" />\n        <select id=\"note-project-filter\" class=\"w-full px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]\">\n          <option value=\"\">全部專案<\/option>\n        <\/select>\n        <select id=\"note-type-filter\" class=\"w-full px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]\">\n          <option value=\"\">全部類型<\/option>\n        <\/select>\n        <div id=\"note-tag-filters\" class=\"flex flex-wrap gap-1\"><\/div>\n      <\/div>\n      <div id=\"note-list\" class=\"flex-1 overflow-y-auto scrollbar-thin p-2.5 space-y-1.5 text-xs\"><\/div>\n    <\/aside>\n\n    <main class=\"flex-1 min-w-0 overflow-y-auto scrollbar-thin p-4 md:p-6\">\n      <form id=\"note-form\" class=\"max-w-3xl mx-auto p-5 rounded-2xl border border-[var(--border)] bg-[var(--card)] space-y-4 text-sm\">\n        <div class=\"flex items-center justify-between gap-2\">\n          <h2 id=\"note-form-title\" class=\"font-bold text-base\">新增筆記<\/h2>\n          <button id=\"btn-delete-note\" type=\"button\" class=\"hidden px-2.5 py-1 rounded-lg border border-[var(--destructive)]/40 text-[var(--destructive)]\">刪除<\/button>\n        <\/div>\n        <label class=\"block space-y-1.5\">\n          <span class=\"font-semibold\">標題<\/span>\n          <input id=\"note-title\" type=\"text\" maxlength=\"120\" class=\"w-full px-3.5 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-base\" />\n        <\/label>\n        <label class=\"block space-y-1.5\">\n          <span class=\"font-semibold\">內容<\/span>\n          <textarea id=\"note-content\" rows=\"14\" class=\"w-full min-h-[16rem] px-4 py-3.5 rounded-2xl border border-[var(--border)] bg-[var(--background)] text-base leading-relaxed resize-y\"><\/textarea>\n        <\/label>\n        <div class=\"grid grid-cols-1 md:grid-cols-2 gap-3\">\n          <label class=\"block space-y-1.5\">\n            <span class=\"font-semibold\">筆記類型<\/span>\n            <select id=\"note-type\" class=\"w-full px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-sm\"><\/select>\n          <\/label>\n          <label class=\"block space-y-1.5\">\n            <span class=\"font-semibold\">對應研究專案<\/span>\n            <select id=\"note-project\" class=\"w-full px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-sm\"><\/select>\n          <\/label>\n        <\/div>\n        <label class=\"block space-y-1.5\">\n          <span class=\"font-semibold\">標籤<\/span>\n          <input id=\"note-tags\" type=\"text\" placeholder=\"以逗號分隔，例：方法, 組會\" class=\"w-full px-3.5 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-sm\" />\n        <\/label>\n        <div id=\"note-tag-preview\" class=\"flex flex-wrap gap-1.5\"><\/div>\n        <div class=\"flex justify-end gap-2 pt-1\">\n          <button id=\"btn-reset-note\" type=\"button\" class=\"px-3.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--content)]\">清空<\/button>\n          <button type=\"submit\" class=\"px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-medium\">保存筆記<\/button>\n        <\/div>\n      <\/form>\n    <\/main>\n  <\/div>\n\n  <div id=\"toast-root\" class=\"fixed bottom-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none\"><\/div>",
+    bodyHtml: "<header class=\"shrink-0 z-30 bg-[var(--card)] border-b border-[var(--border)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs\">\n    <div class=\"min-w-0\">\n      <h1 class=\"font-bold text-sm\">研究筆記台<\/h1>\n      <p class=\"text-[11px] text-[var(--muted-foreground)]\">管理全部筆記。標籤、對應專案與筆記類型會同步到研究專案路線圖。<\/p>\n    <\/div>\n    <button id=\"btn-new-note\" type=\"button\" class=\"px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium\">+ 新增筆記<\/button>\n  <\/header>\n\n  <div class=\"flex-1 min-h-0 flex\">\n    <aside class=\"w-72 shrink-0 border-r border-[var(--border)] bg-[var(--sidebar)] flex flex-col\">\n      <div class=\"p-3 space-y-2 border-b border-[var(--border)] text-xs\">\n        <input id=\"note-search\" type=\"search\" placeholder=\"搜尋標題、內容、標籤或專案\" class=\"w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]\" />\n        <select id=\"note-project-filter\" class=\"w-full px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]\">\n          <option value=\"\">全部專案<\/option>\n        <\/select>\n        <select id=\"note-type-filter\" class=\"w-full px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]\">\n          <option value=\"\">全部類型<\/option>\n        <\/select>\n        <div id=\"note-tag-filters\" class=\"flex flex-wrap gap-1\"><\/div>\n      <\/div>\n      <div id=\"note-list\" class=\"flex-1 overflow-y-auto scrollbar-thin p-2.5 space-y-1.5 text-xs\"><\/div>\n    <\/aside>\n\n    <main class=\"flex-1 min-w-0 overflow-y-auto scrollbar-thin p-4 md:p-6\">\n      <form id=\"note-form\" class=\"max-w-3xl mx-auto p-5 rounded-2xl border border-[var(--border)] bg-[var(--card)] space-y-4 text-sm\">\n        <div class=\"flex items-center justify-between gap-2\">\n          <h2 id=\"note-form-title\" class=\"font-bold text-base\">新增筆記<\/h2>\n          <button id=\"btn-delete-note\" type=\"button\" class=\"hidden px-2.5 py-1 rounded-lg border border-[var(--destructive)]/40 text-[var(--destructive)]\">刪除<\/button>\n        <\/div>\n        <label class=\"block space-y-1.5\">\n          <span class=\"font-semibold\">標題<\/span>\n          <input id=\"note-title\" type=\"text\" class=\"w-full px-3.5 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-base\" />\n        <\/label>\n        <label class=\"block space-y-1.5\">\n          <span class=\"font-semibold\">內容<\/span>\n          <textarea id=\"note-content\" rows=\"14\" class=\"w-full min-h-[16rem] px-4 py-3.5 rounded-2xl border border-[var(--border)] bg-[var(--background)] text-base leading-relaxed resize-y\"><\/textarea>\n        <\/label>\n        <div class=\"grid grid-cols-1 md:grid-cols-2 gap-3\">\n          <label class=\"block space-y-1.5\">\n            <span class=\"font-semibold\">筆記類型<\/span>\n            <select id=\"note-type\" class=\"w-full px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-sm\"><\/select>\n          <\/label>\n          <label class=\"block space-y-1.5\">\n            <span class=\"font-semibold\">對應研究專案<\/span>\n            <select id=\"note-project\" class=\"w-full px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-sm\"><\/select>\n          <\/label>\n        <\/div>\n        <label class=\"block space-y-1.5\">\n          <span class=\"font-semibold\">標籤<\/span>\n          <input id=\"note-tags\" type=\"text\" placeholder=\"以逗號分隔，例：方法, 組會\" class=\"w-full px-3.5 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-sm\" />\n        <\/label>\n        <div id=\"note-tag-preview\" class=\"flex flex-wrap gap-1.5\"><\/div>\n        <div class=\"flex justify-end gap-2 pt-1\">\n          <button id=\"btn-reset-note\" type=\"button\" class=\"px-3.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--content)]\">清空<\/button>\n          <button type=\"submit\" class=\"px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-medium\">保存筆記<\/button>\n        <\/div>\n      <\/form>\n    <\/main>\n  <\/div>\n\n  <div id=\"toast-root\" class=\"fixed bottom-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none\"><\/div>",
     mount: function(window, document, localStorage, self, globalThis) {
 
   (function () {
@@ -22375,6 +22375,53 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       });
     }
 
+    function extractPaperDoi(text) {
+      return String(text || '').match(/\b(10\.\d{4,9}\/[-._;()/:A-Za-z0-9]+)\b/);
+    }
+
+    function stripPaperTitleDecorations(line, doiM) {
+      let s = String(line || '').trim();
+      if (doiM && doiM[0]) s = s.replace(doiM[0], ' ');
+      s = s.replace(/https?:\/\/(?:dx\.)?doi\.org\/\S*/ig, ' ');
+      s = s.replace(/\b(?:www\.)?(?:dx\.)?doi\.org\/\S*/ig, ' ');
+      s = s.replace(/\bdoi:\s*/ig, ' ');
+      s = s.replace(/^(讀|看|文獻|論文)[：:\s]*/i, '');
+      s = s.replace(/^paper\s*[:：]\s*/i, '');
+      return s.replace(/^[\s:：|/\\.-]+/, '').replace(/\s+/g, ' ').trim();
+    }
+
+    function isUnrelatedPaperBodyLine(line) {
+      const s = String(line || '').trim();
+      if (!s) return true;
+      if (/^(讀|看|文獻|論文|paper)$/i.test(s)) return true;
+      if (/^doi:?$/i.test(s)) return true;
+      if (/^\(?(19|20)\d{2}\)?$/.test(s)) return true;
+      if (/^(19|20)\d{2}[-/.年]\d{1,2}([-/.月]\d{1,2}日?)?$/.test(s)) return true;
+      if (/^https?:\/\//i.test(s) || /^(www\.)?doi\.org\//i.test(s) || /^arxiv:/i.test(s)) return true;
+      if (/^10\.\d{4,9}\/\S+$/.test(s)) return true;
+      if (/^(待讀|待看|已讀|精讀|精讀中|閱讀中|已精讀|inbox|reading|read|cited|todo|筆記|備註|note|notes|status)$/i.test(s)) return true;
+      if (/^(note|notes|備註|筆記|status|狀態)[:：]/i.test(s)) return true;
+      if (/\bet\s+al\.?\b/i.test(s)) return true;
+      if (/^[A-ZÀ-ÖØ-Þ][\w'`.-]+,\s*[A-Z]\./.test(s)) return true;
+      if (/^[A-Z][A-Za-z'`.-]+(?:\s+[A-Z]\.){1,3}(?:,\s*(?:and\s+)?[A-Z][A-Za-z'`.-]+(?:\s+[A-Z]\.){0,3})+$/.test(s)) return true;
+      if (/^[\u4e00-\u9fff]{2,4}(?:[、,，]\s*[\u4e00-\u9fff]{2,4})+(?:\s*等)?$/.test(s)) return true;
+      return false;
+    }
+
+    function resolveInboxPaperTitle(item) {
+      const title = String(item?.title || item?.text || '').trim();
+      const body = String(item?.content ?? item?.notes ?? '').trim();
+      const fullText = [title, body].filter(Boolean).join('\n');
+      const doiM = extractPaperDoi(fullText);
+      const usableLine = (line) => {
+        const cleaned = stripPaperTitleDecorations(line, doiM);
+        return cleaned && !isUnrelatedPaperBodyLine(cleaned) ? cleaned : '';
+      };
+      const titleFromFirstLine = usableLine(title);
+      const titleFromBody = body.split(/\r?\n/).map(usableLine).find(Boolean) || '';
+      return titleFromFirstLine || titleFromBody || (doiM ? `DOI: ${doiM[1]}` : (title || fullText));
+    }
+
     function classifyInboxItem(item, data) {
       const title = String(item?.title || item?.text || '').trim();
       const body = String(item?.content ?? item?.notes ?? '').trim();
@@ -22389,31 +22436,11 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       const topicName = topicObj ? topicObj.name : '';
       const dateM = fullText.match(/(20\d{2}[-/]\d{1,2}[-/]\d{1,2})/);
       const dueDate = item?.dueDate || (dateM ? dateM[1].replace(/\//g, '-') : '');
-      const doiM = fullText.match(/\b(10\.\d{4,9}\/[-._;()/:A-Za-z0-9]+)\b/);
+      const doiM = extractPaperDoi(fullText);
 
       if (hint === 'paper' || doiM || /\b(19|20)\d{2}\b/.test(text) && /(et al|paper|論文|文獻|doi|arxiv|閱讀|精讀)/i.test(text)) {
         const yearM = text.match(/\b(19\d{2}|20\d{2})\b/);
-        const stripDoi = (line) => String(line || '').replace(doiM ? doiM[0] : '', '').trim();
-        const stripPaperLabel = (line) => stripDoi(line).replace(/^(讀|看|文獻|論文|paper)[：:\s]*/i, '').trim();
-        const isUnrelatedPaperBodyLine = (line) => {
-          const s = String(line || '').trim();
-          if (!s) return true;
-          if (/^(讀|看|文獻|論文|paper)$/i.test(s)) return true;
-          if (/^\(?(19|20)\d{2}\)?$/.test(s)) return true;
-          if (/^(19|20)\d{2}[-/.年]\d{1,2}([-/.月]\d{1,2}日?)?$/.test(s)) return true;
-          if (/^https?:\/\//i.test(s) || /^(www\.)?doi\.org\//i.test(s) || /^arxiv:/i.test(s)) return true;
-          if (/^10\.\d{4,9}\/\S+$/.test(s)) return true;
-          if (/^(待讀|待看|已讀|精讀|精讀中|閱讀中|已精讀|inbox|reading|read|cited|todo|筆記|備註|note|notes|status)$/i.test(s)) return true;
-          if (/^(note|notes|備註|筆記|status|狀態)[:：]/i.test(s)) return true;
-          if (/\bet\s+al\.?\b/i.test(s)) return true;
-          if (/^[A-ZÀ-ÖØ-Þ][\w'`.-]+,\s*[A-Z]\./.test(s)) return true;
-          if (/^[A-Z][A-Za-z'`.-]+(?:\s+[A-Z]\.){1,3}(?:,\s*(?:and\s+)?[A-Z][A-Za-z'`.-]+(?:\s+[A-Z]\.){0,3})+$/.test(s)) return true;
-          if (/^[\u4e00-\u9fff]{2,4}(?:[、,，]\s*[\u4e00-\u9fff]{2,4})+(?:\s*等)?$/.test(s)) return true;
-          return false;
-        };
-        const titleFromFirstLine = stripPaperLabel(title);
-        const titleFromBody = body.split(/\r?\n/).map(line => stripDoi(line.trim())).find(line => line && !isUnrelatedPaperBodyLine(line)) || '';
-        const cleanTitle = titleFromFirstLine || titleFromBody || (doiM ? `DOI: ${doiM[1]}` : title || text);
+        const cleanTitle = resolveInboxPaperTitle(item);
         return {
           targetLabel: '文獻工作台（待讀文獻）',
           confidence: doiM ? '高（偵測到 DOI）' : '高',
@@ -25121,7 +25148,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
           action = { type: 'add_milestone', topicHint: topicName, title: cur.title.slice(0, 80), dueDate: cur.dueDate || '', status: 'todo', note: cur.content || '來自統一知識與行動中心' };
         } else if (dest === 'paper') {
           label = '文獻待讀庫';
-          action = { type: 'add_paper', title: cur.title.slice(0, 140), year: new Date().getFullYear(), status: 'inbox', topicHint: topicName, researchGap: cur.content || '' };
+          action = { type: 'add_paper', title: resolveInboxPaperTitle(cur).slice(0, 140), year: new Date().getFullYear(), status: 'inbox', topicHint: topicName, researchGap: cur.content || '' };
         } else if (dest === 'writer') {
           label = 'AI 段落寫作台';
           action = { type: 'add_paragraph', label: cur.title.slice(0, 28), role: '文獻回顧', topicHint: topicName, status: '構想草稿', text: combined };
