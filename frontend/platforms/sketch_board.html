@@ -414,7 +414,7 @@
       excalHostReady: false,
       boardMode: 'official',
       historyTagFilter: '',
-      offlineSavedFingerprint: ''
+      offlineSavedFingerprint: null
     };
 
     const history = { undo: [], redo: [] };
@@ -2284,7 +2284,9 @@
     }
 
     function offlineLooksDirty() {
-      if (!ui.offlineSavedFingerprint) {
+      // null means the baseline has not been set yet. '' means the open record
+      // was deleted, so a remaining drawing is unsaved.
+      if (ui.offlineSavedFingerprint == null || ui.offlineSavedFingerprint === '') {
         return (getBoard().elements || []).length > 0;
       }
       return currentOfflineFingerprint() !== ui.offlineSavedFingerprint;
@@ -2483,11 +2485,8 @@
       if (board && board.id !== ui.activeBoardId && boardFingerprint(board) !== savedPrint) {
         board = null;
       }
-      // A diverged original board keeps its own edits. Reopening should restore the
-      // board this record was last opened onto, not add another copy.
-      if (!board && elements.length) {
-        board = state.boards.find(b => b.id !== wantedId && boardFingerprint(b) === savedPrint) || null;
-      }
+      // Keep this record on its own board. Do not reuse another board just because
+      // the drawing looks the same.
       if (!board) {
         board = {
           id: wantedId && !state.boards.some(b => b.id === wantedId) ? wantedId : uid('brd'),
@@ -2703,7 +2702,7 @@
         bOff.className = `px-3 py-1 rounded-lg ${!isOff ? 'font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]' : 'font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}`;
         bLoc.className = `px-3 py-1 rounded-lg ${isOff ? 'font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]' : 'font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}`;
         if (isOff) {
-          if (!ui.offlineSavedFingerprint) ui.offlineSavedFingerprint = currentOfflineFingerprint();
+          if (ui.offlineSavedFingerprint == null) ui.offlineSavedFingerprint = currentOfflineFingerprint();
           setTimeout(resizeCanvas, 30);
         } else {
           ensureExcalHost(false);
@@ -2866,7 +2865,7 @@
     renderSwatches();
     renderBoards();
     setBoardMode(window.__SF_DIRECT_MOUNT__ ? 'offline' : 'official', true);
-    if (!ui.offlineSavedFingerprint) ui.offlineSavedFingerprint = currentOfflineFingerprint();
+    if (ui.offlineSavedFingerprint == null) ui.offlineSavedFingerprint = currentOfflineFingerprint();
   })();
   </script>
   <script id="sf-theme-sync">
