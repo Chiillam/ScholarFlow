@@ -10,38 +10,109 @@
     * { box-sizing: border-box; }
     html, body { margin: 0; padding: 0; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
       font-size: 14px;
       line-height: 1.65;
-      letter-spacing: 0.01em;
+      letter-spacing: -0.005em;
       -webkit-font-smoothing: antialiased;
     }
-    .font-serif-academic { font-family: Georgia, "Times New Roman", "Noto Serif TC", serif; }
+    .font-serif-academic { font-family: Georgia, "Times New Roman", "Noto Serif TC", "Songti TC", serif; }
     .mono-num { font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
-    .card-hover { transition: border-color 180ms ease, transform 180ms ease, box-shadow 180ms ease; }
-    .card-hover:hover { border-color: var(--primary); transform: translateY(-1px); }
-    .sf-soft-border { border-color: color-mix(in srgb, var(--border) 72%, transparent); }
+    .card-hover { transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease; }
+    .card-hover:hover { border-color: color-mix(in srgb, var(--foreground) 18%, var(--border)); box-shadow: 0 2px 10px rgba(15, 23, 42, 0.045); }
+    .sf-soft-border { border-color: color-mix(in srgb, var(--border) 78%, transparent); }
+    .sf-card-surface { background: var(--card); border: 1px solid var(--border); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.025); }
     .fade-in { animation: fadeIn 180ms ease-out; }
-    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
     @keyframes sfConfettiFall { 0% { opacity: 1; transform: translateY(0) rotate(0deg) scale(1); } 100% { opacity: 0; transform: translateY(72px) rotate(220deg) scale(0.75); } }
     .sf-confetti { position: fixed; width: 7px; height: 7px; border-radius: 2px; pointer-events: none; z-index: 80; animation: sfConfettiFall 950ms cubic-bezier(.2,.7,.3,1) forwards; }
-    textarea:focus, input:focus, select:focus { outline: none; border-color: var(--primary); }
-    .scrollbar-thin::-webkit-scrollbar { width: 7px; height: 7px; }
+    textarea:focus, input:focus, select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 16%, transparent); }
+    .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
     .scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
-    .scrollbar-thin::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--border) 90%, transparent); border-radius: 999px; }
     .sf-no-scrollbar::-webkit-scrollbar { display: none; }
     .sf-no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+
+    /* Modern Collapsible Sidebar Shell */
+    #sf-sidebar { width: 220px; transition: width 180ms cubic-bezier(.2,.8,.2,1), transform 180ms ease; }
+    body.sf-sb-collapsed #sf-sidebar { width: 58px; }
+    body.sf-sb-collapsed #sf-sidebar .sf-sb-label,
+    body.sf-sb-collapsed #sf-sidebar .sf-sb-section,
+    body.sf-sb-collapsed #sf-sidebar .sf-sb-footer-extra { display: none !important; }
+    body.sf-sb-collapsed #sf-sidebar .sf-sb-item { justify-content: center; padding-left: 0; padding-right: 0; }
+    body.sf-zen-active #sf-sidebar { display: none !important; }
+    #sf-sb-collapse-btn:focus { outline: none; }
+    #sf-sb-collapse-btn:focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 35%, transparent); }
+
+    /* Container-aware Split-Pane layout: prevent desktop Tailwind lg/xl grids from squeezing into narrow panes */
+    body.sf-split-active #sf-workspace .sf-app-root .xl\:grid-cols-12,
+    body.sf-split-active #sf-workspace .sf-app-root .lg\:grid-cols-12 {
+      grid-template-columns: minmax(0, 1fr) !important;
+    }
+    body.sf-split-active #sf-workspace .sf-app-root .xl\:col-span-8,
+    body.sf-split-active #sf-workspace .sf-app-root .xl\:col-span-7,
+    body.sf-split-active #sf-workspace .sf-app-root .xl\:col-span-5,
+    body.sf-split-active #sf-workspace .sf-app-root .xl\:col-span-4,
+    body.sf-split-active #sf-workspace .sf-app-root .xl\:col-span-3,
+    body.sf-split-active #sf-workspace .sf-app-root .lg\:col-span-7,
+    body.sf-split-active #sf-workspace .sf-app-root .lg\:col-span-5 {
+      grid-column: span 1 / span 1 !important;
+    }
+    body.sf-split-active #sf-workspace .sf-app-root aside.xl\:sticky {
+      position: static !important;
+      height: auto !important;
+    }
+    body.sf-split-active #sf-workspace .sf-app-root > div > header {
+      padding: 0.4rem 0.85rem !important;
+      flex-wrap: nowrap !important;
+      overflow-x: auto !important;
+      scrollbar-width: none;
+    }
+    body.sf-split-active #sf-workspace .sf-app-root > div > header > div {
+      flex-wrap: nowrap !important;
+      white-space: nowrap !important;
+    }
+
+    /* Declutter redundant mounted sub-platform headers so every platform gains +30% vertical space */
+    #sf-workspace .sf-app-root > div > header {
+      padding: 0.45rem 1.25rem !important;
+      background: var(--background) !important;
+      border-bottom: 1px solid var(--border) !important;
+    }
+    #sf-workspace .sf-app-root > div > header > div:first-child > div.w-8.h-8,
+    #sf-workspace .sf-app-root > div > header p {
+      display: none !important;
+    }
+    #sf-workspace .sf-app-root > div > header h1 {
+      font-size: 0.875rem !important;
+      font-weight: 600 !important;
+      letter-spacing: -0.01em !important;
+    }
+
+    @media (max-width: 1023px) {
+      #sf-sidebar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        z-index: 60;
+        width: 248px !important;
+        transform: translateX(-100%);
+        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.22);
+      }
+      body.sf-sb-mobile-open #sf-sidebar { transform: translateX(0); }
+    }
   </style>
 <style id="sf-theme-vars">
     :root[data-sf-theme="light"] {
       color-scheme: light;
-      --background: #f8fafc !important;
-      --content: #f1f5f9 !important;
+      --background: #faf9f6 !important;
+      --content: #f3f2ee !important;
       --card: #ffffff !important;
-      --sidebar: #f8fafc !important;
-      --border: #e2e8f0 !important;
-      --foreground: #0f172a !important;
-      --muted-foreground: #475569 !important;
+      --sidebar: #f6f5f1 !important;
+      --border: #e6e4dd !important;
+      --foreground: #18181b !important;
+      --muted-foreground: #64748b !important;
       --primary: #2563eb !important;
       --primary-foreground: #ffffff !important;
       --link: #1d4ed8 !important;
@@ -51,18 +122,18 @@
       --destructive: #dc2626 !important;
       --chart-1: #2563eb !important;
       --chart-2: #16a34a !important;
-      --chart-3: #ea580c !important;
-      --chart-4: #7c3aed !important;
+      --chart-3: #d97706 !important;
+      --chart-4: #4f46e5 !important;
       --chart-5: #0891b2 !important;
       --chart-6: #64748b !important;
     }
     :root[data-sf-theme="dark"] {
       color-scheme: dark;
-      --background: #0b1120 !important;
-      --content: #111827 !important;
-      --card: #151e31 !important;
-      --sidebar: #0f172a !important;
-      --border: #263248 !important;
+      --background: #0e1117 !important;
+      --content: #161b26 !important;
+      --card: #131822 !important;
+      --sidebar: #10141d !important;
+      --border: #242c3d !important;
       --foreground: #f1f5f9 !important;
       --muted-foreground: #94a3b8 !important;
       --primary: #60a5fa !important;
@@ -75,71 +146,73 @@
       --chart-1: #60a5fa !important;
       --chart-2: #4ade80 !important;
       --chart-3: #fb923c !important;
-      --chart-4: #a78bfa !important;
+      --chart-4: #38bdf8 !important;
       --chart-5: #22d3ee !important;
       --chart-6: #94a3b8 !important;
     }
   </style>
 </head>
 <body class="bg-[var(--background)] text-[var(--foreground)] min-h-screen">
-  <nav id="sf-switcher" data-sf-current="hub" aria-label="跨平台切換列" class="sticky top-0 z-40 bg-[var(--content)] border-b border-[var(--border)] px-3 py-1.5 flex items-center gap-1.5 overflow-x-auto sf-no-scrollbar whitespace-nowrap text-xs"></nav>
-  <div id="sf-picker-backdrop" class="hidden fixed inset-0 z-40 bg-black/20"></div>
-  <div id="sf-platform-picker" role="dialog" aria-label="選擇研究工作平台" class="hidden fixed top-[48px] left-4 z-50 w-[340px] sm:w-[480px] max-w-[calc(100vw-2rem)] rounded-2xl border border-[var(--border)] bg-[var(--card)] shadow-2xl overflow-hidden fade-in text-xs"></div>
-  <div id="sf-next-bar" class="hidden sticky top-[41px] z-30 bg-[var(--sidebar)] border-b border-[var(--border)] px-4 py-1.5 flex items-center justify-between gap-3 text-xs"></div>
-  <div id="sf-workspace" class="hidden w-full flex overflow-hidden bg-[var(--background)]" style="height:calc(100vh - 41px);">
-    <div id="sf-left-pane" class="flex-1 min-w-0 h-full flex flex-col relative overflow-hidden">
-      <div id="sf-stage" data-sf-pane="left" class="w-full flex-1 min-h-0 overflow-y-auto scrollbar-thin bg-[var(--background)] relative"></div>
-    </div>
-    <div id="sf-split-divider" title="左右拖曳調整雙欄比例（雙擊還原 50/50）" class="hidden w-2 shrink-0 cursor-col-resize bg-[var(--border)]/70 hover:bg-[var(--primary)]/60 transition-colors flex items-center justify-center select-none">
-      <span class="w-0.5 h-8 rounded-full bg-[var(--muted-foreground)]/60 pointer-events-none"></span>
-    </div>
-    <div id="sf-right-pane" class="hidden min-w-0 h-full flex flex-col border-l border-[var(--border)] bg-[var(--background)] relative overflow-hidden" style="width:48%;">
-      <div id="sf-right-bar" class="px-2.5 py-1 bg-[var(--sidebar)] border-b border-[var(--border)] flex items-center justify-between gap-1.5 text-[11px] shrink-0"></div>
-      <div id="sf-stage-right" data-sf-pane="right" class="w-full flex-1 min-h-0 overflow-y-auto scrollbar-thin bg-[var(--background)] relative"></div>
-    </div>
-  </div>
-  <div id="hub-shell" class="max-w-[1240px] mx-auto px-5 py-6 sm:px-8 sm:py-8 space-y-6">
-    <!-- Top Header (Progressive Disclosure) -->
-    <header class="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-[var(--border)]">
-      <div class="flex items-center gap-3.5 min-w-0">
-        <div class="w-10 h-10 rounded-2xl bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center font-serif-academic font-bold text-base shrink-0">H</div>
-        <div class="min-w-0">
-          <div class="flex flex-wrap items-center gap-2">
-            <h1 class="text-lg font-bold tracking-tight leading-snug">ScholarFlow Hub</h1>
-            <button id="sf-backup-pill" type="button" title="檢視資料備份狀態與活動復原紀錄" class="px-2 py-0.5 rounded-full border border-[var(--border)] bg-[var(--card)] text-[11px] text-[var(--muted-foreground)] hover:border-[var(--primary)] inline-flex items-center gap-1.5 transition-colors">
-              <span class="w-1.5 h-1.5 rounded-full bg-[var(--success)]"></span>
-              <span>已自動保存</span>
-            </button>
-          </div>
-          <p class="text-xs text-[var(--muted-foreground)] mt-0.5">統一整合研究主控台 — 單頁切換＋雙欄並排＋跨平台即時雙向同步</p>
-        </div>
-      </div>
-      <div class="flex flex-wrap items-center gap-2 text-xs">
-        <div class="inline-flex rounded-xl border border-[var(--border)] bg-[var(--content)] p-0.5" role="group" aria-label="介面顯示密度">
-          <button id="sf-mode-simple" type="button" class="px-2.5 py-1 rounded-lg font-medium transition-colors">簡潔模式</button>
-          <button id="sf-mode-full" type="button" class="px-2.5 py-1 rounded-lg font-medium transition-colors">完整模式</button>
-        </div>
-        <button id="btn-weekly-report" type="button" title="自動彙整本週進度、卡關與下週計畫，組會前一鍵輸出" class="px-3 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] font-medium">📋 週報／組會</button>
-        <button id="btn-sync-data" type="button" class="px-3 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">備份與還原</button>
-        <div class="relative" id="sf-more-wrap">
-          <button id="btn-hub-more" type="button" aria-expanded="false" class="px-3 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">更多 ▾</button>
-          <div id="sf-more-menu" class="hidden absolute right-0 mt-1.5 w-56 rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-xl py-1.5 z-40 text-xs">
-            <button id="btn-export-unified" type="button" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)] text-[var(--primary)] font-semibold flex items-center justify-between"><span>📦 下載單檔離線整合版</span></button>
-            <div class="my-1 border-t border-[var(--border)]"></div>
-            <button id="btn-activity-undo" type="button" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)] flex items-center justify-between"><span>↶ 活動紀錄與全域復原</span></button>
-            <button id="btn-wins-log" type="button" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)] flex items-center justify-between"><span>🌟 本週小勝利時間軸</span></button>
-            <button id="btn-shortcuts-menu" type="button" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)] flex items-center justify-between"><span>⌨ 鍵盤快捷鍵總覽</span><span class="mono-num text-[var(--muted-foreground)]">?</span></button>
-            <div class="my-1 border-t border-[var(--border)]"></div>
-            <button id="btn-ai-global" type="button" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">⚙ 全站 AI 模型設定</button>
-            <button id="btn-sync-registry" type="button" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">📦 平台註冊表</button>
-            <button id="btn-add-platform" type="button" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)] text-[var(--link)] font-medium">+ 註冊新平台</button>
-          </div>
-        </div>
-      </div>
-    </header>
+  <div id="sf-mobile-sb-backdrop" class="hidden fixed inset-0 z-[55] bg-black/35 lg:hidden"></div>
+  <div id="sf-app-layout" class="flex min-h-screen w-full">
+    <!-- Modern Collapsible Left Navigation Sidebar -->
+    <aside id="sf-sidebar" aria-label="研究平台側邊欄" class="sticky top-0 h-screen shrink-0 bg-[var(--sidebar)] border-r border-[var(--border)] flex flex-col select-none z-40"></aside>
 
-    <!-- Main Dynamic View -->
-    <div id="hub-root" class="space-y-6 fade-in"></div>
+    <!-- Main Right Fluid Workspace -->
+    <div id="sf-main-area" class="flex-1 min-w-0 flex flex-col min-h-screen">
+      <nav id="sf-switcher" data-sf-current="hub" aria-label="頂部工具列" class="sticky top-0 z-30 h-12 bg-[var(--background)]/92 backdrop-blur-md border-b border-[var(--border)] px-4 flex items-center gap-2 whitespace-nowrap text-xs"></nav>
+      <div id="sf-picker-backdrop" class="hidden fixed inset-0 z-40 bg-black/20"></div>
+      <div id="sf-platform-picker" role="dialog" aria-label="選擇研究工作平台" class="hidden fixed top-[52px] left-4 lg:left-[236px] z-50 w-[340px] sm:w-[460px] max-w-[calc(100vw-2rem)] rounded-2xl border border-[var(--border)] bg-[var(--card)] shadow-2xl overflow-hidden fade-in text-xs"></div>
+      <div id="sf-next-bar" class="hidden sticky top-12 z-20 bg-[var(--sidebar)] border-b border-[var(--border)] px-4 py-1.5 flex items-center justify-between gap-3 text-xs"></div>
+      <div id="sf-workspace" class="hidden w-full flex overflow-hidden bg-[var(--background)]" style="height:calc(100vh - 48px);">
+        <div id="sf-left-pane" class="flex-1 min-w-0 h-full flex flex-col relative overflow-hidden">
+          <div id="sf-stage" data-sf-pane="left" class="w-full flex-1 min-h-0 overflow-y-auto scrollbar-thin bg-[var(--background)] relative"></div>
+        </div>
+        <div id="sf-split-divider" title="左右拖曳調整雙欄比例（雙擊還原 50/50）" class="hidden w-1.5 shrink-0 cursor-col-resize bg-[var(--border)]/70 hover:bg-[var(--primary)]/60 transition-colors flex items-center justify-center select-none">
+          <span class="w-0.5 h-8 rounded-full bg-[var(--muted-foreground)]/50 pointer-events-none"></span>
+        </div>
+        <div id="sf-right-pane" class="hidden min-w-0 h-full flex flex-col border-l border-[var(--border)] bg-[var(--background)] relative overflow-hidden" style="width:48%;">
+          <div id="sf-right-bar" class="px-3 py-1.5 bg-[var(--sidebar)] border-b border-[var(--border)] flex items-center justify-between gap-1.5 text-[11px] shrink-0"></div>
+          <div id="sf-stage-right" data-sf-pane="right" class="w-full flex-1 min-h-0 overflow-y-auto scrollbar-thin bg-[var(--background)] relative"></div>
+        </div>
+      </div>
+
+      <div id="hub-shell" class="w-full max-w-[1120px] mx-auto px-5 py-7 sm:px-9 sm:py-9 space-y-8">
+        <!-- Minimal Editorial Greeting Header -->
+        <header class="flex flex-wrap items-center justify-between gap-3">
+          <div class="min-w-0">
+            <h1 class="text-xl font-semibold tracking-tight text-[var(--foreground)] leading-snug">研究工作台</h1>
+            <p class="text-xs text-[var(--muted-foreground)] mt-0.5">聚焦今日關鍵推進、行程與研究脈絡</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5 text-xs">
+            <button id="sf-backup-pill" type="button" title="檢視資料備份狀態與活動復原紀錄" class="hidden"></button>
+            <div class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--content)] p-0.5" role="group" aria-label="介面顯示密度">
+              <button id="sf-mode-simple" type="button" class="px-2.5 py-1 rounded-md font-medium transition-colors">簡潔</button>
+              <button id="sf-mode-full" type="button" class="px-2.5 py-1 rounded-md font-medium transition-colors">完整</button>
+            </div>
+            <button id="btn-weekly-report" type="button" title="自動彙整本週進度與下週計畫" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--content)] text-[var(--foreground)] font-medium transition-colors">組會週報</button>
+            <button id="btn-sync-data" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--content)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors">備份</button>
+            <div class="relative" id="sf-more-wrap">
+              <button id="btn-hub-more" type="button" aria-expanded="false" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--content)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors">⋯</button>
+              <div id="sf-more-menu" class="hidden absolute right-0 mt-1.5 w-52 rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-xl py-1.5 z-40 text-xs">
+                <button id="btn-export-unified" type="button" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)] text-[var(--primary)] font-medium">下載單檔離線整合版</button>
+                <div class="my-1 border-t border-[var(--border)]"></div>
+                <button id="btn-activity-undo" type="button" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">活動紀錄與全域復原</button>
+                <button id="btn-wins-log" type="button" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">本週小勝利時間軸</button>
+                <button id="btn-shortcuts-menu" type="button" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)] flex items-center justify-between"><span>鍵盤快捷鍵</span><span class="mono-num text-[var(--muted-foreground)]">?</span></button>
+                <div class="my-1 border-t border-[var(--border)]"></div>
+                <button id="btn-ai-global" type="button" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">全站 AI 模型設定</button>
+                <button id="btn-sync-registry" type="button" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">平台註冊表</button>
+                <button id="btn-add-platform" type="button" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)] text-[var(--link)] font-medium">+ 註冊新平台</button>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <!-- Main Dynamic View -->
+        <div id="hub-root" class="space-y-8 fade-in"></div>
+      </div>
+    </div>
   </div>
 
   <!-- Modal -->
@@ -8945,16 +9018,18 @@ These findings demonstrate that coupling extraction directly to research topic t
     const initPrefs = loadPrefs();
     let ui = {
       sourceTab: 'ai_organized', // 'ai_organized' | 'upload' | 'sections' | 'paste'
+      rightTab: 'sync', // 'sync' | 'edit'
       fileName: '示範論文（範例｜非真實文獻）.txt',
       rawText: SAMPLE_RAW_PAPER,
       parseNotice: '',
       searchTerm: '',
       extracted: null,
+      batchQueue: [], // [{ filename, status: 'pending'|'running'|'done'|'error', parsed, organized, docId, pdfUrl, ragChunks, error }]
       aiStatus: {
         stage: 0, // 0 idle, 1 reading, 2 organizing, 3 formatting, 4 autofilling, 5 done
         running: false,
         engine: 'local', // 'local' | 'api'
-        engineLabel: '內建 AI 語意精讀引擎（離線即時）',
+        engineLabel: '內建 AI 精讀引擎',
         fallbackNote: '',
         lastRunAt: 0,
         filledFieldCount: 0,
@@ -9691,183 +9766,210 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
 
     function renderPipelineBar() {
       const st = ui.aiStatus;
-      const steps = [
-        { num: 1, label: '① 讀取 PDF / 原文', done: st.stage >= 2 || !!ui.rawText, active: st.stage === 1 },
-        { num: 2, label: '② AI 清洗與語意精讀', done: st.stage >= 3, active: st.running && st.stage === 2 },
-        { num: 3, label: '③ 輸出 AI 整理版', done: st.stage >= 4, active: st.running && st.stage === 3 },
-        { num: 4, label: '④ AI 自動填入對應資料', done: st.stage >= 5, active: st.running && st.stage === 4 }
-      ];
+      const q = ui.batchQueue || [];
+      const doneBatch = q.filter(x => x.status === 'done').length;
       return `
-        <section id="ai-pipeline-bar" class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex flex-wrap items-center gap-2 text-xs">
-              <span class="px-2.5 py-1 rounded-full font-semibold ${st.running ? 'bg-[var(--warning)]/20 text-[var(--warning)] ai-pulse' : 'bg-[var(--primary)]/15 text-[var(--link)]'}">
-                ${st.running ? '⏳ AI 正在解析與整理論文…' : `✨ ${esc(st.engineLabel)}`}
+        <section id="ai-pipeline-bar" class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-3.5 space-y-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.025)]">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <\!-- Compact Upload Trigger (supports single & multi-PDF batch!) --\>
+            <label id="drop-zone" class="flex-1 min-w-[240px] flex items-center justify-between gap-3 border border-dashed border-[var(--border)] rounded-xl px-3.5 py-2 cursor-pointer hover:border-[var(--primary)] hover:bg-[var(--content)]/45 transition-colors bg-[var(--background)]/60">
+              <div class="min-w-0">
+                <div class="text-xs font-medium text-[var(--foreground)] truncate">拖放或選擇 1 篇或多篇 <code>.pdf</code> / <code>.txt</code> / <code>.md</code>（自動先經 AI 精讀整理）</div>
+                <div class="text-[11px] text-[var(--muted-foreground)] truncate mt-0.5">${esc(ui.fileName)}${ui.parseNotice ? ` · ${esc(ui.parseNotice)}` : ''}</div>
+              </div>
+              <span class="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--card)] text-[11px] font-medium shrink-0">上傳檔案</span>
+              <input id="file-inp" type="file" accept=".pdf,.txt,.md" multiple class="hidden" />
+            </label>
+
+            <div class="flex flex-wrap items-center gap-2 text-xs shrink-0">
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--content)] text-[11px] ${st.running ? 'text-[var(--warning)] ai-pulse' : 'text-[var(--muted-foreground)]'}">
+                <span class="w-1.5 h-1.5 rounded-full ${st.running ? 'bg-[var(--warning)]' : 'bg-[var(--success)]'}"></span>
+                <span>${st.running ? 'AI 精讀整理中…' : esc(st.engineLabel)}</span>
+                ${st.filledFieldCount && !st.running ? `<span class="mono-num text-[var(--foreground)] font-medium">· ${st.filledFieldCount}/13</span>` : ''}
               </span>
-              ${st.filledFieldCount ? `<span class="text-[var(--success)] font-medium">✓ 已自動填入 ${st.filledFieldCount}/13 欄位</span>` : ''}
-              ${st.lastCommitSummary ? `<span class="text-[var(--muted-foreground)]">· 已寫入 ${st.lastCommitSummary.results.length} 個平台 [@${esc(st.lastCommitSummary.ck)}]</span>` : ''}
-            </div>
-            <div class="flex flex-wrap items-center gap-2 text-xs">
-              <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--content)] cursor-pointer select-none" title="勾選後，每次上傳 PDF 或貼上新論文，AI 會自動完成整理並直接寫入下方已勾選的平台資料">
+              <label class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer select-none" title="開啟後，上傳 PDF 完成整理即自動寫入下方勾選平台">
                 <input id="chk-auto-commit" type="checkbox" class="accent-[var(--primary)]" ${ui.autoCommitOnRead ? 'checked' : ''} />
-                <span>⚡ 讀取 PDF 後全自動寫入平台</span>
+                <span>讀取後自動寫入</span>
               </label>
-              <button id="btn-ai-pipeline-run" class="px-3 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold hover:opacity-95 disabled:opacity-50" ${st.running ? 'disabled' : ''}>
-                ${st.running ? 'AI 整理中…' : '✨ 重新 AI 整理並自動填表'}
+              <button id="btn-ai-pipeline-run" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--content)] text-[var(--foreground)] font-medium disabled:opacity-50 cursor-pointer" ${st.running ? 'disabled' : ''}>
+                ${st.running ? '處理中…' : '重新整理'}
               </button>
             </div>
           </div>
 
-          <div class="grid grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
-            ${steps.map(s => `
-              <div class="px-3 py-2 rounded-lg border flex items-center justify-between gap-2 ${s.active ? 'border-[var(--primary)] bg-[var(--primary)]/10 font-semibold' : s.done ? 'border-[var(--success)]/45 bg-[var(--content)]' : 'border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)]'}">
-                <span>${s.label}</span>
-                <span class="mono-num text-[11px] font-bold ${s.done ? 'text-[var(--success)]' : s.active ? 'text-[var(--link)] ai-pulse' : ''}">${s.active ? '進行中' : s.done ? '✓' : '待命'}</span>
+          ${st.running ? `
+            <div class="grid grid-cols-4 gap-1.5 text-[11px] text-[var(--muted-foreground)] pt-0.5">
+              ${['① 解析文本', '② AI 精讀', '③ 輸出整理版', '④ 自動填表'].map((lbl, idx) => `
+                <div class="px-2.5 py-1 rounded-lg ${st.stage > idx + 1 ? 'bg-[var(--success)]/10 text-[var(--success)]' : st.stage === idx + 1 ? 'bg-[var(--primary)]/12 text-[var(--link)] font-medium ai-pulse' : 'bg-[var(--content)]'}">${lbl}</div>
+              `).join('')}
+            </div>
+          ` : ''}
+
+          ${st.fallbackNote ? `<div class="px-3 py-1.5 rounded-lg bg-[var(--content)] text-[11px] text-[var(--warning)]">${esc(st.fallbackNote)}</div>` : ''}
+
+          ${q.length > 1 ? `
+            <div id="batch-queue-strip" class="pt-2.5 border-t border-[var(--border)] space-y-2 text-xs">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="font-semibold text-[var(--foreground)]">批量 PDF 精讀佇列（${doneBatch}/${q.length} 完成）</span>
+                <div class="flex items-center gap-2">
+                  ${doneBatch ? `<button id="btn-batch-commit-all" type="button" class="px-2.5 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-[11px] font-medium cursor-pointer">全部寫入已選平台 (${doneBatch})</button>` : ''}
+                  <button id="btn-batch-clear" type="button" class="text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">清除佇列</button>
+                </div>
               </div>
-            `).join('')}
-          </div>
-
-          ${st.fallbackNote ? `<div class="px-3 py-2 rounded-lg border border-[var(--warning)]/60 bg-[var(--content)] text-xs text-[var(--warning)]">${esc(st.fallbackNote)}</div>` : ''}
-
-          <\!-- Compact Always-Ready PDF Upload Strip --\>
-          <label id="drop-zone" class="flex flex-wrap items-center justify-between gap-3 border-2 border-dashed border-[var(--border)] rounded-xl px-4 py-3 cursor-pointer hover:border-[var(--primary)] transition-colors bg-[var(--background)]">
-            <div class="flex items-center gap-3">
-              <span class="text-lg">📄</span>
-              <div>
-                <div class="text-xs font-semibold">拖放或點擊上傳 <code>.pdf</code> / <code>.txt</code> / <code>.md</code> — 讀取後自動先經 AI 整理</div>
-                <div class="text-[11px] text-[var(--muted-foreground)]">目前檔案：<strong class="text-[var(--foreground)]">${esc(ui.fileName)}</strong>${ui.parseNotice ? ` · ${esc(ui.parseNotice)}` : ''}</div>
+              <div class="flex flex-wrap gap-1.5">
+                ${q.map((item, idx) => `
+                  <button type="button" data-batch-idx="${idx}" class="px-2.5 py-1 rounded-lg border text-[11px] inline-flex items-center gap-1.5 cursor-pointer transition-colors ${ui.fileName === item.filename ? 'border-[var(--primary)] bg-[var(--primary)]/10 text-[var(--link)] font-medium' : 'border-[var(--border)] bg-[var(--background)] hover:bg-[var(--content)]'}">
+                    <span class="w-1.5 h-1.5 rounded-full ${item.status === 'done' ? 'bg-[var(--success)]' : item.status === 'error' ? 'bg-[var(--error)]' : 'bg-[var(--warning)] ai-pulse'}"></span>
+                    <span class="truncate max-w-[160px]">${esc(item.organized?.title || item.filename)}</span>
+                    ${item.status === 'done' ? `<span class="opacity-65 mono-num">${item.parsed?.page_count || 1}p</span>` : ''}
+                  </button>
+                `).join('')}
               </div>
             </div>
-            <span class="px-3 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-xs font-medium hover:border-[var(--primary)]">選擇檔案</span>
-            <input id="file-inp" type="file" accept=".pdf,.txt,.md" class="hidden" />
-          </label>
+          ` : ''}
         </section>
       `;
     }
 
+    function sendSnippetToWriter(text, label, citeKey) {
+      if (!text) return;
+      if (window.__SF_EMBEDDED__ && window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: 'sf-insert-writing', text, label, citeKey }, '*');
+      } else {
+        copyText(text, '已複製段落（於整合模式開啟可一鍵插入右側寫作台）');
+      }
+    }
+
     function renderAiOrganizedView(ex) {
-      if (!ex) return '<div class="p-10 text-center text-xs text-[var(--muted-foreground)]">上傳 PDF 或貼上論文後，AI 將自動產出結構化整理版。</div>';
+      if (!ex) return '<div class="py-16 text-center text-xs text-[var(--muted-foreground)]">上傳 PDF 或貼上論文原文，AI 將自動產出結構化整理版。</div>';
       const topicChips = (ex.topicIds || []).map(id => {
         const t = state.topics.find(x => x.id === id);
-        return t ? `<span class="px-2 py-0.5 rounded-full border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full" style="background:var(${t.colorVar})"></span>${esc(t.name)}</span>` : '';
+        return t ? `<span class="inline-flex items-center gap-1 text-[11px] text-[var(--muted-foreground)]"><span class="w-1.5 h-1.5 rounded-full" style="background:var(${t.colorVar})"></span>${esc(t.name)}</span>` : '';
       }).filter(Boolean).join('');
 
       return `
-        <article id="ai-organized-view" class="space-y-4 text-xs leading-relaxed">
-          <\!-- Title & Meta Banner --\>
-          <div class="p-4 rounded-xl border border-[var(--primary)]/35 bg-[var(--content)] space-y-2.5">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="flex flex-wrap items-center gap-1.5">
-                <span class="px-2 py-0.5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold text-[11px]">✨ AI 精讀整理版</span>
-                ${ex.parserEngine === 'pymupdf' ? `<span class="px-2 py-0.5 rounded-full bg-[var(--success)]/15 text-[var(--success)] font-semibold text-[11px]">🐍 PyMuPDF 後端解析 · ${ex.pageCount || 1} 頁${ex.ragChunksIndexed ? ` · 已建 RAG ${ex.ragChunksIndexed} 段` : ''}</span>` : ''}
-                ${ex.journalTier ? `<span class="px-2 py-0.5 rounded-full bg-[var(--chart-4)]/15 text-[var(--chart-4)] font-semibold text-[11px]">🏆 ${esc(ex.journalTier)}</span>` : ''}
+        <article id="ai-organized-view" class="px-2 py-1 space-y-6 text-[13px] leading-[1.75] text-[var(--foreground)]">
+          <\!-- Editorial Paper Header --\>
+          <header class="space-y-2.5 pb-5 border-b border-[var(--border)]">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <div class="flex flex-wrap items-center gap-2 text-[var(--muted-foreground)]">
+                <span class="px-2 py-0.5 rounded-md bg-[var(--content)] text-[var(--foreground)] font-medium">${esc(ex.studyType || 'AI 整理版')}</span>
+                ${ex.parserEngine === 'pymupdf' ? `<span class="text-[var(--success)] font-medium">PyMuPDF · ${ex.pageCount || 1} 頁${ex.ragChunksIndexed ? ` · RAG ${ex.ragChunksIndexed} 段` : ''}</span>` : ''}
+                ${ex.journalTier ? `<span class="text-[var(--link)] font-medium">${esc(ex.journalTier)}</span>` : ''}
               </div>
-              <div class="flex items-center gap-1.5">
-                ${ex.backendPdfUrl ? `<a href="${esc(ex.backendPdfUrl)}" target="_blank" class="px-2.5 py-1 rounded border border-[var(--primary)]/50 bg-[var(--card)] text-[var(--link)] hover:border-[var(--primary)]">📄 檢視原檔 PDF</a>` : ''}
-                <button id="btn-copy-ai-md" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">複製整理版 MD</button>
-                <button id="btn-dl-ai-md" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">下載 .md</button>
+              <div class="flex items-center gap-2">
+                ${ex.backendPdfUrl ? `<a href="${esc(ex.backendPdfUrl)}" target="_blank" class="text-[var(--link)] hover:underline">原檔 PDF ↗</a>` : ''}
+                <button id="btn-copy-ai-md" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">複製 MD</button>
+                <button id="btn-dl-ai-md" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">下載</button>
               </div>
             </div>
-            <h2 class="text-base font-bold font-serif-academic leading-snug text-[var(--foreground)]">${esc(ex.title)}</h2>
-            <div class="text-[var(--muted-foreground)] flex flex-wrap gap-x-3 gap-y-1">
-              ${ex.authors?.length ? `<span>👤 ${esc(ex.authors.join('; '))}</span>` : ''}
-              ${ex.year ? `<span class="mono-num">📅 ${esc(ex.year)}</span>` : ''}
-              ${ex.venue ? `<span>🏛 ${esc(ex.venue)}</span>` : ''}
-              ${ex.doi ? `<span class="font-mono">DOI: ${esc(ex.doi)}</span>` : ''}
+            <h2 class="text-lg font-semibold font-serif-academic leading-snug tracking-tight text-[var(--foreground)]">${esc(ex.title)}</h2>
+            <div class="text-xs text-[var(--muted-foreground)] flex flex-wrap gap-x-3 gap-y-1">
+              ${ex.authors?.length ? `<span>${esc(ex.authors.join('; '))}</span>` : ''}
+              ${ex.year ? `<span class="mono-num">${esc(ex.year)}</span>` : ''}
+              ${ex.venue ? `<span class="italic">${esc(ex.venue)}</span>` : ''}
+              ${ex.doi ? `<span class="font-mono text-[11px]">${esc(ex.doi)}</span>` : ''}
             </div>
-            <div class="flex flex-wrap items-center gap-1.5 pt-1">
-              <span class="px-2 py-0.5 rounded-full bg-[var(--card)] border border-[var(--border)] font-medium">${esc(ex.studyType || '學術論文')}</span>
-              ${(ex.tags || []).map(t => `<span class="px-2 py-0.5 rounded-full bg-[var(--primary)]/10 text-[var(--link)]">#${esc(t)}</span>`).join('')}
-              ${topicChips}
-            </div>
-          </div>
+            ${(ex.tags?.length || topicChips) ? `
+              <div class="flex flex-wrap items-center gap-2 pt-0.5">
+                ${(ex.tags || []).map(t => `<span class="text-[11px] text-[var(--muted-foreground)]">#${esc(t)}</span>`).join('')}
+                ${topicChips}
+              </div>
+            ` : ''}
+          <\/header>
 
-          <\!-- TL;DR --\>
-          <div class="p-3.5 rounded-xl border border-[var(--success)]/45 bg-[var(--background)] space-y-1">
-            <div class="font-bold text-[var(--success)]">🎯 一句話核心結論（TL;DR）</div>
-            <p class="text-[var(--foreground)] leading-relaxed">${esc(ex.tldr || ex.keyFindings)}</p>
-          </div>
+          <\!-- Serene TL;DR Callout --\>
+          <section class="p-4 rounded-xl bg-[var(--content)]/80 space-y-1">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">一句話核心結論 · TL;DR</div>
+            <p class="leading-relaxed">${esc(ex.tldr || ex.keyFindings)}</p>
+          </section>
 
-          <\!-- Structured Cards --\>
-          <div class="grid grid-cols-1 gap-3">
-            <div class="p-3.5 rounded-xl border border-[var(--border)] bg-[var(--background)] space-y-1">
-              <div class="font-bold text-[var(--link)]">🔍 研究問題與動機</div>
-              <p>${esc(ex.researchQuestion || '（AI 未在原文偵測到明確研究問題，可於右側補充）')}</p>
+          <\!-- Clean Typographic Body Sections (Zero Nested Boxes) --\>
+          <section class="space-y-5">
+            <div class="space-y-1">
+              <h3 class="text-xs font-semibold text-[var(--muted-foreground)]">研究問題與動機</h3>
+              <p>${esc(ex.researchQuestion || '（可於右側「編輯詳細欄位」補充）')}</p>
             </div>
-            <div class="p-3.5 rounded-xl border border-[var(--border)] bg-[var(--background)] space-y-1">
-              <div class="font-bold text-[var(--link)]">🧭 研究方法與樣本設計</div>
+            <div class="space-y-1 pt-4 border-t border-[var(--border)]/60">
+              <h3 class="text-xs font-semibold text-[var(--muted-foreground)]">研究方法與樣本設計</h3>
               <p>${esc(ex.methodology || '（待補充）')}</p>
             </div>
-            <div class="p-3.5 rounded-xl border border-[var(--border)] bg-[var(--background)] space-y-2">
-              <div class="font-bold text-[var(--link)]">📊 主要實證發現與關鍵指標</div>
+            <div class="space-y-2 pt-4 border-t border-[var(--border)]/60">
+              <h3 class="text-xs font-semibold text-[var(--muted-foreground)]">主要實證發現與指標</h3>
               <p>${esc(ex.keyFindings || '（待補充）')}</p>
-              ${ex.keyMetrics?.length ? `<div class="flex flex-wrap gap-1.5 pt-1">${ex.keyMetrics.map(m => `<span class="px-2 py-0.5 rounded-full bg-[var(--content)] border border-[var(--primary)]/40 text-[var(--link)] mono-num">${esc(m)}</span>`).join('')}</div>` : ''}
+              ${ex.keyMetrics?.length ? `<div class="flex flex-wrap gap-1.5 pt-1">${ex.keyMetrics.map(m => `<button type="button" data-copy-m="${esc(m)}" class="px-2 py-0.5 rounded-md bg-[var(--content)] text-[11px] text-[var(--foreground)] mono-num hover:bg-[var(--primary)]/15 cursor-pointer">${esc(m)}</button>`).join('')}</div>` : ''}
             </div>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div class="p-3.5 rounded-xl border border-[var(--border)] bg-[var(--background)] space-y-1">
-                <div class="font-bold text-[var(--warning)]">⚠️ 局限性</div>
-                <p>${esc(ex.limitations || '（待補充）')}</p>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-5 pt-4 border-t border-[var(--border)]/60">
+              <div class="space-y-1">
+                <h3 class="text-xs font-semibold text-[var(--warning)]">局限性</h3>
+                <p class="text-xs leading-relaxed">${esc(ex.limitations || '（待補充）')}</p>
               </div>
-              <div class="p-3.5 rounded-xl border border-[var(--border)] bg-[var(--background)] space-y-1">
-                <div class="font-bold text-[var(--chart-4)]">💡 研究缺口與延伸方向</div>
-                <p>${esc(ex.researchGap || '（待補充）')}</p>
+              <div class="space-y-1">
+                <h3 class="text-xs font-semibold text-[var(--link)]">研究缺口與延伸方向</h3>
+                <p class="text-xs leading-relaxed">${esc(ex.researchGap || '（待補充）')}</p>
               </div>
             </div>
-          </div>
+          </section>
 
           ${ex.tables?.length ? `
-            <div class="p-3.5 rounded-xl border border-[var(--primary)]/35 bg-[var(--background)] space-y-2.5">
-              <div class="font-bold text-[var(--link)]">📋 後端 PyMuPDF 萃取出之表格（共 ${ex.tables.length} 張）</div>
-              <div class="space-y-2">
+            <section class="pt-4 border-t border-[var(--border)]/60 space-y-2.5">
+              <h3 class="text-xs font-semibold text-[var(--muted-foreground)]">後端 PyMuPDF 萃取出之表格（${ex.tables.length}）</h3>
+              <div class="space-y-2.5">
                 ${ex.tables.slice(0, 5).map(t => `
-                  <div class="p-2.5 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-1">
-                    <div class="text-[11px] font-semibold text-[var(--muted-foreground)]">第 ${t.page_num} 頁 · 表 ${t.table_index}（${t.rows} 列 × ${t.cols} 欄）</div>
+                  <div class="p-3 rounded-xl bg-[var(--content)]/70 space-y-1.5">
+                    <div class="text-[11px] text-[var(--muted-foreground)]">第 ${t.page_num} 頁 · 表 ${t.table_index}（${t.rows} × ${t.cols}）</div>
                     <pre class="overflow-x-auto font-mono text-[11px] leading-snug whitespace-pre">${esc(t.markdown)}</pre>
                   </div>
                 `).join('')}
               </div>
-            </div>
+            </section>
           ` : ''}
 
           ${ex.formulas?.length ? `
-            <div class="p-3.5 rounded-xl border border-[var(--border)] bg-[var(--background)] space-y-2">
-              <div class="font-bold text-[var(--foreground)]">🧮 偵測到之關鍵公式與統計式</div>
+            <section class="pt-4 border-t border-[var(--border)]/60 space-y-2">
+              <h3 class="text-xs font-semibold text-[var(--muted-foreground)]">偵測到之關鍵公式與統計式</h3>
               <div class="flex flex-wrap gap-1.5">
-                ${ex.formulas.slice(0, 10).map(f => `<code class="px-2 py-0.5 rounded bg-[var(--content)] border border-[var(--border)] text-[11px]">${esc(f)}</code>`).join('')}
+                ${ex.formulas.slice(0, 10).map(f => `<code class="px-2 py-0.5 rounded-md bg-[var(--content)] text-[11px]">${esc(f)}</code>`).join('')}
               </div>
-            </div>
+            </section>
           ` : ''}
 
-          <\!-- Section-by-Section AI Digest --\>
           ${ex.sectionSummaries?.length ? `
-            <div class="p-3.5 rounded-xl border border-[var(--border)] bg-[var(--background)] space-y-2.5">
-              <div class="font-bold text-[var(--foreground)]">📑 章節逐段 AI 精煉導讀（共 ${ex.sectionSummaries.length} 節）</div>
-              <div class="space-y-2">
+            <details class="pt-4 border-t border-[var(--border)]/60 group" open>
+              <summary class="text-xs font-semibold text-[var(--muted-foreground)] cursor-pointer select-none">章節逐段精煉導讀（${ex.sectionSummaries.length} 節）</summary>
+              <div class="mt-3 space-y-3">
                 ${ex.sectionSummaries.map(s => `
-                  <div class="p-2.5 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-1">
-                    <div class="font-semibold text-[var(--link)]">${esc(s.heading)}</div>
-                    <div class="text-[var(--foreground)]">${esc(s.summary)}</div>
+                  <div class="space-y-0.5">
+                    <div class="text-xs font-semibold text-[var(--foreground)]">${esc(s.heading)}</div>
+                    <div class="text-xs text-[var(--muted-foreground)] leading-relaxed">${esc(s.summary)}</div>
                   </div>
                 `).join('')}
               </div>
-            </div>
+            </details>
           ` : ''}
 
-          <\!-- Quote & Related Work & Follow-up Todo --\>
-          <div class="p-3.5 rounded-xl border border-[var(--border)] bg-[var(--background)] space-y-2.5">
-            <div>
-              <div class="font-bold text-[var(--foreground)] mb-1">💬 可引用原文金句</div>
-              <blockquote class="pl-3 border-l-2 border-[var(--primary)] font-serif-academic italic text-[var(--foreground)]">${esc(ex.keyQuote || '（尚無金句）')}</blockquote>
+          <\!-- Quote & Related Work with Read-and-Write One-Click Insert --\>
+          <section class="pt-4 border-t border-[var(--border)]/60 space-y-4">
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="text-xs font-semibold text-[var(--muted-foreground)]">可引用原文金句</h3>
+                <button id="btn-insert-quote-writer" type="button" class="text-[11px] text-[var(--link)] hover:underline cursor-pointer">→ 插入右側寫作台</button>
+              </div>
+              <blockquote class="pl-3.5 border-l-2 border-[var(--border)] font-serif-academic italic text-[var(--foreground)]">${esc(ex.keyQuote || '（尚無金句）')}</blockquote>
             </div>
-            <div class="pt-2 border-t border-[var(--border)]">
-              <div class="font-bold text-[var(--foreground)] mb-1">✍️ AI 預擬 Related Work 合成句</div>
-              <p class="p-2.5 rounded-lg bg-[var(--content)]">${esc(ex.relatedWorkDraft || '')}</p>
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="text-xs font-semibold text-[var(--muted-foreground)]">AI 預擬 Related Work 合成句</h3>
+                <button id="btn-insert-rw-writer" type="button" class="text-[11px] text-[var(--link)] hover:underline cursor-pointer">→ 插入右側寫作台</button>
+              </div>
+              <p class="p-3 rounded-xl bg-[var(--content)]/70 text-xs leading-relaxed">${esc(ex.relatedWorkDraft || '')}</p>
             </div>
-            <div class="pt-2 border-t border-[var(--border)]">
-              <div class="font-bold text-[var(--foreground)] mb-1">📌 AI 建議延伸待辦（將同步至統一待辦中心）</div>
-              <div class="p-2.5 rounded-lg bg-[var(--content)]">☐ ${esc(ex.followUpTodo || '')}</div>
-            </div>
-          </div>
+            ${ex.followUpTodo ? `
+              <div class="text-xs text-[var(--muted-foreground)]">
+                <span class="font-medium text-[var(--foreground)]">建議延伸待辦：</span>${esc(ex.followUpTodo)}
+              </div>
+            ` : ''}
+          </section>
         </article>
       `;
     }
@@ -9877,162 +9979,193 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       const ex = ui.extracted;
       const secs = ex?.sections || splitSections(ui.rawText);
 
+      const leftTabCls = id =>
+        'px-3 py-2 text-xs font-medium border-b-2 transition-colors cursor-pointer ' +
+        (ui.sourceTab === id
+          ? 'border-[var(--primary)] text-[var(--foreground)] font-semibold'
+          : 'border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]');
+
+      const rightTabCls = id =>
+        'px-3 py-2 text-xs font-medium border-b-2 transition-colors cursor-pointer ' +
+        (ui.rightTab === id
+          ? 'border-[var(--primary)] text-[var(--foreground)] font-semibold'
+          : 'border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]');
+
       root.innerHTML = `
         ${renderPipelineBar()}
 
         <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-          <\!-- Left: AI Organized Edition (Default) / Raw Text / Sections / Paste --\>
-          <section class="xl:col-span-6 bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden flex flex-col">
-            <div class="px-4 py-2.5 bg-[var(--sidebar)] border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div class="flex flex-wrap rounded border border-[var(--border)] p-0.5 bg-[var(--content)] gap-0.5">
-                <button data-st="ai_organized" class="px-2.5 py-1 rounded font-semibold ${ui.sourceTab === 'ai_organized' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : ''}">✨ AI 整理版</button>
-                <button data-st="upload" class="px-2.5 py-1 rounded font-medium ${ui.sourceTab === 'upload' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : ''}">原始 PDF 文本</button>
-                <button data-st="sections" class="px-2.5 py-1 rounded font-medium ${ui.sourceTab === 'sections' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : ''}">章節切分 (${secs.length})</button>
-                <button data-st="paste" class="px-2.5 py-1 rounded font-medium ${ui.sourceTab === 'paste' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : ''}">貼上 / 編輯原文</button>
+          <\!-- Left (7 cols): Serene Editorial Paper View --\>
+          <section class="xl:col-span-7 bg-[var(--card)] border border-[var(--border)] rounded-2xl overflow-hidden flex flex-col shadow-[0_1px_2px_rgba(15,23,42,0.025)]">
+            <div class="px-5 border-b border-[var(--border)] flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1">
+                <button data-st="ai_organized" class="${leftTabCls('ai_organized')}">AI 整理版</button>
+                <button data-st="upload" class="${leftTabCls('upload')}">原文</button>
+                <button data-st="sections" class="${leftTabCls('sections')}">章節 (${secs.length})</button>
+                <button data-st="paste" class="${leftTabCls('paste')}">貼上文本</button>
               </div>
             </div>
 
-            <div class="p-4 space-y-3 flex-1 max-h-[780px] overflow-y-auto scrollbar-thin">
+            <div class="p-5 sm:p-6 flex-1 max-h-[780px] overflow-y-auto scrollbar-thin">
               ${ui.sourceTab === 'ai_organized' ? renderAiOrganizedView(ex) : ui.sourceTab === 'upload' ? `
-                <div class="flex items-center gap-2 text-xs">
-                  <input id="txt-search" type="search" value="${esc(ui.searchTerm)}" placeholder="在論文原文中高亮搜尋關鍵字或數據…" class="flex-1 px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--content)]" />
-                  <button id="btn-run-extract" class="px-3 py-1.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-medium shrink-0">✨ 送交 AI 整理</button>
-                </div>
-                <div class="p-3.5 rounded-lg border border-[var(--border)] bg-[var(--background)] font-serif-academic text-xs leading-relaxed max-h-[640px] overflow-y-auto scrollbar-thin">
-                  ${renderHighlightedPreview(ui.rawText, ui.searchTerm)}
+                <div class="space-y-3">
+                  <div class="flex items-center gap-2 text-xs">
+                    <input id="txt-search" type="search" value="${esc(ui.searchTerm)}" placeholder="在論文原文中高亮搜尋關鍵字…" class="flex-1 px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]" />
+                    <button id="btn-run-extract" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium shrink-0 cursor-pointer">送交 AI 整理</button>
+                  </div>
+                  <div class="p-4 rounded-xl bg-[var(--background)] font-serif-academic text-xs leading-relaxed max-h-[640px] overflow-y-auto scrollbar-thin">
+                    ${renderHighlightedPreview(ui.rawText, ui.searchTerm)}
+                  </div>
                 </div>
               ` : ui.sourceTab === 'sections' ? `
-                <div class="space-y-2.5">
+                <div class="space-y-4">
                   ${secs.length ? secs.map(s => `
-                    <div class="p-3 rounded-lg border border-[var(--border)] bg-[var(--content)] space-y-1">
-                      <div class="text-xs font-bold text-[var(--link)]">${esc(s.title)}</div>
-                      <div class="text-xs font-serif-academic leading-relaxed whitespace-pre-wrap">${esc(s.text)}</div>
+                    <div class="pb-4 border-b border-[var(--border)]/60 last:border-b-0 space-y-1">
+                      <div class="text-xs font-semibold text-[var(--link)]">${esc(s.title)}</div>
+                      <div class="text-xs font-serif-academic leading-relaxed whitespace-pre-wrap text-[var(--foreground)]">${esc(s.text)}</div>
                     </div>
-                  `).join('') : '<p class="text-xs text-[var(--muted-foreground)] text-center py-6">尚無可切分的章節內容。</p>'}
+                  `).join('') : '<p class="text-xs text-[var(--muted-foreground)] text-center py-8">尚無可切分的章節內容</p>'}
                 </div>
               ` : `
-                <div class="space-y-2.5 text-xs">
-                  <p class="text-[var(--muted-foreground)]">直接貼上論文原文或 PDF 複製內容，點擊下方按鈕後會<strong>先經過 AI 精讀整理</strong>，再自動產出整理版並填入右側所有對應資料欄位。</p>
-                  <textarea id="raw-editor" class="w-full h-[520px] p-3 rounded-lg border border-[var(--border)] bg-[var(--content)] font-mono text-xs leading-relaxed">${esc(ui.rawText)}</textarea>
+                <div class="space-y-3 text-xs">
+                  <p class="text-[var(--muted-foreground)]">貼上論文原文或 PDF 複製文字，送出後將先透過 AI 精讀整理並自動填入右側欄位。</p>
+                  <textarea id="raw-editor" class="w-full h-[500px] p-3.5 rounded-xl border border-[var(--border)] bg-[var(--background)] font-mono text-xs leading-relaxed">${esc(ui.rawText)}</textarea>
                   <div class="flex justify-end">
-                    <button id="btn-apply-paste" class="px-4 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold">✨ 透過 AI 整理並自動填表</button>
+                    <button id="btn-apply-paste" class="px-4 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium cursor-pointer">透過 AI 整理並自動填表</button>
                   </div>
                 </div>
               `}
             </div>
           </section>
 
-          <\!-- Right: AI Auto-Filled Form & Cross-Platform Auto-Write --\>
-          <section class="xl:col-span-6 bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden">
-            <div class="px-4 py-2.5 bg-[var(--sidebar)] border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div class="flex items-center gap-2">
-                <span class="font-bold">🤖 AI 自動填入表單與跨平台資料寫入</span>
-                ${ex ? `<span class="px-2 py-0.5 rounded-full bg-[var(--success)]/15 text-[var(--success)] text-[11px] font-semibold">AI 已自動填入</span>` : ''}
+          <\!-- Right (5 cols): Progressive Disclosure — Summary & Sync (Default) | Edit All 13 Fields --\>
+          <section class="xl:col-span-5 bg-[var(--card)] border border-[var(--border)] rounded-2xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.025)]">
+            <div class="px-5 border-b border-[var(--border)] flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1">
+                <button data-rt="sync" class="${rightTabCls('sync')}">摘要與同步入庫</button>
+                <button data-rt="edit" class="${rightTabCls('edit')}">編輯詳細欄位 (13)</button>
               </div>
-              <div class="flex gap-1.5">
-                <button id="btn-exp-md" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">匯出整理版 MD</button>
-              </div>
+              <button id="btn-exp-md" class="text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">匯出 MD</button>
             </div>
 
             ${ex ? `
-              <div class="p-4 space-y-3 text-xs">
-                <div>
-                  <label class="flex items-center justify-between text-[var(--muted-foreground)] mb-1"><span>論文標題</span><span class="text-[10px] text-[var(--success)]">✦ AI 已填入</span></label>
-                  <input id="ex-title" value="${esc(ex.title)}" class="w-full px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] font-semibold" />
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <div class="sm:col-span-2"><label class="block text-[var(--muted-foreground)] mb-1">作者（分號分隔）</label><input id="ex-authors" value="${esc((ex.authors || []).join('; '))}" class="w-full px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--content)]" /></div>
-                  <div><label class="block text-[var(--muted-foreground)] mb-1">年份</label><input id="ex-year" type="number" value="${esc(ex.year || '')}" class="w-full px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] mono-num" /></div>
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <div><label class="block text-[var(--muted-foreground)] mb-1">期刊 / 會議</label><input id="ex-venue" value="${esc(ex.venue || '')}" class="w-full px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--content)]" /></div>
-                  <div>
-                    <div class="flex items-center justify-between mb-1">
-                      <label class="text-[var(--muted-foreground)]">DOI</label>
-                      <button id="btn-doi-enrich" type="button" class="text-[11px] text-[var(--link)] hover:underline">Crossref / OpenAlex 補齊</button>
+              <div class="p-5 space-y-4 text-xs">
+                ${ui.rightTab === 'sync' ? `
+                  <\!-- Calm Default View: Essential Metadata + Topics + Auto-Write Targets --\>
+                  <div class="space-y-2.5">
+                    <div class="flex items-start justify-between gap-2">
+                      <div class="font-semibold text-[13px] leading-snug text-[var(--foreground)]">${esc(ex.title)}</div>
+                      <button id="btn-doi-enrich" type="button" class="text-[11px] text-[var(--link)] hover:underline shrink-0 cursor-pointer">補齊分區</button>
                     </div>
-                    <input id="ex-doi" value="${esc(ex.doi || '')}" class="w-full px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] font-mono" />
+                    <div class="text-[11px] text-[var(--muted-foreground)] flex flex-wrap gap-x-2.5 gap-y-1">
+                      <span>${esc((ex.authors || []).slice(0, 3).join('; ') || '未偵測作者')}</span>
+                      <span class="mono-num">${esc(ex.year || '')}</span>
+                      ${ex.venue ? `<span>${esc(ex.venue)}</span>` : ''}
+                      ${ex.doi ? `<span class="font-mono">${esc(ex.doi)}</span>` : ''}
+                    </div>
+                    ${ex.tags?.length ? `<div class="flex flex-wrap gap-1.5">${ex.tags.map(t => `<span class="px-2 py-0.5 rounded-md bg-[var(--content)] text-[11px] text-[var(--muted-foreground)]">#${esc(t)}</span>`).join('')}</div>` : ''}
                   </div>
-                </div>
 
-                <div>
-                  <label class="flex items-center justify-between text-[var(--muted-foreground)] mb-1"><span>AI 自動分類標籤（逗號分隔，可自由增刪）</span><span class="text-[10px] text-[var(--success)]">✦ AI 推論</span></label>
-                  <input id="ex-tags" value="${esc((ex.tags || []).join(', '))}" class="w-full px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--content)]" />
-                </div>
-
-                <\!-- Auto-matched research topics --\>
-                <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-1.5">
-                  <div class="flex items-center justify-between">
-                    <span class="font-semibold">AI 自動配對研究主題（${ex.topicIds.length >= 2 ? '跨主題共用' : ex.topicIds.length === 1 ? '主題專屬' : '未匹配'}）</span>
-                    <span class="text-[var(--muted-foreground)]">同步至文獻與研究專案</span>
+                  <\!-- Matched Topics --\>
+                  <div class="pt-3 border-t border-[var(--border)] space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-1 text-[11px]">
+                      <span class="font-medium text-[var(--muted-foreground)] whitespace-nowrap">AI 配對研究主題</span>
+                      <button type="button" data-rt="edit" class="text-[var(--link)] hover:underline cursor-pointer whitespace-nowrap">微調 13 項欄位 →</button>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">
+                      ${state.topics.map(t => `
+                        <label class="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)] inline-flex items-center gap-1.5 cursor-pointer text-[11px]">
+                          <input type="checkbox" class="ex-topic-chk accent-[var(--primary)]" value="${t.id}" ${ex.topicIds.includes(t.id) ? 'checked' : ''} />
+                          <span class="w-1.5 h-1.5 rounded-full" style="background:var(${t.colorVar})"></span>
+                          <span>${esc(t.name)}</span>
+                        </label>
+                      `).join('')}
+                    </div>
                   </div>
-                  <div class="flex flex-wrap gap-2">
-                    ${state.topics.map(t => `
-                      <label class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer">
-                        <input type="checkbox" class="ex-topic-chk accent-[var(--primary)]" value="${t.id}" ${ex.topicIds.includes(t.id) ? 'checked' : ''} />
-                        <span class="w-2 h-2 rounded-full" style="background:var(${t.colorVar})"></span>
-                        <span>${esc(t.name)}</span>
-                      </label>
-                    `).join('')}
+                ` : `
+                  <\!-- Full 13-Field Editor View --\>
+                  <div class="space-y-2.5 max-h-[430px] overflow-y-auto scrollbar-thin pr-1">
+                    <div>
+                      <label class="block text-[11px] text-[var(--muted-foreground)] mb-1">論文標題</label>
+                      <input id="ex-title" value="${esc(ex.title)}" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] font-medium" />
+                    </div>
+                    <div class="grid grid-cols-3 gap-2">
+                      <div class="col-span-2"><label class="block text-[11px] text-[var(--muted-foreground)] mb-1">作者（分號分隔）</label><input id="ex-authors" value="${esc((ex.authors || []).join('; '))}" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]" /></div>
+                      <div><label class="block text-[11px] text-[var(--muted-foreground)] mb-1">年份</label><input id="ex-year" type="number" value="${esc(ex.year || '')}" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] mono-num" /></div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                      <div><label class="block text-[11px] text-[var(--muted-foreground)] mb-1">期刊 / 會議</label><input id="ex-venue" value="${esc(ex.venue || '')}" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]" /></div>
+                      <div>
+                        <div class="flex items-center justify-between mb-1">
+                          <label class="text-[11px] text-[var(--muted-foreground)]">DOI</label>
+                          <button id="btn-doi-enrich" type="button" class="text-[11px] text-[var(--link)] hover:underline cursor-pointer">查補分區</button>
+                        </div>
+                        <input id="ex-doi" value="${esc(ex.doi || '')}" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] font-mono" />
+                      </div>
+                    </div>
+                    <div>
+                      <label class="block text-[11px] text-[var(--muted-foreground)] mb-1">AI 分類標籤（逗號分隔）</label>
+                      <input id="ex-tags" value="${esc((ex.tags || []).join(', '))}" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]" />
+                    </div>
+                    <div class="flex flex-wrap gap-1.5 pt-1">
+                      ${state.topics.map(t => `
+                        <label class="px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)] inline-flex items-center gap-1.5 cursor-pointer text-[11px]">
+                          <input type="checkbox" class="ex-topic-chk accent-[var(--primary)]" value="${t.id}" ${ex.topicIds.includes(t.id) ? 'checked' : ''} />
+                          <span class="w-1.5 h-1.5 rounded-full" style="background:var(${t.colorVar})"></span>
+                          <span>${esc(t.name)}</span>
+                        </label>
+                      `).join('')}
+                    </div>
+                    <div><label class="block text-[11px] text-[var(--muted-foreground)] mb-1">研究問題</label><textarea id="ex-rq" rows="2" class="w-full p-2 rounded-lg border border-[var(--border)] bg-[var(--background)]">${esc(ex.researchQuestion)}</textarea></div>
+                    <div><label class="block text-[11px] text-[var(--muted-foreground)] mb-1">研究方法與樣本</label><textarea id="ex-mt" rows="2" class="w-full p-2 rounded-lg border border-[var(--border)] bg-[var(--background)]">${esc(ex.methodology)}</textarea></div>
+                    <div><label class="block text-[11px] text-[var(--muted-foreground)] mb-1">主要發現與數據</label><textarea id="ex-kf" rows="2" class="w-full p-2 rounded-lg border border-[var(--border)] bg-[var(--background)]">${esc(ex.keyFindings)}</textarea></div>
+                    <div class="grid grid-cols-2 gap-2">
+                      <div><label class="block text-[11px] text-[var(--muted-foreground)] mb-1">局限性</label><textarea id="ex-lm" rows="2" class="w-full p-2 rounded-lg border border-[var(--border)] bg-[var(--background)]">${esc(ex.limitations)}</textarea></div>
+                      <div><label class="block text-[11px] text-[var(--muted-foreground)] mb-1">研究缺口</label><textarea id="ex-gp" rows="2" class="w-full p-2 rounded-lg border border-[var(--border)] bg-[var(--background)]">${esc(ex.researchGap)}</textarea></div>
+                    </div>
+                    <div><label class="block text-[11px] text-[var(--muted-foreground)] mb-1">可引用原文金句</label><textarea id="ex-qt" rows="2" class="w-full p-2 rounded-lg border border-[var(--border)] bg-[var(--background)] font-serif-academic">${esc(ex.keyQuote)}</textarea></div>
                   </div>
-                  ${ex.matchReasons?.length ? `<div class="text-[var(--muted-foreground)]">${esc(ex.matchReasons.join('；'))}</div>` : ''}
-                </div>
+                `}
 
-                ${ex.keyMetrics?.length ? `
-                  <div class="space-y-1">
-                    <div class="text-[var(--muted-foreground)] font-semibold">AI 偵測關鍵數據 / 指標（點擊複製）</div>
-                    <div class="flex flex-wrap gap-1.5">${ex.keyMetrics.map(m => `<button data-copy-m="${esc(m)}" class="px-2 py-0.5 rounded-full bg-[var(--content)] border border-[var(--primary)]/50 text-[var(--link)] mono-num hover:border-[var(--primary)]">${esc(m)}</button>`).join('')}</div>
-                  </div>
-                ` : ''}
-
-                <div class="grid grid-cols-1 gap-2.5">
-                  <div><label class="block text-[var(--muted-foreground)] mb-1">研究問題 (Research Question)</label><textarea id="ex-rq" rows="2" class="w-full p-2 rounded border border-[var(--border)] bg-[var(--content)]">${esc(ex.researchQuestion)}</textarea></div>
-                  <div><label class="block text-[var(--muted-foreground)] mb-1">研究方法與樣本 (Methodology & Data)</label><textarea id="ex-mt" rows="2" class="w-full p-2 rounded border border-[var(--border)] bg-[var(--content)]">${esc(ex.methodology)}</textarea></div>
-                  <div><label class="block text-[var(--muted-foreground)] mb-1">主要發現與數據 (Key Findings)</label><textarea id="ex-kf" rows="2" class="w-full p-2 rounded border border-[var(--border)] bg-[var(--content)]">${esc(ex.keyFindings)}</textarea></div>
-                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <div><label class="block text-[var(--muted-foreground)] mb-1">局限性 (Limitations)</label><textarea id="ex-lm" rows="2" class="w-full p-2 rounded border border-[var(--border)] bg-[var(--content)]">${esc(ex.limitations)}</textarea></div>
-                    <div><label class="block text-[var(--muted-foreground)] mb-1">研究缺口 / 未來方向</label><textarea id="ex-gp" rows="2" class="w-full p-2 rounded border border-[var(--border)] bg-[var(--content)]">${esc(ex.researchGap)}</textarea></div>
-                  </div>
-                  <div><label class="block text-[var(--muted-foreground)] mb-1">可引用原文金句</label><textarea id="ex-qt" rows="2" class="w-full p-2 rounded border border-[var(--border)] bg-[var(--content)] font-serif-academic">${esc(ex.keyQuote)}</textarea></div>
-                </div>
-
-                <\!-- Cross-Platform Auto-Write Destination Selector --\>
-                <div class="p-3.5 rounded-xl border border-[var(--primary)]/40 bg-[var(--content)] space-y-2">
-                  <div class="font-bold text-[var(--foreground)]">🚀 AI 自動輸入對應平台資料（勾選要同步寫入的平台）</div>
-                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <label class="p-2 rounded-lg border border-[var(--border)] bg-[var(--card)] flex items-start gap-2 cursor-pointer">
-                      <input type="checkbox" data-target="library" class="mt-0.5 accent-[var(--primary)]" ${ui.targets.library ? 'checked' : ''} />
-                      <div><div class="font-semibold">📚 文獻研究工作台</div><div class="text-[11px] text-[var(--muted-foreground)]">去重合併入庫、標記已精讀與標籤</div></div>
+                <\!-- Clean Cross-Platform Auto-Write Destinations --\>
+                <div class="pt-3 border-t border-[var(--border)] space-y-2">
+                  <div class="text-[11px] font-medium text-[var(--muted-foreground)]">AI 自動同步寫入目標平台</div>
+                  <div class="space-y-1.5">
+                    <label class="px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)]/70 flex items-center justify-between gap-2 cursor-pointer hover:bg-[var(--content)]/60 transition-colors">
+                      <span class="flex items-center gap-2"><input type="checkbox" data-target="library" class="accent-[var(--primary)]" ${ui.targets.library ? 'checked' : ''} /><span class="font-medium">文獻研究工作台</span></span>
+                      <span class="text-[11px] text-[var(--muted-foreground)]">去重入庫＋已精讀</span>
                     </label>
-                    <label class="p-2 rounded-lg border border-[var(--border)] bg-[var(--card)] flex items-start gap-2 cursor-pointer">
-                      <input type="checkbox" data-target="projectKnowledge" class="mt-0.5 accent-[var(--primary)]" ${ui.targets.projectKnowledge ? 'checked' : ''} />
-                      <div><div class="font-semibold">🧭 研究專案 → 研究資料</div><div class="text-[11px] text-[var(--muted-foreground)]">自動新增「關鍵發現」知識卡片</div></div>
+                    <label class="px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)]/70 flex items-center justify-between gap-2 cursor-pointer hover:bg-[var(--content)]/60 transition-colors">
+                      <span class="flex items-center gap-2"><input type="checkbox" data-target="projectKnowledge" class="accent-[var(--primary)]" ${ui.targets.projectKnowledge ? 'checked' : ''} /><span class="font-medium">研究專案 · 研究資料</span></span>
+                      <span class="text-[11px] text-[var(--muted-foreground)]">新增關鍵發現卡</span>
                     </label>
-                    <label class="p-2 rounded-lg border border-[var(--border)] bg-[var(--card)] flex items-start gap-2 cursor-pointer">
-                      <input type="checkbox" data-target="unifiedNoteTodo" class="mt-0.5 accent-[var(--primary)]" ${ui.targets.unifiedNoteTodo ? 'checked' : ''} />
-                      <div><div class="font-semibold">📝 統一筆記與待辦中心</div><div class="text-[11px] text-[var(--muted-foreground)]">寫入 AI 整理筆記＋雙向關聯待辦</div></div>
+                    <label class="px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)]/70 flex items-center justify-between gap-2 cursor-pointer hover:bg-[var(--content)]/60 transition-colors">
+                      <span class="flex items-center gap-2"><input type="checkbox" data-target="unifiedNoteTodo" class="accent-[var(--primary)]" ${ui.targets.unifiedNoteTodo ? 'checked' : ''} /><span class="font-medium">統一筆記與待辦中心</span></span>
+                      <span class="text-[11px] text-[var(--muted-foreground)]">筆記＋雙向待辦</span>
                     </label>
-                    <label class="p-2 rounded-lg border border-[var(--border)] bg-[var(--card)] flex items-start gap-2 cursor-pointer">
-                      <input type="checkbox" data-target="writingDraft" class="mt-0.5 accent-[var(--primary)]" ${ui.targets.writingDraft ? 'checked' : ''} />
-                      <div><div class="font-semibold">✍️ AI 段落寫作台</div><div class="text-[11px] text-[var(--muted-foreground)]">自動生成 Related Work 引用草稿</div></div>
+                    <label class="px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)]/70 flex items-center justify-between gap-2 cursor-pointer hover:bg-[var(--content)]/60 transition-colors">
+                      <span class="flex items-center gap-2"><input type="checkbox" data-target="writingDraft" class="accent-[var(--primary)]" ${ui.targets.writingDraft ? 'checked' : ''} /><span class="font-medium">AI 段落寫作台</span></span>
+                      <span class="text-[11px] text-[var(--muted-foreground)]">Related Work 草稿</span>
                     </label>
                   </div>
                 </div>
 
-                <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border)]">
-                  <div class="flex flex-wrap gap-1.5">
-                    <button id="btn-copy-prompt" class="px-3 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">複製精讀 Prompt</button>
-                    <button id="btn-exp-bib" class="px-3 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">匯出 BibTeX</button>
+                <\!-- Single Primary CTA + Quiet Utility Actions --\>
+                <div class="pt-3 border-t border-[var(--border)] space-y-2.5">
+                  <button id="btn-push-lib" class="w-full py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold hover:opacity-92 transition-opacity cursor-pointer">AI 自動輸入至已選平台資料</button>
+                  <div class="flex items-center justify-center gap-4 text-[11px] text-[var(--muted-foreground)]">
+                    <button id="btn-copy-prompt" class="hover:text-[var(--foreground)] cursor-pointer">複製精讀 Prompt</button>
+                    <span>·</span>
+                    <button id="btn-exp-bib" class="hover:text-[var(--foreground)] cursor-pointer">匯出 BibTeX</button>
                   </div>
-                  <button id="btn-push-lib" class="px-4 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold hover:opacity-95">✨ AI 自動輸入至已選平台資料</button>
                 </div>
               </div>
-            ` : `<div class="p-10 text-center text-xs text-[var(--muted-foreground)]">上傳或貼上論文內容後，AI 將自動完成整理並填入對應欄位。</div>`}
+            ` : `<div class="p-10 text-center text-xs text-[var(--muted-foreground)]">上傳或貼上論文後，AI 將自動整理並預填所有欄位。</div>`}
           </section>
         </div>
       `;
 
-      // Bind Tabs & Copy Chips
+      // Bind Left & Right Tabs
       root.querySelectorAll('[data-st]').forEach(b => b.addEventListener('click', () => {
         if (ui.sourceTab === 'paste') {
           const ed = document.getElementById('raw-editor');
@@ -10041,7 +10174,50 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         ui.sourceTab = b.getAttribute('data-st');
         render();
       }));
+      root.querySelectorAll('[data-rt]').forEach(b => b.addEventListener('click', () => {
+        syncFieldsToEx();
+        ui.rightTab = b.getAttribute('data-rt');
+        render();
+      }));
       root.querySelectorAll('[data-copy-m]').forEach(b => b.addEventListener('click', () => copyText(b.getAttribute('data-copy-m'), `已複製 ${b.getAttribute('data-copy-m')}`)));
+
+      // Bind Read-and-Write One-Click Insert Buttons
+      document.getElementById('btn-insert-quote-writer')?.addEventListener('click', () => {
+        if (!ex) return;
+        const ck = ex.citeKey || generateCiteKey(ex);
+        sendSnippetToWriter(`${ex.keyQuote || ''} [@${ck}]`, `金句引用｜[@${ck}]`, ck);
+      });
+      document.getElementById('btn-insert-rw-writer')?.addEventListener('click', () => {
+        if (!ex) return;
+        const ck = ex.citeKey || generateCiteKey(ex);
+        sendSnippetToWriter(ex.relatedWorkDraft || '', `Related Work｜[@${ck}]`, ck);
+      });
+
+      // Bind Batch Queue controls
+      root.querySelectorAll('[data-batch-idx]').forEach(btn => btn.addEventListener('click', () => {
+        const idx = Number(btn.getAttribute('data-batch-idx'));
+        const item = ui.batchQueue[idx];
+        if (!item || item.status !== 'done') return;
+        ui.fileName = item.filename;
+        ui.rawText = item.parsed?.raw_text || '';
+        ui.extracted = item.organized;
+        ui.aiStatus.filledFieldCount = countFilledFields(item.organized);
+        ui.sourceTab = 'ai_organized';
+        render();
+      }));
+      document.getElementById('btn-batch-clear')?.addEventListener('click', () => { ui.batchQueue = []; render(); });
+      document.getElementById('btn-batch-commit-all')?.addEventListener('click', () => {
+        const doneItems = (ui.batchQueue || []).filter(x => x.status === 'done' && x.organized);
+        if (!doneItems.length) return;
+        const prevEx = ui.extracted;
+        doneItems.forEach(item => {
+          ui.extracted = item.organized;
+          commitAiDataToPlatforms({ silentModal: true });
+        });
+        ui.extracted = prevEx;
+        render();
+        toast(`✨ 已將 ${doneItems.length} 篇論文全部批量寫入已選平台！`, 'success');
+      });
 
       // Bind Target Checkboxes & Auto-commit toggle
       root.querySelectorAll('[data-target]').forEach(chk => chk.addEventListener('change', () => {
@@ -10070,9 +10246,69 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         dl(ex.organizedMarkdown, `${ex.title.slice(0, 32).replace(/[^\w\u4e00-\u9fff-]+/g, '_')}_AI精讀版.md`);
       });
 
-      // File Upload → Stage 1 Parse → Stage 2-4 AI Organize & Autofill (uses Python PyMuPDF Backend when connected!)
-      const handleFile = async file => {
-        if (!file) return;
+      // Single or Multi-PDF Batch Upload Handler
+      const handleFiles = async fileList => {
+        const files = Array.from(fileList || []).filter(Boolean);
+        if (!files.length) return;
+
+        // Multi-file batch queue mode!
+        if (files.length > 1) {
+          ui.batchQueue = files.map(f => ({ filename: f.name, status: 'pending', parsed: null, organized: null, error: '' }));
+          ui.aiStatus.running = true;
+          ui.aiStatus.stage = 2;
+          render();
+          const be = window.SFBackend;
+          if (be && be.isConnected()) {
+            toast(`正透過後端 PyMuPDF 批量解析與 AI 整理 ${files.length} 篇論文…`);
+            for (let i = 0; i < files.length; i++) {
+              ui.batchQueue[i].status = 'running';
+              render();
+              try {
+                const res = await be.uploadPdfAndOrganize(files[i], state.topics || []);
+                if (res && res.ok && res.organized) {
+                  const org = res.organized;
+                  org.backendDocId = res.doc_id;
+                  org.backendPdfUrl = res.pdf_url ? be.apiUrl(res.pdf_url) : '';
+                  org.ragChunksIndexed = res.rag_chunks_indexed || 0;
+                  ui.batchQueue[i] = { filename: files[i].name, status: 'done', parsed: res.parsed, organized: org };
+                  ui.fileName = files[i].name;
+                  ui.rawText = res.parsed?.raw_text || '';
+                  ui.extracted = org;
+                  if (ui.autoCommitOnRead) commitAiDataToPlatforms({ silentModal: true });
+                } else {
+                  ui.batchQueue[i].status = 'error';
+                }
+              } catch (err) {
+                ui.batchQueue[i].status = 'error';
+                ui.batchQueue[i].error = err.message;
+              }
+              render();
+            }
+          } else {
+            for (let i = 0; i < files.length; i++) {
+              ui.batchQueue[i].status = 'running';
+              render();
+              const f = files[i];
+              const txt = /\.pdf$/i.test(f.name) ? await extractPdfText(await f.arrayBuffer()) : await f.text();
+              const org = localAiOrganizePaper(txt, f.name);
+              ui.batchQueue[i] = { filename: f.name, status: org ? 'done' : 'error', parsed: { raw_text: txt, page_count: 1 }, organized: org };
+              if (org) { ui.fileName = f.name; ui.rawText = txt; ui.extracted = org; }
+              render();
+            }
+          }
+          ui.aiStatus.running = false;
+          ui.aiStatus.stage = 5;
+          ui.aiStatus.filledFieldCount = countFilledFields(ui.extracted);
+          ui.sourceTab = 'ai_organized';
+          render();
+          const okCnt = ui.batchQueue.filter(x => x.status === 'done').length;
+          toast(`✨ 批量精讀完成：成功整理 ${okCnt}/${files.length} 篇論文！`, 'success');
+          return;
+        }
+
+        // Single file upload
+        const file = files[0];
+        ui.batchQueue = [];
         ui.fileName = file.name;
         ui.parseNotice = '';
         ui.aiStatus.stage = 1;
@@ -10082,7 +10318,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         const be = window.SFBackend;
         if (be && be.isConnected()) {
           try {
-            toast('🐍 正透過 Python PyMuPDF 後端解析雙欄／表格並由 AI 精讀建庫…');
+            toast('正透過 Python PyMuPDF 後端解析雙欄／表格並由 AI 精讀建庫…');
             ui.aiStatus.stage = 2;
             render();
             const res = await be.uploadPdfAndOrganize(file, state.topics || []);
@@ -10093,13 +10329,13 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
               org.backendPdfUrl = res.pdf_url ? be.apiUrl(res.pdf_url) : '';
               org.ragChunksIndexed = res.rag_chunks_indexed || 0;
               ui.extracted = org;
-              ui.parseNotice = `🐍 後端 PyMuPDF 已解析 ${res.parsed?.page_count || 1} 頁、${res.parsed?.table_count || 0} 表格，並建入全文 RAG（${res.rag_chunks_indexed || 0} 段落）`;
+              ui.parseNotice = `PyMuPDF 已解析 ${res.parsed?.page_count || 1} 頁 · ${res.parsed?.table_count || 0} 表格 · RAG ${res.rag_chunks_indexed || 0} 段`;
               ui.aiStatus.stage = 5;
               ui.aiStatus.running = false;
               ui.aiStatus.engine = String(org.aiEngineUsed || '').startsWith('backend_llm') ? 'api' : 'local';
               ui.aiStatus.engineLabel = String(org.aiEngineUsed || '').startsWith('backend_llm')
-                ? `Python 後端 LLM (${org.aiEngineUsed.split(':')[1] || 'API'}) + PyMuPDF`
-                : 'Python PyMuPDF + 後端 AI 精讀引擎（已建 RAG）';
+                ? `後端 LLM (${org.aiEngineUsed.split(':')[1] || 'API'})`
+                : 'PyMuPDF + 後端 AI 引擎';
               ui.aiStatus.fallbackNote = org.aiFallbackNote || (res.parsed && res.parsed.ocr_hint) || '';
               ui.aiStatus.filledFieldCount = countFilledFields(org);
               ui.sourceTab = 'ai_organized';
@@ -10107,25 +10343,25 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
               if (ui.autoCommitOnRead) {
                 commitAiDataToPlatforms({ silentModal: false });
               } else {
-                toast(`✨ 後端 AI 整理完成，已自動填入 ${ui.aiStatus.filledFieldCount}/13 欄位並索引 ${res.rag_chunks_indexed || 0} RAG 段落！`, 'success');
+                toast(`✨ 後端 AI 整理完成，已填入 ${ui.aiStatus.filledFieldCount}/13 欄位並建入 RAG！`, 'success');
               }
               return;
             }
           } catch (err) {
-            toast(`後端解析失敗（${err.message}），自動切換為瀏覽器本地解析`, 'warn');
+            toast(`後端解析失敗（${err.message}），切換為本地解析`, 'warn');
           }
         }
 
         if (/\.pdf$/i.test(file.name)) {
-          toast('① 正在讀取 PDF 文字層，接著自動交由 AI 整理…');
+          toast('正在解析 PDF 文字層並送交 AI 整理…');
           const buf = await file.arrayBuffer();
           const txt = await extractPdfText(buf);
           if (txt.length > 60) {
             ui.rawText = txt;
-            ui.parseNotice = `已解析 ${file.name}（約 ${txt.length} 字元），並已完成 AI 整理`;
+            ui.parseNotice = `已解析 ${file.name}（約 ${txt.length} 字元）`;
           } else {
             ui.rawText = '';
-            ui.parseNotice = `⚠ 無法從 ${file.name} 提取足夠的可讀文字（可能是掃描圖片型 PDF 或特殊字型編碼），請切換至「貼上 / 編輯原文」貼上文字再由 AI 整理。`;
+            ui.parseNotice = `無法從 ${file.name} 提取可讀文字（可能為掃描型 PDF），請於「貼上文本」貼上文字。`;
             ui.aiStatus.running = false;
             ui.aiStatus.stage = 0;
             ui.sourceTab = 'paste';
@@ -10134,18 +10370,18 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
           }
         } else {
           ui.rawText = await file.text();
-          ui.parseNotice = `已載入 ${file.name}，並完成 AI 整理`;
+          ui.parseNotice = `已載入 ${file.name}`;
         }
         await runAiOrganizeAndAutofill(ui.rawText, file.name, { autoCommit: ui.autoCommitOnRead });
       };
 
       const fileInp = document.getElementById('file-inp');
-      if (fileInp) fileInp.addEventListener('change', e => handleFile(e.target.files[0]));
+      if (fileInp) fileInp.addEventListener('change', e => handleFiles(e.target.files));
       const dz = document.getElementById('drop-zone');
       if (dz) {
         dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drop-active'); });
         dz.addEventListener('dragleave', () => dz.classList.remove('drop-active'));
-        dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('drop-active'); handleFile(e.dataTransfer.files[0]); });
+        dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('drop-active'); handleFiles(e.dataTransfer.files); });
       }
 
       const ts = document.getElementById('txt-search');
@@ -10177,12 +10413,12 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
               org.backendDocId = res.doc_id;
               org.ragChunksIndexed = res.rag_chunks_indexed || 0;
               ui.extracted = org;
-              ui.parseNotice = `🐍 後端 AI 整理完成並建入全文 RAG（${res.rag_chunks_indexed || 0} 段落）`;
+              ui.parseNotice = `後端 AI 整理完成 · RAG ${res.rag_chunks_indexed || 0} 段`;
               ui.aiStatus.stage = 5;
               ui.aiStatus.running = false;
               ui.aiStatus.engineLabel = String(org.aiEngineUsed || '').startsWith('backend_llm')
-                ? `Python 後端 LLM (${org.aiEngineUsed.split(':')[1] || 'API'})`
-                : 'Python 後端 AI 語意精讀引擎（已建 RAG）';
+                ? `後端 LLM (${org.aiEngineUsed.split(':')[1] || 'API'})`
+                : '後端 AI 語意引擎';
               ui.aiStatus.filledFieldCount = countFilledFields(org);
               ui.sourceTab = 'ai_organized';
               render();
@@ -16639,6 +16875,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
     let leftCollapsed = false;
     let showMetaDrawer = false;
     try { leftCollapsed = localStorage.getItem('sf_writer_left_collapsed') === '1'; } catch (e) {}
+    if (document.body.classList.contains('sf-split-active') || document.body.closest?.('body.sf-split-active')) leftCollapsed = true;
     function toggleLeftRail() {
       leftCollapsed = !leftCollapsed;
       try { localStorage.setItem('sf_writer_left_collapsed', leftCollapsed ? '1' : '0'); } catch (e) {}
@@ -17347,6 +17584,21 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
           ui.topicFilter = tid;
           render();
         }
+      } else if (d && d.type === 'sf-insert-text' && d.text) {
+        const doc = getActiveDoc();
+        let para = doc.paragraphs.find(p => p.id === state.activeParaId) || doc.paragraphs[0];
+        if (!para) {
+          para = { id: uid('para'), label: d.label || 'P1｜精讀插入草稿', role: '文獻回顧', topicId: state.topics[0]?.id || '', secondaryTopicIds: [], tags: ['精讀插入'], status: '撰寫中', text: '', updatedAt: Date.now() };
+          doc.paragraphs.unshift(para);
+          state.activeParaId = para.id;
+        }
+        const sep = para.text && !/\n\s*$/.test(para.text) ? '\n\n' : '';
+        para.text = (para.text || '') + sep + String(d.text).trim();
+        para.updatedAt = Date.now();
+        doc.updatedAt = Date.now();
+        persist();
+        render();
+        toast('✨ 已將精讀內容插入目前段落！', 'success');
       }
     });
 
@@ -20947,55 +21199,24 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       const bar = document.getElementById('sf-next-bar');
       const ws = document.getElementById('sf-workspace');
       if (!bar || !ws) return;
-      if (zenMode || activePlatformId === 'hub' || nextBarDismissedMap[activePlatformId]) {
-        bar.classList.add('hidden');
-        syncWorkspaceHeight();
-        return;
-      }
-      if (isDeepWorkActive()) {
-        bar.classList.remove('hidden');
-        bar.innerHTML = `
-          <div class="flex items-center gap-2 min-w-0 text-[var(--muted-foreground)]">
-            <span class="w-2 h-2 rounded-full bg-[var(--success)] shrink-0"></span>
-            <span class="truncate">深度工作中（提醒已靜音）：<strong class="text-[var(--foreground)]">${esc(deepWorkState.taskTitle)}</strong></span>
-          </div>
-          <div class="flex items-center gap-1.5 shrink-0">
-            <button id="sf-nb-note" type="button" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">寫交接便條</button>
-            <button id="sf-nb-hide" type="button" title="隱藏提示列" class="px-1.5 py-0.5 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)]">✕</button>
-          </div>
-        `;
-        syncWorkspaceHeight();
-        document.getElementById('sf-nb-note')?.addEventListener('click', () => openResumeNoteModal());
-        document.getElementById('sf-nb-hide')?.addEventListener('click', () => { nextBarDismissedMap[activePlatformId] = true; renderNextBestActionBar(); });
-        return;
-      }
-      const hint = computePlatformNextAction(activePlatformId);
-      if (!hint) {
+      document.body.classList.toggle('sf-zen-active', !!zenMode);
+      if (zenMode || !isDeepWorkActive() || nextBarDismissedMap[activePlatformId]) {
         bar.classList.add('hidden');
         syncWorkspaceHeight();
         return;
       }
       bar.classList.remove('hidden');
       bar.innerHTML = `
-        <div class="flex items-center gap-2 min-w-0">
-          <span class="px-2 py-0.5 rounded-full bg-[var(--content)] border border-[var(--border)] text-[var(--primary)] font-semibold text-[11px] shrink-0">${esc(hint.badge)}</span>
-          <span class="text-[var(--muted-foreground)] truncate">${esc(hint.text)}</span>
+        <div class="flex items-center gap-2 min-w-0 text-[var(--muted-foreground)]">
+          <span class="w-2 h-2 rounded-full bg-[var(--success)] shrink-0"></span>
+          <span class="truncate">深度工作中（提醒已靜音）：<strong class="text-[var(--foreground)]">${esc(deepWorkState.taskTitle)}</strong></span>
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
-          <button id="sf-nb-cta" type="button" class="px-2.5 py-0.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-medium hover:opacity-90">${esc(hint.cta)}</button>
-          <button id="sf-nb-note" type="button" title="記錄「下次打開第一步要做什麼」的交接便條" class="px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">交接便條</button>
-          <button id="sf-nb-hide" type="button" title="本次隱藏提示列" class="px-1.5 py-0.5 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)]">✕</button>
+          <button id="sf-nb-note" type="button" class="px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">交接便條</button>
+          <button id="sf-nb-hide" type="button" title="隱藏狀態列" class="px-1.5 py-0.5 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)]">✕</button>
         </div>
       `;
       syncWorkspaceHeight();
-      document.getElementById('sf-nb-cta')?.addEventListener('click', () => {
-        if (hint.action === 'ai') { toggleAiDrawer(true); if (hint.prompt) askAiAssistant(hint.prompt); }
-        else if (hint.action === 'focus') startDeepWork(25, hint.taskTitle);
-        else if (hint.action === 'focus15') startDeepWork(15, hint.taskTitle);
-        else if (hint.action === 'inbox') openQuickCaptureModal();
-        else if (hint.action === 'weekly') openWeeklyReportModal();
-        else if (hint.action === 'nav' && hint.href) hostNavigate(hint.href);
-      });
       document.getElementById('sf-nb-note')?.addEventListener('click', () => openResumeNoteModal());
       document.getElementById('sf-nb-hide')?.addEventListener('click', () => { nextBarDismissedMap[activePlatformId] = true; renderNextBestActionBar(); });
     }
@@ -21842,20 +22063,20 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         <div class="space-y-2.5 text-xs" data-cal-widget="1">
           \x3c!-- Compact Single-Row Header --\x3e
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex flex-wrap items-center gap-1.5">
-              ${inModal ? '' : `<h2 class="text-sm font-bold tracking-tight mr-0.5">📅 研究行程日曆</h2>`}
+            <div class="flex flex-wrap items-center gap-2">
+              ${inModal ? '' : `<h2 class="text-sm font-semibold tracking-tight mr-0.5">研究行程日曆</h2>`}
               <div class="inline-flex items-center rounded-lg border border-[var(--border)] bg-[var(--content)] p-0.5">
-                <button data-cal-nav="prev" type="button" title="上個月" class="px-1.5 py-0.5 rounded hover:bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">◀</button>
-                <span class="px-2 py-0.5 font-bold mono-num text-[var(--foreground)]">${grid.year}/${String(grid.month + 1).padStart(2, '0')}</span>
-                <button data-cal-nav="next" type="button" title="下個月" class="px-1.5 py-0.5 rounded hover:bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">▶</button>
+                <button data-cal-nav="prev" type="button" title="上個月" class="px-1.5 py-0.5 rounded hover:bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer leading-none text-sm">‹</button>
+                <span class="px-2 py-0.5 font-semibold mono-num text-[var(--foreground)]">${grid.year}/${String(grid.month + 1).padStart(2, '0')}</span>
+                <button data-cal-nav="next" type="button" title="下個月" class="px-1.5 py-0.5 rounded hover:bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer leading-none text-sm">›</button>
               </div>
-              <button data-cal-nav="today" type="button" class="px-2 py-0.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">今天</button>
-              ${jumpHint ? `<button data-cal-jump-y="${jumpHint.year}" data-cal-jump-m="${jumpHint.month}" data-cal-jump-d="${jumpHint.firstDate}" type="button" class="px-2 py-0.5 rounded-lg border border-[var(--primary)]/50 bg-[var(--content)] text-[11px] text-[var(--link)] font-medium hover:border-[var(--primary)]">→ ${jumpHint.ym} (${jumpHint.cnt})</button>` : ''}
+              <button data-cal-nav="today" type="button" class="px-2 py-0.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--content)] text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">今天</button>
+              ${jumpHint ? `<button data-cal-jump-y="${jumpHint.year}" data-cal-jump-m="${jumpHint.month}" data-cal-jump-d="${jumpHint.firstDate}" type="button" class="px-2 py-0.5 rounded-lg border border-[var(--border)] bg-[var(--content)] text-[11px] text-[var(--link)] font-medium hover:border-[var(--primary)] cursor-pointer">→ ${jumpHint.ym} (${jumpHint.cnt})</button>` : ''}
               <span class="text-[11px] text-[var(--muted-foreground)] mono-num hidden sm:inline">本月 ${grid.monthEventCount} · 同步 ${allEvents.length}${unscheduled.length ? ` · 未排期 ${unscheduled.length}` : ''}</span>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
-              <a href="${window.SFBackend && window.SFBackend.isConnected() ? esc(window.SFBackend.getIcsUrl()) : '#'}" download="scholarflow_calendar.ics" title="匯出或訂閱至 Apple / Google 日曆" class="sf-ics-link ${window.SFBackend && window.SFBackend.isConnected() ? '' : 'hidden'} px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--content)] text-[11px] text-[var(--link)] hover:border-[var(--primary)]">📅 .ics 日曆</a>
-              <button data-cal-add="${esc(calSelectedDate || todayYmd())}" type="button" class="px-2.5 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-[11px] font-medium hover:opacity-90 shrink-0">+ 新增事件</button>
+              <a href="${window.SFBackend && window.SFBackend.isConnected() ? esc(window.SFBackend.getIcsUrl()) : '#'}" download="scholarflow_calendar.ics" title="匯出或訂閱至 Apple / Google 日曆" class="sf-ics-link ${window.SFBackend && window.SFBackend.isConnected() ? '' : 'hidden'} px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--card)] text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--content)]">.ics 訂閱</a>
+              <button data-cal-add="${esc(calSelectedDate || todayYmd())}" type="button" class="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--content)] text-[var(--foreground)] text-[11px] font-medium shrink-0 cursor-pointer">+ 新增事件</button>
             </div>
           </div>
 
@@ -21895,8 +22116,8 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
             \x3c!-- Right: Selected Day / Upcoming Events + Unscheduled Todos --\x3e
             <div class="lg:col-span-5 rounded-xl border border-[var(--border)] bg-[var(--background)] flex flex-col max-h-[252px] overflow-hidden">
               <div class="px-3 py-2 border-b border-[var(--border)] bg-[var(--sidebar)] flex items-center justify-between gap-1.5 shrink-0">
-                <div class="font-semibold text-[11px] truncate">
-                  ${calSelectedDate ? `📅 ${esc(calSelectedDate)}（${selectedDayEvents.length} 項）` : `📌 近期行程（${upcomingEvents.length} 項）`}
+                <div class="font-semibold text-[11px] truncate mono-num">
+                  ${calSelectedDate ? `${esc(calSelectedDate)}（${selectedDayEvents.length} 項）` : `近期行程（${upcomingEvents.length} 項）`}
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0 text-[11px]">
                   ${calSelectedDate
@@ -21933,7 +22154,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
                 ${unscheduled.length ? `
                   <div class="pt-1.5 mt-1 border-t border-[var(--border)] space-y-1">
                     <div class="px-1 flex items-center justify-between text-[10px] font-semibold text-[var(--muted-foreground)]">
-                      <span>📋 未設日期待辦（${unscheduled.length}）</span>
+                      <span>未設日期待辦（${unscheduled.length}）</span>
                       <span>一鍵排入日曆</span>
                     </div>
                     ${unscheduled.slice(0, 5).map(u => `
@@ -23756,61 +23977,57 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
           </section>
         ` : ''}
 
-        \x3c!-- 3. Today's Focus Single Screen (Top 3 Only, Energy-Aware) --\x3e
-        <section aria-label="今日焦點" class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-2.5">
-            <div class="flex flex-wrap items-center gap-2">
-              <h2 class="text-base font-bold tracking-tight">🎯 今日焦點（只做這 3 件事）</h2>
-              ${focus.totalCandidates > 3 ? `<span class="px-2 py-0.5 rounded-full bg-[var(--content)] text-[11px] text-[var(--muted-foreground)]">已從 ${focus.totalCandidates} 項中挑出最關鍵 3 件</span>` : ''}
-              ${!wip.overloaded ? `<span class="px-2 py-0.5 rounded-full bg-[var(--content)] text-[11px] text-[var(--success)] font-medium">● 認知負荷健康</span>` : ''}
+        \x3c!-- 3. Today's Focus Single Screen (Top 3 Only, Clean Editorial Hierarchy) --\x3e
+        <section aria-label="今日焦點" class="sf-card-surface rounded-2xl p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-baseline gap-2.5">
+              <h2 class="text-[15px] font-semibold tracking-tight text-[var(--foreground)]">今日焦點</h2>
+              <span class="text-xs text-[var(--muted-foreground)]">${focus.totalCandidates > 3 ? `從 ${focus.totalCandidates} 項挑選前 3 件` : '只做最重要的 3 件事'}</span>
             </div>
             <div class="flex flex-wrap items-center gap-2 text-xs">
-              \x3c!-- Energy-Aware Task Selector --\x3e
-              <div class="inline-flex items-center rounded-xl border border-[var(--border)] bg-[var(--content)] p-0.5" role="group" aria-label="依今日能量狀態挑選任務">
-                <button type="button" data-set-energy="high" title="精力充沛：優先推寫作段落、方法推導、實驗與重大審稿" class="px-2 py-1 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${energy === 'high' ? 'bg-[var(--card)] text-[var(--primary)] shadow-sm font-semibold' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}">⚡ 高專注</button>
-                <button type="button" data-set-energy="normal" title="一般均衡：依期限與急迫度排序" class="px-2 py-1 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${energy === 'normal' ? 'bg-[var(--card)] text-[var(--foreground)] shadow-sm font-semibold' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}">🌤️ 一般</button>
-                <button type="button" data-set-energy="low" title="疲憊低耗能：優先推查分區、整理標籤、清收件匣等低阻力任務" class="px-2 py-1 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${energy === 'low' ? 'bg-[var(--card)] text-[var(--success)] shadow-sm font-semibold' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}">🔋 低耗能</button>
+              <div class="inline-flex items-center rounded-lg border border-[var(--border)] bg-[var(--content)] p-0.5" role="group" aria-label="依今日能量狀態挑選任務">
+                <button type="button" data-set-energy="high" title="精力充沛：優先推寫作段落、方法推導、實驗與重大審稿" class="px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${energy === 'high' ? 'bg-[var(--card)] text-[var(--foreground)] shadow-sm font-semibold' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}">高專注</button>
+                <button type="button" data-set-energy="normal" title="一般均衡：依期限與急迫度排序" class="px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${energy === 'normal' ? 'bg-[var(--card)] text-[var(--foreground)] shadow-sm font-semibold' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}">均衡</button>
+                <button type="button" data-set-energy="low" title="疲憊低耗能：優先推整理標籤、查分區等低阻力任務" class="px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${energy === 'low' ? 'bg-[var(--card)] text-[var(--foreground)] shadow-sm font-semibold' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}">低耗能</button>
               </div>
-              <button id="hub-open-wins" type="button" class="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">🌟 本週 ${wk.totalWins} 勝 · ${wk.focusMinutes}m</button>
-              <button id="hub-open-inbox" type="button" class="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)]">⚡ 收件匣${pendingInboxCnt ? ` <strong class="mono-num text-[var(--primary)]">(${pendingInboxCnt})</strong>` : ''}</button>
-              ${!hasResumeTarget ? `<button id="hub-add-resume-note" type="button" class="px-2.5 py-1 rounded-lg border border-dashed border-[var(--primary)] bg-[var(--background)] hover:bg-[var(--content)] text-[var(--link)] font-medium">🅿️ 15 秒停車便條</button>` : ''}
+              <button id="hub-open-wins" type="button" class="px-2 py-1 rounded-lg text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--content)] transition-colors">本週 ${wk.totalWins} 勝 · ${wk.focusMinutes}m</button>
+              ${!hasResumeTarget ? `<button id="hub-add-resume-note" type="button" class="px-2 py-1 rounded-lg text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--content)] transition-colors">停車便條</button>` : ''}
             </div>
           </div>
 
           ${focus.items.length ? `
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5 text-xs">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
               ${focus.items.map((it, idx) => `
-                <article class="card-hover p-4 rounded-xl border border-[var(--border)] bg-[var(--background)] flex flex-col gap-3">
+                <article class="card-hover p-4 rounded-xl border border-[var(--border)] bg-[var(--background)]/60 flex flex-col gap-3">
                   <div class="flex items-center justify-between gap-2">
-                    <div class="flex flex-wrap items-center gap-1.5">
-                      <span class="w-5 h-5 rounded-full bg-[var(--content)] border border-[var(--border)] inline-flex items-center justify-center mono-num font-bold text-[11px]">${idx + 1}</span>
-                      <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold" style="background:color-mix(in srgb, var(${it.tagColor || '--primary'}) 16%, transparent);color:var(${it.tagColor || '--primary'})">${esc(it.tag)}</span>
-                      ${it.energyHint ? `<span class="px-1.5 py-0.5 rounded-full bg-[var(--content)] text-[10px] text-[var(--muted-foreground)] font-medium">${esc(it.energyHint)}</span>` : ''}
+                    <div class="flex items-center gap-2">
+                      <span class="mono-num text-[11px] font-semibold text-[var(--muted-foreground)]">0${idx + 1}</span>
+                      <span class="px-2 py-0.5 rounded-md text-[11px] font-medium" style="background:color-mix(in srgb, var(${it.tagColor || '--primary'}) 12%, transparent);color:var(${it.tagColor || '--primary'})">${esc(it.tag)}</span>
                     </div>
                     ${it.msId ? `<label class="inline-flex items-center gap-1 text-[11px] text-[var(--muted-foreground)] hover:text-[var(--success)] cursor-pointer"><input type="checkbox" data-hub-done-topic="${esc(it.topicId)}" data-hub-done-ms="${esc(it.msId)}" class="accent-[var(--success)] cursor-pointer" />完成</label>` : ''}
                   </div>
                   <div class="space-y-1 flex-1">
-                    <h3 class="font-bold text-sm leading-snug text-[var(--foreground)]">${esc(it.title)}</h3>
-                    <p class="text-[11px] text-[var(--muted-foreground)] leading-relaxed">${esc(it.reason)}</p>
+                    <h3 class="font-semibold text-[13.5px] leading-snug text-[var(--foreground)]">${esc(it.title)}</h3>
+                    <p class="text-[12px] text-[var(--muted-foreground)] leading-relaxed">${esc(it.reason)}</p>
                   </div>
-                  <div class="pt-2 border-t border-[var(--border)] flex items-center justify-between gap-2">
-                    <button type="button" data-focus-pomo="${esc(it.title)}" title="以此任務啟動 25 分鐘 Zen 極簡深度工作" class="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">🍅 25m 專注</button>
-                    <button type="button" data-focus-go="${esc(it.href)}" data-focus-title="${esc(it.title)}" class="px-3.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium cursor-pointer">${esc(it.actionLabel || '開始 →')}</button>
+                  <div class="pt-2.5 border-t border-[var(--border)]/70 flex items-center justify-between gap-2">
+                    <button type="button" data-focus-pomo="${esc(it.title)}" title="啟動 25 分鐘極簡深度工作" class="px-2 py-1 rounded-lg text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--content)] cursor-pointer transition-colors">25m 專注</button>
+                    <button type="button" data-focus-go="${esc(it.href)}" data-focus-title="${esc(it.title)}" class="px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${idx === 0 ? 'bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-92' : 'border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--content)]'}">${esc(it.actionLabel || '開始 →')}</button>
                   </div>
                 </article>
               `).join('')}
             </div>
           ` : `
-            <div class="py-8 text-center rounded-xl border border-dashed border-[var(--border)] bg-[var(--background)] space-y-2 text-xs">
-              <div class="text-base font-bold text-[var(--success)]">🎉 太棒了！今天所有急迫與進行中的事項都已完成</div>
-              <p class="text-[var(--muted-foreground)]">可以安心休息一下，或打開 AI 對話點擊「✨ 推薦」探索下一個高價值研究方向。</p>
+            <div class="py-8 text-center rounded-xl border border-dashed border-[var(--border)] bg-[var(--background)]/50 space-y-1.5 text-xs">
+              <div class="text-sm font-semibold text-[var(--success)]">今天所有急迫與進行中的事項都已完成</div>
+              <p class="text-[var(--muted-foreground)]">可以稍作休息，或開啟 AI 對話探索下一個研究方向。</p>
             </div>
           `}
         </section>
 
         ${zenMode ? `
           <div class="p-3 rounded-xl border border-dashed border-[var(--border)] bg-[var(--card)]/70 text-center text-[11px] text-[var(--muted-foreground)]">
-            🧘 <strong>Zen 極簡專注模式已啟動</strong> — 日曆、KPI 與平台清單已暫時收合，讓你專心處理上方 3 件事（點擊頂部「離開專注」或按 <kbd class="px-1.5 py-0.5 rounded bg-[var(--content)] mono-num">Esc</kbd> 隨時恢復）。
+            專注模式已啟動 — 日曆、進度與平台清單已暫時收合（按 <kbd class="px-1.5 py-0.5 rounded bg-[var(--content)] mono-num">Esc</kbd> 隨時恢復）。
           </div>
         ` : `
         \x3c!-- 4. Cross-Platform Research Calendar (Always directly visible on Hub home) --\x3e
@@ -23818,26 +24035,26 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
 
         ${!isSimple ? `
           \x3c!-- Full Mode: Live Cross-Platform KPI Strip --\x3e
-          <section class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4">
-              <div class="text-xs text-[var(--muted-foreground)]">已註冊平台</div>
-              <div class="text-2xl font-bold mono-num mt-1">${liveCount}<span class="text-sm font-normal text-[var(--muted-foreground)]"> 已上線</span></div>
-              <div class="text-xs text-[var(--muted-foreground)] mt-1">預留擴充槽位 ${plannedCount} 個</div>
+          <section class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div class="sf-card-surface rounded-xl p-4">
+              <div class="text-[11px] text-[var(--muted-foreground)]">已上線平台</div>
+              <div class="text-2xl font-semibold mono-num mt-1">${liveCount}</div>
+              <div class="text-[11px] text-[var(--muted-foreground)] mt-1">預留槽位 ${plannedCount}</div>
             </div>
-            <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4">
-              <div class="text-xs text-[var(--muted-foreground)]">共享文獻庫</div>
-              <div class="text-2xl font-bold mono-num mt-1">${st.synced ? st.papers : '—'}</div>
-              <div class="text-xs text-[var(--muted-foreground)] mt-1">${st.synced ? `跨主題共用 ${st.shared} · 待歸類 ${st.unassigned}` : '開啟任一平台後自動同步'}</div>
+            <div class="sf-card-surface rounded-xl p-4">
+              <div class="text-[11px] text-[var(--muted-foreground)]">共享文獻庫</div>
+              <div class="text-2xl font-semibold mono-num mt-1">${st.synced ? st.papers : '—'}</div>
+              <div class="text-[11px] text-[var(--muted-foreground)] mt-1">${st.synced ? `跨主題 ${st.shared} · 待歸類 ${st.unassigned}` : '開啟任一平台後同步'}</div>
             </div>
-            <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4">
-              <div class="text-xs text-[var(--muted-foreground)]">共享研究主題</div>
-              <div class="text-2xl font-bold mono-num mt-1">${st.synced ? st.topics : '—'}</div>
-              <div class="text-xs text-[var(--muted-foreground)] mt-1">資料契約：<code>${DATA_KEY}</code></div>
+            <div class="sf-card-surface rounded-xl p-4">
+              <div class="text-[11px] text-[var(--muted-foreground)]">研究主題</div>
+              <div class="text-2xl font-semibold mono-num mt-1">${st.synced ? st.topics : '—'}</div>
+              <div class="text-[11px] text-[var(--muted-foreground)] mt-1">統一跨平台同步</div>
             </div>
-            <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4">
-              <div class="text-xs text-[var(--muted-foreground)]">已管理寫作段落</div>
-              <div class="text-2xl font-bold mono-num mt-1">${st.synced ? st.paragraphs : '—'}</div>
-              <div class="text-xs text-[var(--muted-foreground)] mt-1">${st.synced ? `共 ${st.tags} 個可搜尋標籤` : '與寫作平台即時共用'}</div>
+            <div class="sf-card-surface rounded-xl p-4">
+              <div class="text-[11px] text-[var(--muted-foreground)]">寫作段落</div>
+              <div class="text-2xl font-semibold mono-num mt-1">${st.synced ? st.paragraphs : '—'}</div>
+              <div class="text-[11px] text-[var(--muted-foreground)] mt-1">${st.synced ? `${st.tags} 個標籤` : '與寫作台即時共用'}</div>
             </div>
           </section>
         ` : ''}
@@ -23845,34 +24062,34 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         \x3c!-- Active Research Projects & To-Do List Overview --\x3e
         <section class="grid grid-cols-1 lg:grid-cols-2 gap-5 text-xs">
           \x3c!-- Active Research Projects --\x3e
-          <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 flex flex-col gap-3.5">
+          <div class="sf-card-surface rounded-2xl p-5 flex flex-col gap-3.5">
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-2">
-                <h2 class="text-sm font-bold">目前研究專案</h2>
-                <span class="px-2 py-0.5 rounded-full bg-[var(--content)] text-[var(--muted-foreground)] mono-num">${dash.projects.length}</span>
-                ${dash.isPreview ? `<span class="px-2 py-0.5 rounded-full bg-[var(--content)] text-[var(--warning)] text-[11px]">範例</span>` : ''}
+                <h2 class="text-sm font-semibold">目前研究專案</h2>
+                <span class="text-[11px] text-[var(--muted-foreground)] mono-num">${dash.projects.length}</span>
+                ${dash.isPreview ? `<span class="px-1.5 py-0.5 rounded bg-[var(--content)] text-[var(--muted-foreground)] text-[10px]">範例</span>` : ''}
               </div>
-              <a href="./project_manager.html" class="text-[var(--link)] hover:underline shrink-0">管理全部 →</a>
+              <a href="./project_manager.html" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)] shrink-0">全部 →</a>
             </div>
-            <div class="space-y-2.5">
+            <div class="divide-y divide-[var(--border)]/70">
               ${dash.projects.slice(0, isSimple ? 3 : 4).map(pr => `
-                <a href="${pr.id ? `./project_manager.html?topic=${encodeURIComponent(pr.id)}` : './project_manager.html'}" class="block p-3 rounded-xl border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] transition-colors space-y-2">
+                <a href="${pr.id ? `./project_manager.html?topic=${encodeURIComponent(pr.id)}` : './project_manager.html'}" class="block py-3 first:pt-1 last:pb-1 hover:bg-[var(--content)]/45 -mx-2 px-2 rounded-lg transition-colors space-y-2">
                   <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2 min-w-0">
-                      <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:var(${pr.colorVar})"></span>
-                      <span class="font-semibold truncate text-[var(--foreground)]">${esc(pr.name)}</span>
+                      <span class="w-2 h-2 rounded-full shrink-0" style="background:var(${pr.colorVar})"></span>
+                      <span class="font-medium truncate text-[var(--foreground)]">${esc(pr.name)}</span>
                     </div>
-                    <span class="px-2 py-0.5 rounded-full bg-[var(--content)] text-[11px] text-[var(--muted-foreground)] shrink-0">${esc(pr.phaseLabel)}</span>
+                    <span class="text-[11px] text-[var(--muted-foreground)] shrink-0">${esc(pr.phaseLabel)}</span>
                   </div>
                   <div class="flex items-center gap-2.5">
                     <div class="flex-1 h-1.5 rounded-full bg-[var(--content)] overflow-hidden">
                       <div class="h-full rounded-full" style="width:${pr.pct}%;background:var(${pr.colorVar})"></div>
                     </div>
-                    <span class="mono-num font-semibold text-[11px] shrink-0">${pr.pct}%</span>
+                    <span class="mono-num text-[11px] text-[var(--muted-foreground)] shrink-0">${pr.pct}%</span>
                   </div>
                   <div class="flex items-center justify-between gap-2 text-[11px] text-[var(--muted-foreground)]">
-                    <span class="truncate">${pr.venue ? esc(pr.venue) : `${pr.papers} 篇文獻 · ${pr.paras} 個段落`}</span>
-                    ${pr.days !== null ? `<span class="mono-num shrink-0 ${pr.days < 0 ? 'text-[var(--destructive)] font-semibold' : pr.days <= 14 ? 'text-[var(--warning)] font-semibold' : ''}">${pr.days < 0 ? `逾期 ${Math.abs(pr.days)} 天` : `剩 ${pr.days} 天`}</span>` : ''}
+                    <span class="truncate">${pr.venue ? esc(pr.venue) : `${pr.papers} 篇文獻 · ${pr.paras} 段落`}</span>
+                    ${pr.days !== null ? `<span class="mono-num shrink-0 ${pr.days < 0 ? 'text-[var(--destructive)] font-medium' : pr.days <= 14 ? 'text-[var(--warning)] font-medium' : ''}">${pr.days < 0 ? `逾期 ${Math.abs(pr.days)} 天` : `剩 ${pr.days} 天`}</span>` : ''}
                   </div>
                 </a>
               `).join('')}
@@ -23880,140 +24097,114 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
           </div>
 
           \x3c!-- Actionable To-Do List --\x3e
-          <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 flex flex-col gap-3.5">
+          <div class="sf-card-surface rounded-2xl p-5 flex flex-col gap-3.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-2">
-                <h2 class="text-sm font-bold">待辦清單</h2>
-                <span class="px-2 py-0.5 rounded-full bg-[var(--content)] text-[var(--muted-foreground)] mono-num">${dash.todos.length}</span>
-                ${overdueCnt ? `<span class="px-2 py-0.5 rounded-full bg-[var(--content)] text-[var(--destructive)] text-[11px] font-semibold">逾期 ${overdueCnt}</span>` : ''}
+                <h2 class="text-sm font-semibold">待辦清單</h2>
+                <span class="text-[11px] text-[var(--muted-foreground)] mono-num">${dash.todos.length}</span>
+                ${overdueCnt ? `<span class="px-1.5 py-0.5 rounded bg-[var(--destructive)]/10 text-[var(--destructive)] text-[10px] font-medium">逾期 ${overdueCnt}</span>` : ''}
               </div>
               <div class="flex items-center gap-2 text-[11px] shrink-0">
-                <button id="hub-open-notes" type="button" class="px-2 py-0.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] text-[var(--foreground)]">📝 普通筆記</button>
-                <button id="hub-open-unified-todos" type="button" class="px-2 py-0.5 rounded-lg border border-[var(--primary)]/50 bg-[var(--content)] hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)] text-[var(--primary)] font-medium">⛶ 統一大視窗</button>
-                <a href="./project_manager.html" class="text-[var(--link)] hover:underline">路線圖 →</a>
+                <button id="hub-open-notes" type="button" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">筆記</button>
+                <span class="text-[var(--border)]">·</span>
+                <button id="hub-open-unified-todos" type="button" class="text-[var(--link)] hover:underline font-medium cursor-pointer">統一大視窗</button>
               </div>
             </div>
-            <div class="space-y-2 flex-1">
+            <div class="divide-y divide-[var(--border)]/70 flex-1">
               ${dash.todos.length ? dash.todos.slice(0, isSimple ? 4 : 6).map(td => `
-                <div class="p-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] flex items-start gap-2.5">
+                <div class="py-2.5 first:pt-1 last:pb-1 flex items-start gap-2.5">
                   ${td.unifiedId ? `
-                    <input type="checkbox" data-hub-done-unified="${esc(td.unifiedId)}" title="標記統一待辦為已完成" class="mt-0.5 accent-[var(--primary)] cursor-pointer shrink-0" />
+                    <input type="checkbox" data-hub-done-unified="${esc(td.unifiedId)}" title="標記為已完成" class="mt-0.5 accent-[var(--primary)] cursor-pointer shrink-0" />
                   ` : td.isPreview || !td.msId ? `<span class="mt-0.5 px-1.5 py-0.5 rounded bg-[var(--content)] text-[10px] text-[var(--muted-foreground)] shrink-0">${esc(td.kind || '待辦')}</span>` : `
                     <input type="checkbox" data-hub-done-topic="${esc(td.topicId)}" data-hub-done-ms="${esc(td.msId)}" title="標記為已完成" class="mt-0.5 accent-[var(--primary)] cursor-pointer shrink-0" />
                   `}
                   <div class="min-w-0 flex-1">
                     ${td.unifiedId
-                      ? `<button type="button" data-hub-open-unified="${esc(td.unifiedId)}" class="font-medium leading-snug hover:text-[var(--link)] block truncate text-left w-full">${esc(td.title)}</button>`
+                      ? `<button type="button" data-hub-open-unified="${esc(td.unifiedId)}" class="font-medium leading-snug hover:text-[var(--link)] block truncate text-left w-full cursor-pointer">${esc(td.title)}</button>`
                       : `<a href="${td.href || (td.topicId ? `./project_manager.html?topic=${encodeURIComponent(td.topicId)}` : './project_manager.html')}" class="font-medium leading-snug hover:text-[var(--link)] block truncate">${esc(td.title)}</a>`}
                     <div class="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-[var(--muted-foreground)]">
                       <span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full" style="background:var(${td.colorVar})"></span>${esc(td.topicName)}</span>
-                      ${(td.msId || td.unifiedId) && td.kind ? `<span>${esc(td.kind)}</span>` : ''}
-                      ${td.linkCount ? `<span class="text-[var(--link)] font-medium">🔗 ${td.linkCount}</span>` : ''}
-                      ${td.status === 'in_progress' ? `<span class="text-[var(--primary)] font-medium">進行中</span>` : ''}
-                      ${td.days !== null ? `<span class="mono-num ${td.days < 0 ? 'text-[var(--destructive)] font-semibold' : td.days <= 7 ? 'text-[var(--warning)] font-semibold' : ''}">${td.days < 0 ? `逾期 ${Math.abs(td.days)} 天` : `剩 ${td.days} 天 (${td.dueDate})`}</span>` : ''}
+                      ${td.linkCount ? `<span class="text-[var(--link)]">關聯 ${td.linkCount}</span>` : ''}
+                      ${td.status === 'in_progress' ? `<span class="text-[var(--primary)]">進行中</span>` : ''}
+                      ${td.days !== null ? `<span class="mono-num ${td.days < 0 ? 'text-[var(--destructive)] font-medium' : td.days <= 7 ? 'text-[var(--warning)] font-medium' : ''}">${td.days < 0 ? `逾期 ${Math.abs(td.days)} 天` : `剩 ${td.days} 天`}</span>` : ''}
                     </div>
                   </div>
                 </div>
-              `).join('') : `<div class="py-8 text-center text-[var(--muted-foreground)]">目前所有專案待辦皆已完成！</div>`}
+              `).join('') : `<div class="py-8 text-center text-[var(--muted-foreground)]">目前所有專案待辦皆已完成</div>`}
             </div>
-            <form id="hub-quick-todo-form" class="pt-2 border-t border-[var(--border)] flex flex-wrap sm:flex-nowrap gap-1.5">
-              <select id="hub-qt-topic" class="max-w-[116px] px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] text-[11px]">
-                <option value="__unified__">✅ 統一待辦</option>
+            <form id="hub-quick-todo-form" class="pt-2.5 border-t border-[var(--border)] flex flex-wrap sm:flex-nowrap gap-1.5">
+              <select id="hub-qt-topic" class="max-w-[106px] px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[11px]">
+                <option value="__unified__">統一待辦</option>
                 ${!dash.isPreview ? dash.projects.map(pr => `<option value="${esc(pr.id)}">${esc(pr.name.slice(0, 12))}</option>`).join('') : ''}
               </select>
-              <input id="hub-qt-title" type="text" required placeholder="快速新增待辦事項（自動同步日曆與統一中心）…" class="flex-1 min-w-[120px] px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] text-xs" />
-              <input id="hub-qt-date" type="date" value="${todayYmd()}" title="到期日（同步顯示於研究行程日曆）" class="w-[126px] px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] text-[11px] mono-num shrink-0" />
-              <button type="submit" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium shrink-0">+ 加入</button>
+              <input id="hub-qt-title" type="text" required placeholder="新增待辦（自動同步日曆）…" class="flex-1 min-w-[120px] px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs" />
+              <input id="hub-qt-date" type="date" value="${todayYmd()}" title="到期日" class="w-[122px] px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[11px] mono-num shrink-0" />
+              <button type="submit" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)] hover:border-[var(--primary)] font-medium shrink-0 transition-colors cursor-pointer">加入</button>
             </form>
           </div>
         </section>
 
-        \x3c!-- Main 2-Column Workspace: Left Vertical Workflow Roadmap + Right Direct Platform Cards (Always visible in both modes) --\x3e
+        \x3c!-- Main 2-Column Workspace: Left Vertical Workflow Roadmap + Right Direct Platform Cards --\x3e
         <div class="flex flex-col lg:flex-row items-start gap-6">
-          \x3c!-- Left Vertical Workflow Roadmap (Nodes + Directed Edges) --\x3e
-          <aside aria-label="博士研究工作流管線" class="w-full lg:w-[300px] xl:w-[320px] shrink-0 lg:sticky lg:top-14 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5">
-            <div class="flex items-start justify-between gap-2 pb-4 border-b border-[var(--border)]">
-              <div>
-                <h2 class="text-sm font-bold leading-snug">博士研究工作流管線</h2>
-                <p class="text-xs text-[var(--muted-foreground)] mt-0.5">點擊節點篩選對應平台</p>
-              </div>
-              ${selectedStage ? `<button id="clr-stage" class="text-xs text-[var(--link)] hover:underline shrink-0">全部</button>` : `<span class="text-xs text-[var(--muted-foreground)] mono-num shrink-0">${STAGES.length} 階段</span>`}
+          \x3c!-- Left Vertical Workflow Roadmap --\x3e
+          <aside aria-label="博士研究工作流管線" class="w-full lg:w-[272px] shrink-0 lg:sticky lg:top-16 sf-card-surface rounded-2xl p-4">
+            <div class="flex items-center justify-between gap-2 pb-3 border-b border-[var(--border)]">
+              <h2 class="text-sm font-semibold">博士研究工作流</h2>
+              ${selectedStage ? `<button id="clr-stage" class="text-xs text-[var(--link)] hover:underline shrink-0">全部</button>` : `<span class="text-[11px] text-[var(--muted-foreground)] mono-num shrink-0">${STAGES.length} 階段</span>`}
             </div>
 
-            <div class="mt-4 flex flex-col">
+            <div class="mt-3 space-y-1">
               ${STAGES.map((sg, i) => {
                 const cnt = registry.platforms.filter(p => p.stage === sg.id && p.status === 'live').length;
                 const active = selectedStage === sg.id;
-                const nextActive = i < STAGES.length - 1 && selectedStage === STAGES[i + 1].id;
-                const edgeHighlighted = active || nextActive;
                 const col = sg.colorVar || '--primary';
                 return `
-                  <button type="button" data-stage="${sg.id}" aria-pressed="${active ? 'true' : 'false'}" class="group w-full text-left flex items-center gap-3 p-3 rounded-xl border transition-all ${active ? 'border-[var(--primary)] bg-[var(--content)] shadow-sm' : 'border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)]'}">
-                    <div class="relative w-9 h-9 rounded-full flex items-center justify-center shrink-0 font-bold text-xs mono-num transition-transform group-hover:scale-105" style="${active
-                      ? `background:var(${col});color:var(--primary-foreground);box-shadow:0 0 0 3px color-mix(in srgb, var(${col}) 25%, transparent);`
-                      : `background:color-mix(in srgb, var(${col}) 16%, transparent);color:var(${col});border:1.5px solid color-mix(in srgb, var(${col}) 45%, transparent);`}">
-                      ${i + 1}
-                    </div>
+                  <button type="button" data-stage="${sg.id}" aria-pressed="${active ? 'true' : 'false'}" class="w-full text-left flex items-center gap-2.5 px-2.5 py-2 rounded-xl transition-colors cursor-pointer ${active ? 'bg-[var(--content)] font-semibold text-[var(--foreground)]' : 'hover:bg-[var(--content)]/65 text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}">
+                    <span class="w-6 h-6 rounded-full inline-flex items-center justify-center shrink-0 text-[11px] mono-num font-semibold" style="${active ? `background:var(${col});color:var(--primary-foreground);` : `background:var(--content);color:var(--muted-foreground);`}">${i + 1}</span>
                     <div class="min-w-0 flex-1">
-                      <div class="flex items-center justify-between gap-2">
-                        <span class="text-xs font-semibold truncate ${active ? 'text-[var(--foreground)]' : ''}">${esc(sg.label)}</span>
-                        <span class="text-[11px] mono-num shrink-0 ${cnt ? 'text-[var(--success)]' : 'text-[var(--muted-foreground)]'}">${cnt ? `${cnt} 連線` : '待新增'}</span>
-                      </div>
-                      <div class="text-xs text-[var(--muted-foreground)] truncate mt-0.5">${esc(sg.sub)}</div>
+                      <div class="text-xs truncate ${active ? 'text-[var(--foreground)]' : ''}">${esc(sg.label)}</div>
                     </div>
+                    <span class="text-[10px] mono-num shrink-0 text-[var(--muted-foreground)]">${cnt || ''}</span>
                   </button>
-                  ${i < STAGES.length - 1 ? `
-                    <div class="flex items-center gap-3 pl-3 py-0.5 select-none" aria-hidden="true">
-                      <div class="w-9 flex justify-center shrink-0">
-                        <svg width="16" height="28" viewBox="0 0 16 28" fill="none" class="overflow-visible">
-                          <line x1="8" y1="0" x2="8" y2="20" stroke="${edgeHighlighted ? 'var(--primary)' : 'var(--border)'}" stroke-width="${edgeHighlighted ? '2' : '1.5'}" stroke-linecap="round" />
-                          <polygon points="3.5,18.5 12.5,18.5 8,26.5" fill="${edgeHighlighted ? 'var(--primary)' : 'var(--muted-foreground)'}" opacity="${edgeHighlighted ? '1' : '0.65'}" />
-                        </svg>
-                      </div>
-                      <span class="text-xs ${edgeHighlighted ? 'text-[var(--foreground)] font-medium' : 'text-[var(--muted-foreground)]'}">${esc(sg.edgeLabel || '')}</span>
-                    </div>
-                  ` : ''}
                 `;
               }).join('')}
             </div>
 
             ${selectedStage ? `
-              <div class="mt-4 pt-3 border-t border-[var(--border)] flex items-center justify-between text-xs">
-                <span class="text-[var(--muted-foreground)]">已篩選：<strong class="text-[var(--foreground)]">${esc((STAGES.find(s => s.id === selectedStage) || {}).label || '')}</strong></span>
-                <button id="clr-stage-bottom" class="text-[var(--link)] hover:underline">重置</button>
+              <div class="mt-3 pt-2.5 border-t border-[var(--border)] flex items-center justify-between text-[11px]">
+                <span class="text-[var(--muted-foreground)] truncate">${esc((STAGES.find(s => s.id === selectedStage) || {}).label || '')}</span>
+                <button id="clr-stage-bottom" class="text-[var(--link)] hover:underline shrink-0">重置</button>
               </div>
-            ` : `
-              <div class="mt-4 pt-3 border-t border-[var(--border)] text-xs text-[var(--muted-foreground)]">
-                流程依序串聯各平台，資料透過共享鍵即時同步。
-              </div>
-            `}
+            ` : ''}
           </aside>
 
-          \x3c!-- Right Main Content: Direct Platform Cards (+ Filter & Changelog in Full Mode) --\x3e
-          <div class="flex-1 min-w-0 w-full space-y-5">
+          \x3c!-- Right Main Content: Direct Platform Cards --\x3e
+          <div class="flex-1 min-w-0 w-full space-y-4">
             ${isSimple ? `
               <div class="flex items-center justify-between text-xs">
-                <h2 class="text-sm font-bold">研究工作平台${selectedStage ? `（已篩選）` : ''}</h2>
-                <button id="hub-expand-full" type="button" class="text-[var(--link)] hover:underline">顯示 KPI、分類篩選與更新紀錄 →</button>
+                <h2 class="text-sm font-semibold">研究工作平台${selectedStage ? `（已篩選）` : ''}</h2>
+                <button id="hub-expand-full" type="button" class="text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">展開詳細模式 →</button>
               </div>
-              <section class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+              <section class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 ${shown.length ? shown.map(p => {
-                  const isLive = p.status === 'live';
-                  const metricTxt = !st.synced ? '' : p.metricKey === 'topics' ? `${st.topics} 專案 · ${st.papers} 文獻` : p.metricKey === 'papers' ? `${st.papers} 篇文獻 · ${st.shared} 共用` : p.metricKey === 'manuscripts' ? `${st.manuscripts || 1} 篇初稿 · ${st.draftSections || 5} 章節` : p.metricKey === 'paragraphs' ? `${st.paragraphs} 段落 · ${st.tags} 標籤` : p.metricKey === 'rebuttals' ? `${st.rebuttals} 意見 · ${st.pendingComments} 待回覆` : p.metricKey === 'analytics' ? '六維雷達 · 84天熱力' : '';
+                  const shortTitle = SHORT_PLATFORM_NAMES[p.id] || p.name.replace(/^ScholarFlow\s*/, '');
+                  const metricTxt = !st.synced ? '' : p.metricKey === 'topics' ? `${st.topics} 專案` : p.metricKey === 'papers' ? `${st.papers} 篇文獻` : p.metricKey === 'manuscripts' ? `${st.manuscripts || 1} 初稿` : p.metricKey === 'paragraphs' ? `${st.paragraphs} 段落` : p.metricKey === 'rebuttals' ? `${st.rebuttals} 意見` : '';
                   return `
-                    <a href="./${esc(p.file)}" class="card-hover bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 flex items-center gap-3.5">
-                      <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0" style="background:color-mix(in srgb, var(${p.colorVar || '--chart-1'}) 16%, transparent);color:var(${p.colorVar || '--chart-1'})">
-                        ${iconSvg(p.id)}
+                    <a href="./${esc(p.file)}" class="card-hover sf-card-surface rounded-xl px-4 py-3.5 flex items-center gap-3 group">
+                      <div class="w-9 h-9 rounded-lg bg-[var(--content)] text-[var(--foreground)] flex items-center justify-center shrink-0 group-hover:bg-[var(--primary)]/12 group-hover:text-[var(--primary)] transition-colors">
+                        ${sfSvg(p.icon || 'file', 17)}
                       </div>
                       <div class="min-w-0 flex-1">
-                        <div class="font-bold text-sm truncate">${esc(p.name.replace(/^ScholarFlow\s*/, ''))}</div>
+                        <div class="flex items-center gap-2">
+                          <span class="font-semibold text-[13px] text-[var(--foreground)] truncate">${esc(shortTitle)}</span>
+                          ${metricTxt ? `<span class="text-[11px] text-[var(--muted-foreground)] mono-num shrink-0">${esc(metricTxt)}</span>` : ''}
+                        </div>
                         <div class="text-[11px] text-[var(--muted-foreground)] truncate mt-0.5">${esc(p.subtitle)}</div>
-                        ${metricTxt ? `<div class="text-[11px] text-[var(--muted-foreground)] mono-num mt-1">${esc(metricTxt)}</div>` : ''}
                       </div>
-                      <span class="px-3 py-1 rounded-lg bg-[var(--content)] text-[var(--link)] text-xs font-medium shrink-0">${isLive ? '進入 →' : '預留'}</span>
+                      <span class="text-[var(--muted-foreground)] group-hover:text-[var(--foreground)] transition-colors text-xs shrink-0">→</span>
                     </a>
                   `;
-                }).join('') : `<div class="xl:col-span-2 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-10 text-center text-xs text-[var(--muted-foreground)]">查無符合條件的平台。</div>`}
+                }).join('') : `<div class="sm:col-span-2 sf-card-surface rounded-xl p-10 text-center text-xs text-[var(--muted-foreground)]">查無符合條件的平台</div>`}
               </section>
             ` : `
               <section class="flex flex-wrap items-center justify-between gap-2">
@@ -24915,6 +25106,23 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       } else if (d.type === 'sf-record-win' && d.title) {
         recordWin(d.winType || 'progress', d.title, d.detail || '');
         if (d.celebrate) triggerCelebration(d.title);
+      } else if (d.type === 'sf-insert-writing' && d.text) {
+        const sendToWriter = () => {
+          const rightPane = paneStates.right;
+          if (rightPane && rightPane.file === 'ai_writing_studio.html') {
+            rightPane.messageHandlers.forEach(fn => {
+              try { fn({ data: { type: 'sf-insert-text', text: d.text, label: d.label || '', citeKey: d.citeKey || '' } }); } catch (_) {}
+            });
+            toast('✨ 已插入右側 AI 寫作台！', 'success');
+          }
+        };
+        if (!splitOpen || paneStates.right?.file !== 'ai_writing_studio.html') {
+          if (!splitOpen) toggleSplitView();
+          hostNavigate('./ai_writing_studio.html', { pane: 'right' });
+          setTimeout(sendToWriter, 180);
+        } else {
+          sendToWriter();
+        }
       }
     }
 
@@ -25223,16 +25431,29 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
     let rightPlatformHref = './ai_writing_studio.html';
     let splitRightPct = 48;
 
+    let preSplitSbCollapsed = null;
+
     function applySplitLayout() {
       const divEl = document.getElementById('sf-split-divider');
       const rPane = document.getElementById('sf-right-pane');
       if (!divEl || !rPane) return;
-      if (splitOpen && activePlatformId !== 'hub') {
+      const isSplitActive = !!(splitOpen && activePlatformId !== 'hub');
+      const wasSplitActive = document.body.classList.contains('sf-split-active');
+      document.body.classList.toggle('sf-split-active', isSplitActive);
+      if (isSplitActive) {
+        if (!wasSplitActive) {
+          preSplitSbCollapsed = document.body.classList.contains('sf-sb-collapsed');
+          document.body.classList.add('sf-sb-collapsed');
+        }
         divEl.classList.remove('hidden');
         rPane.classList.remove('hidden');
         rPane.style.width = `${Math.max(25, Math.min(72, splitRightPct))}%`;
         renderRightPaneBar();
       } else {
+        if (wasSplitActive && preSplitSbCollapsed === false && safeGet(SB_COLLAPSE_KEY) !== '1') {
+          document.body.classList.remove('sf-sb-collapsed');
+        }
+        preSplitSbCollapsed = null;
         divEl.classList.add('hidden');
         rPane.classList.add('hidden');
       }
@@ -25529,10 +25750,199 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
 
     document.getElementById('sf-picker-backdrop')?.addEventListener('click', closePlatformPicker);
 
+    const SB_COLLAPSE_KEY = 'scholarflow_sb_collapsed_v1';
+    if (safeGet(SB_COLLAPSE_KEY) === '1') document.body.classList.add('sf-sb-collapsed');
+    document.getElementById('sf-mobile-sb-backdrop')?.addEventListener('click', () => {
+      document.body.classList.remove('sf-sb-mobile-open');
+      document.getElementById('sf-mobile-sb-backdrop')?.classList.add('hidden');
+    });
+
+    function sfSvg(name, size = 15) {
+      const attrs = `width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="shrink-0"`;
+      const paths = {
+        home: '<path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/>',
+        roadmap: '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 6H14a3 3 0 0 1 3 3v6.5"/>',
+        library: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
+        file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/>',
+        sketch: '<path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/>',
+        draft_architect: '<rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/>',
+        pen: '<path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>',
+        message: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+        analytics: '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>',
+        calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
+        notes: '<path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3z"/><path d="M15 3v6h6"/>',
+        inbox: '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+        timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5"/><path d="M10 2h4"/>',
+        bell: '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
+        sparkles: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/>',
+        search: '<circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
+        split: '<rect x="3" y="4" width="18" height="16" rx="2"/><line x1="12" y1="4" x2="12" y2="20"/>',
+        panel: '<rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/>',
+        sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>',
+        moon: '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',
+        undo: '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>',
+        redo: '<path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3L21 13"/>',
+        zen: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/>',
+        menu: '<line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/>',
+        back: '<polyline points="15 18 9 12 15 6"/>',
+        fwd: '<polyline points="9 18 15 12 9 6"/>'
+      };
+      return `<svg ${attrs}>${paths[name] || paths.file}</svg>`;
+    }
+
+    const SHORT_PLATFORM_NAMES = {
+      project_manager: '專案路線圖',
+      workbench: '文獻工作台',
+      pdf_reader: 'PDF 精讀',
+      sketch_board: '自由白板',
+      draft_architect: '初稿架構',
+      writer: 'AI 寫作台',
+      rebuttal_studio: '審稿回覆',
+      analytics_studio: '數據統計'
+    };
+
+    const PLATFORM_ICON_MAP = {
+      project_manager: 'roadmap',
+      workbench: 'library',
+      pdf_reader: 'file',
+      sketch_board: 'sketch',
+      draft_architect: 'draft_architect',
+      writer: 'pen',
+      rebuttal_studio: 'message',
+      analytics_studio: 'analytics'
+    };
+
+    function closeMobileSidebar() {
+      document.body.classList.remove('sf-sb-mobile-open');
+      document.getElementById('sf-mobile-sb-backdrop')?.classList.add('hidden');
+    }
+
+    function renderSidebar() {
+      const sb = document.getElementById('sf-sidebar');
+      if (!sb) return;
+
+      const sharedData = readSharedData();
+      const allTopics = Array.isArray(sharedData?.topics) ? sharedData.topics : [];
+      const focusTid = getFocusTopicId(sharedData);
+      const focusTopic = focusTid !== 'all' ? allTopics.find(t => t.id === focusTid) || null : null;
+      const livePlatforms = (registry.platforms || []).filter(p => p.status === 'live');
+      const todayStr = todayYmd();
+      const todayCalCount = collectCalendarEvents(sharedData).filter(ev => !ev.done && ev.date === todayStr).length;
+      const noteCntTop = loadUnifiedItems().filter(x => x.itemType === 'note' && x.status !== 'archived').length;
+      const prefs = loadNotifPrefs();
+      const notifs = collectUnifiedNotifications(sharedData, loadInbox(), loadBackupMeta(), prefs);
+      const showNotifCount = !isDeepWorkActive() && isInBatchWindow(prefs) && notifs.length > 0;
+      const undoOk = canGlobalUndo();
+      const redoOk = redoStack.length > 0;
+
+      const itemCls = active =>
+        'sf-sb-item w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs transition-colors cursor-pointer ' +
+        (active
+          ? 'bg-[var(--card)] text-[var(--foreground)] font-semibold border border-[var(--border)] shadow-[0_1px_2px_rgba(0,0,0,0.03)]'
+          : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--content)] border border-transparent');
+
+      sb.innerHTML = `
+        <div class="h-12 px-3 flex items-center justify-between gap-2 border-b border-[var(--border)] shrink-0">
+          <button id="sf-sb-brand" type="button" title="返回整合首頁" class="flex items-center gap-2 min-w-0 cursor-pointer">
+            <span class="w-6 h-6 rounded-md bg-[var(--foreground)] text-[var(--background)] inline-flex items-center justify-center font-serif-academic font-bold text-xs shrink-0">S</span>
+            <span class="sf-sb-label font-semibold text-[13px] tracking-tight text-[var(--foreground)] truncate">ScholarFlow</span>
+          </button>
+          <button id="sf-sb-collapse-btn" type="button" title="展開／收合側邊欄" class="hidden lg:inline-flex p-1 rounded-md text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--content)] cursor-pointer">${sfSvg('panel', 15)}</button>
+        </div>
+
+        <div class="flex-1 overflow-y-auto scrollbar-thin px-2 py-3 space-y-4">
+          <div class="space-y-0.5">
+            <button type="button" data-sb-nav="./scholar_hub.html" title="整合首頁" class="${itemCls(activePlatformId === 'hub')}">
+              ${sfSvg('home')}
+              <span class="sf-sb-label truncate">整合首頁</span>
+            </button>
+          </div>
+
+          <div class="space-y-0.5">
+            <div class="sf-sb-section px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--muted-foreground)]/80">研究平台</div>
+            ${livePlatforms.map(p => {
+              const label = SHORT_PLATFORM_NAMES[p.id] || String(p.name || p.id).replace(/^ScholarFlow\s*/, '').slice(0, 8);
+              const active = activePlatformId === p.id;
+              return `
+                <button type="button" data-sb-nav="./${esc(p.file)}" title="${esc(p.name)}" class="${itemCls(active)}">
+                  ${sfSvg(PLATFORM_ICON_MAP[p.id] || p.icon || 'file')}
+                  <span class="sf-sb-label truncate">${esc(label)}</span>
+                </button>`;
+            }).join('')}
+          </div>
+
+          <div class="space-y-0.5">
+            <div class="sf-sb-section px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--muted-foreground)]/80">工作工具</div>
+            <button id="sf-cal-btn" type="button" title="研究行程日曆 (Ctrl/Cmd + Shift + C)" class="${itemCls(false)}">
+              ${sfSvg('calendar')}
+              <span class="sf-sb-label truncate flex-1 text-left">行程日曆</span>
+              ${todayCalCount ? `<span class="sf-sb-label mono-num text-[10px] px-1.5 py-0.2 rounded-full bg-[var(--content)] text-[var(--foreground)]">${todayCalCount}</span>` : ''}
+            </button>
+            <button id="sf-notes-btn" type="button" title="統一筆記、待辦與收件匣中心" class="${itemCls(false)}">
+              ${sfSvg('notes')}
+              <span class="sf-sb-label truncate flex-1 text-left">筆記與待辦</span>
+              ${noteCntTop ? `<span class="sf-sb-label mono-num text-[10px] px-1.5 py-0.2 rounded-full bg-[var(--content)] text-[var(--muted-foreground)]">${noteCntTop}</span>` : ''}
+            </button>
+            <button id="sf-focus-btn" type="button" title="深度工作番茄鐘" class="${itemCls(deepWorkState.active)}">
+              ${sfSvg('timer')}
+              <span class="sf-sb-label truncate flex-1 text-left ${deepWorkState.active ? 'text-[var(--success)] mono-num' : ''}">${deepWorkState.active ? `${deepWorkState.paused ? '暫停' : '專注'} ${formatTimerSec(deepWorkState.remainSec)}` : '番茄鐘'}</span>
+            </button>
+            <button id="sf-notif-btn" type="button" title="統一提醒中心" class="${itemCls(false)}">
+              ${sfSvg('bell')}
+              <span class="sf-sb-label truncate flex-1 text-left">提醒中心</span>
+              ${showNotifCount ? `<span class="sf-sb-label mono-num text-[10px] px-1.5 rounded-full bg-[var(--warning)]/20 text-[var(--warning)] font-semibold">${notifs.length}</span>` : ''}
+            </button>
+          </div>
+        </div>
+
+        <div class="p-2 border-t border-[var(--border)] space-y-2 shrink-0">
+          ${allTopics.length ? `
+            <div class="sf-sb-footer-extra px-0.5">
+              <select id="sf-focus-topic-sel" title="鎖定單一研究專案以減少切換干擾" class="w-full px-2 py-1.5 rounded-lg border text-[11px] cursor-pointer transition-colors ${focusTopic ? 'border-[var(--primary)] bg-[var(--primary)]/10 text-[var(--link)] font-medium' : 'border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}">
+                <option value="all"${!focusTopic ? ' selected' : ''}>全部研究專案</option>
+                ${allTopics.map(t => `<option value="${esc(t.id)}"${focusTid === t.id ? ' selected' : ''}>${esc(t.name.slice(0, 14))}</option>`).join('')}
+              </select>
+            </div>
+          ` : ''}
+          <div class="flex items-center justify-between gap-1 px-0.5">
+            <div class="sf-sb-footer-extra inline-flex items-center gap-0.5">
+              <button id="sf-undo-btn" type="button" ${undoOk ? '' : 'disabled'} title="撤回 (Ctrl/Cmd + Z)" class="p-1.5 rounded-md hover:bg-[var(--content)] ${undoOk ? 'text-[var(--foreground)] cursor-pointer' : 'text-[var(--muted-foreground)] opacity-35 cursor-not-allowed'}">${sfSvg('undo', 14)}</button>
+              <button id="sf-redo-btn" type="button" ${redoOk ? '' : 'disabled'} title="重做 (Ctrl/Cmd + Y)" class="p-1.5 rounded-md hover:bg-[var(--content)] ${redoOk ? 'text-[var(--foreground)] cursor-pointer' : 'text-[var(--muted-foreground)] opacity-35 cursor-not-allowed'}">${sfSvg('redo', 14)}</button>
+              <button id="sf-help-btn" type="button" title="快捷鍵總覽 (?)" class="px-1.5 py-1 rounded-md text-[11px] mono-num text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--content)] cursor-pointer">?</button>
+            </div>
+            <button id="sf-theme-btn" type="button" title="切換亮色／暗色模式" class="p-1.5 rounded-md text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--content)] cursor-pointer ml-auto">${sfSvg(getCurrentTheme() === 'dark' ? 'sun' : 'moon', 14)}</button>
+          </div>
+        </div>
+      `;
+
+      sb.querySelector('#sf-sb-brand')?.addEventListener('click', () => { closeMobileSidebar(); hostNavigate('./scholar_hub.html'); });
+      sb.querySelector('#sf-sb-collapse-btn')?.addEventListener('click', () => {
+        const collapsed = document.body.classList.toggle('sf-sb-collapsed');
+        safeSet(SB_COLLAPSE_KEY, collapsed ? '1' : '0');
+      });
+      sb.querySelectorAll('[data-sb-nav]').forEach(btn => btn.addEventListener('click', () => {
+        closeMobileSidebar();
+        hostNavigate(btn.getAttribute('data-sb-nav'));
+      }));
+      sb.querySelector('#sf-cal-btn')?.addEventListener('click', () => { closeMobileSidebar(); openGlobalCalendarModal(); });
+      sb.querySelector('#sf-notes-btn')?.addEventListener('click', () => { closeMobileSidebar(); openUnifiedHubModal({ tab: 'note' }); });
+      sb.querySelector('#sf-focus-btn')?.addEventListener('click', () => { closeMobileSidebar(); openDeepWorkModal(); });
+      sb.querySelector('#sf-notif-btn')?.addEventListener('click', () => { closeMobileSidebar(); openNotificationsModal(); });
+      sb.querySelector('#sf-focus-topic-sel')?.addEventListener('change', e => setFocusTopicId(e.target.value));
+      sb.querySelector('#sf-undo-btn')?.addEventListener('click', performGlobalUndo);
+      sb.querySelector('#sf-redo-btn')?.addEventListener('click', performGlobalRedo);
+      sb.querySelector('#sf-help-btn')?.addEventListener('click', openShortcutsModal);
+      sb.querySelector('#sf-theme-btn')?.addEventListener('click', () => {
+        applyHubTheme(getCurrentTheme() === 'dark' ? 'light' : 'dark', true);
+      });
+    }
+
     function renderTopSwitcher() {
+      renderSidebar();
       const bar = document.getElementById('sf-switcher');
       if (!bar) return;
       bar.innerHTML = '';
+      document.body.classList.toggle('sf-zen-active', !!zenMode);
 
       const sharedData = readSharedData();
       const allTopics = Array.isArray(sharedData?.topics) ? sharedData.topics : [];
@@ -25542,343 +25952,181 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       // Zen Mode: Ultra-minimal distraction-free top bar
       if (zenMode) {
         const badge = document.createElement('span');
-        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--success)]/15 text-[var(--success)] font-semibold shrink-0';
-        badge.textContent = '🧘 專注模式';
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--success)]/12 text-[var(--success)] font-medium shrink-0';
+        badge.innerHTML = `${sfSvg('zen', 13)}<span>專注模式</span>`;
         bar.appendChild(badge);
 
         const ctxLabel = document.createElement('span');
         ctxLabel.className = 'text-[var(--foreground)] font-medium truncate max-w-[40vw]';
         ctxLabel.textContent = deepWorkState.active
           ? deepWorkState.taskTitle
-          : (focusTopic ? `聚焦專案：${focusTopic.name}` : '低干擾專注工作區');
+          : (focusTopic ? focusTopic.name : '低干擾專注工作區');
         bar.appendChild(ctxLabel);
 
         const right = document.createElement('div');
         right.className = 'ml-auto flex items-center gap-1.5 shrink-0';
-
         if (deepWorkState.active) {
           const timerBtn = document.createElement('button');
           timerBtn.type = 'button';
           timerBtn.id = 'sf-zen-timer';
-          timerBtn.title = '點擊管理計時或暫停';
-          timerBtn.className = 'px-2.5 py-1 rounded-md border border-[var(--success)] bg-[var(--card)] text-[var(--success)] font-semibold mono-num cursor-pointer';
+          timerBtn.className = 'px-2.5 py-1 rounded-lg border border-[var(--success)]/50 bg-[var(--card)] text-[var(--success)] font-semibold mono-num cursor-pointer';
           timerBtn.textContent = `${deepWorkState.paused ? '⏸' : '●'} ${formatTimerSec(deepWorkState.remainSec)}`;
           timerBtn.addEventListener('click', openDeepWorkModal);
           right.appendChild(timerBtn);
         } else {
           const quickPomo = document.createElement('button');
           quickPomo.type = 'button';
-          quickPomo.className = 'px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer';
-          quickPomo.textContent = '🍅 25m 計時';
+          quickPomo.className = 'px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer';
+          quickPomo.textContent = '25m 計時';
           quickPomo.addEventListener('click', () => startDeepWork(25, focusTopic ? focusTopic.name : '深度專注時段', { zen: true }));
           right.appendChild(quickPomo);
         }
-
-        const parkBtn = document.createElement('button');
-        parkBtn.type = 'button';
-        parkBtn.id = 'sf-zen-handoff';
-        parkBtn.title = '花 15 秒寫下停車便條，方便下次無縫接續';
-        parkBtn.className = 'px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer';
-        parkBtn.textContent = '🅿️ 停車便條';
-        parkBtn.addEventListener('click', () => openResumeNoteModal());
-        right.appendChild(parkBtn);
-
         const exitBtn = document.createElement('button');
         exitBtn.type = 'button';
         exitBtn.id = 'sf-zen-exit';
-        exitBtn.title = '退出 Zen 極簡專注模式 (Esc 或 Ctrl/Cmd + Shift + F)';
-        exitBtn.className = 'px-2.5 py-1 rounded-md bg-[var(--foreground)] text-[var(--background)] font-medium cursor-pointer';
-        exitBtn.textContent = '✕ 離開專注';
+        exitBtn.className = 'px-2.5 py-1 rounded-lg bg-[var(--foreground)] text-[var(--background)] font-medium cursor-pointer';
+        exitBtn.textContent = '離開專注';
         exitBtn.addEventListener('click', () => toggleZenMode(false));
         right.appendChild(exitBtn);
-
         bar.appendChild(right);
         return;
       }
 
-      const brand = document.createElement('button');
-      brand.type = 'button';
-      brand.textContent = 'ScholarFlow';
-      brand.title = '返回整合首頁 (Hub)';
-      brand.className = 'font-bold text-[var(--foreground)] hover:text-[var(--primary)] pr-2.5 mr-1 border-r border-[var(--border)] shrink-0 cursor-pointer transition-colors';
-      brand.addEventListener('click', () => { closePlatformPicker(); hostNavigate('./scholar_hub.html'); });
-      bar.appendChild(brand);
+      // Mobile Sidebar Drawer Trigger
+      const mobBtn = document.createElement('button');
+      mobBtn.type = 'button';
+      mobBtn.className = 'lg:hidden p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--content)] cursor-pointer';
+      mobBtn.innerHTML = sfSvg('menu', 16);
+      mobBtn.addEventListener('click', () => {
+        document.body.classList.add('sf-sb-mobile-open');
+        document.getElementById('sf-mobile-sb-backdrop')?.classList.remove('hidden');
+      });
+      bar.appendChild(mobBtn);
 
+      // Subtle Back / Forward arrows
+      const backOk = canNavBack();
+      const fwdOk = canNavForward();
+      const navGrp = document.createElement('div');
+      navGrp.className = 'inline-flex items-center gap-0.5 shrink-0';
+      const navBackBtn = document.createElement('button');
+      navBackBtn.type = 'button'; navBackBtn.id = 'sf-nav-back'; navBackBtn.disabled = !backOk;
+      navBackBtn.title = '前一頁 (Alt + ←)';
+      navBackBtn.className = 'p-1 rounded-md transition-colors ' + (backOk ? 'text-[var(--foreground)] hover:bg-[var(--content)] cursor-pointer' : 'text-[var(--muted-foreground)] opacity-30 cursor-not-allowed');
+      navBackBtn.innerHTML = sfSvg('back', 14);
+      navBackBtn.addEventListener('click', navGoBack);
+      const navFwdBtn = document.createElement('button');
+      navFwdBtn.type = 'button'; navFwdBtn.id = 'sf-nav-forward'; navFwdBtn.disabled = !fwdOk;
+      navFwdBtn.title = '後一頁 (Alt + →)';
+      navFwdBtn.className = 'p-1 rounded-md transition-colors ' + (fwdOk ? 'text-[var(--foreground)] hover:bg-[var(--content)] cursor-pointer' : 'text-[var(--muted-foreground)] opacity-30 cursor-not-allowed');
+      navFwdBtn.innerHTML = sfSvg('fwd', 14);
+      navFwdBtn.addEventListener('click', navGoForward);
+      navGrp.append(navBackBtn, navFwdBtn);
+      bar.appendChild(navGrp);
+
+      // Current Page Breadcrumb / Quick Platform Picker
       const curPf = (registry.platforms || []).find(p => p.id === activePlatformId);
       const curLabel = activePlatformId === 'hub'
         ? '整合首頁'
-        : String(curPf?.name || activePlatformId).replace(/^ScholarFlow\s*/, '').slice(0, 14);
-
+        : (SHORT_PLATFORM_NAMES[activePlatformId] || String(curPf?.name || activePlatformId).replace(/^ScholarFlow\s*/, '').slice(0, 12));
       const launcherBtn = document.createElement('button');
       launcherBtn.type = 'button';
       launcherBtn.id = 'sf-launcher-btn';
       launcherBtn.setAttribute('aria-haspopup', 'dialog');
       launcherBtn.setAttribute('aria-expanded', platformPickerOpen ? 'true' : 'false');
-      launcherBtn.title = '點擊圖示選擇並切換研究工作平台';
-      launcherBtn.className = 'inline-flex items-center gap-2 px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] text-[var(--foreground)] font-medium shrink-0 cursor-pointer transition-colors';
-      launcherBtn.innerHTML = `<span class="text-[var(--primary)] inline-flex items-center">${iconSvg('launcher')}</span><span>${esc(curLabel)}</span><span class="text-[var(--muted-foreground)] text-[10px]">▾</span>`;
-      launcherBtn.addEventListener('click', e => {
-        e.stopPropagation();
-        togglePlatformPicker();
-      });
+      launcherBtn.title = '快速切換工作平台';
+      launcherBtn.className = 'inline-flex items-center gap-1.5 px-2 py-1 rounded-lg hover:bg-[var(--content)] text-[var(--foreground)] font-medium shrink-0 cursor-pointer transition-colors';
+      launcherBtn.innerHTML = `<span>${esc(curLabel)}</span><span class="text-[var(--muted-foreground)] text-[10px]">▾</span>`;
+      launcherBtn.addEventListener('click', e => { e.stopPropagation(); togglePlatformPicker(); });
       bar.appendChild(launcherBtn);
 
-      // Global Project Focus Scope Selector (Lock to a single project to hide noise)
-      if (allTopics.length) {
-        const scopeSel = document.createElement('select');
-        scopeSel.id = 'sf-focus-topic-sel';
-        scopeSel.title = '全域鎖定單一研究專案：首頁焦點、待辦、日曆與 AI 對話僅顯示該專案，減少切換干擾';
-        scopeSel.className = 'px-2 py-1 rounded-md border text-xs max-w-[145px] shrink-0 cursor-pointer transition-colors ' + (focusTopic
-          ? 'border-[var(--primary)] bg-[var(--primary)]/12 text-[var(--link)] font-semibold'
-          : 'border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-[var(--primary)]');
-        scopeSel.innerHTML = `<option value="all"${!focusTopic ? ' selected' : ''}>🎯 全部專案</option>` +
-          allTopics.map(t => `<option value="${esc(t.id)}"${focusTid === t.id ? ' selected' : ''}>🎯 ${esc(t.name.slice(0, 14))}</option>`).join('');
-        scopeSel.addEventListener('change', () => setFocusTopicId(scopeSel.value));
-        bar.appendChild(scopeSel);
-      }
+      // Right Clean Action Group (Only 5 essential controls)
+      const right = document.createElement('div');
+      right.className = 'ml-auto flex items-center gap-1.5 shrink-0';
 
-      // Segmented Navigation Group: Back / Forward / Refresh
-      const navGroup = document.createElement('div');
-      navGroup.className = 'inline-flex items-center rounded-md border border-[var(--border)] bg-[var(--card)] overflow-hidden shrink-0';
-      navGroup.setAttribute('role', 'group');
-      navGroup.setAttribute('aria-label', '頁面導覽');
+      // 1. Command Search Bar
+      const cmdBtn = document.createElement('button');
+      cmdBtn.type = 'button'; cmdBtn.id = 'sf-cmdk-btn';
+      cmdBtn.title = '跨平台全域搜尋與指令 (Ctrl/Cmd + K)';
+      cmdBtn.className = 'inline-flex items-center gap-2 px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--content)]/70 hover:bg-[var(--content)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer transition-colors';
+      cmdBtn.innerHTML = `${sfSvg('search', 13)}<span class="hidden sm:inline">搜尋…</span><kbd class="hidden md:inline text-[10px] mono-num opacity-75 px-1 rounded bg-[var(--card)] border border-[var(--border)]">⌘K</kbd>`;
+      cmdBtn.addEventListener('click', openCmdK);
+      right.appendChild(cmdBtn);
 
-      const backOk = canNavBack();
-      const prevEntry = backOk ? navHistory[navCursor - 1] : null;
-      const navBackBtn = document.createElement('button');
-      navBackBtn.type = 'button';
-      navBackBtn.id = 'sf-nav-back';
-      navBackBtn.disabled = !backOk;
-      navBackBtn.title = backOk ? `前一頁：${prevEntry.label} (Alt + ←)` : '前一頁（目前沒有更早的頁面）';
-      navBackBtn.className = 'px-2 py-1 text-xs border-r border-[var(--border)] transition-colors ' + (backOk
-        ? 'text-[var(--foreground)] hover:bg-[var(--content)] cursor-pointer'
-        : 'text-[var(--muted-foreground)] opacity-40 cursor-not-allowed');
-      navBackBtn.textContent = '←';
-      navBackBtn.addEventListener('click', navGoBack);
-      navGroup.appendChild(navBackBtn);
-
-      const fwdOk = canNavForward();
-      const nextEntry = fwdOk ? navHistory[navCursor + 1] : null;
-      const navFwdBtn = document.createElement('button');
-      navFwdBtn.type = 'button';
-      navFwdBtn.id = 'sf-nav-forward';
-      navFwdBtn.disabled = !fwdOk;
-      navFwdBtn.title = fwdOk ? `後一頁：${nextEntry.label} (Alt + →)` : '後一頁（目前已在最新頁）';
-      navFwdBtn.className = 'px-2 py-1 text-xs border-r border-[var(--border)] transition-colors ' + (fwdOk
-        ? 'text-[var(--foreground)] hover:bg-[var(--content)] cursor-pointer'
-        : 'text-[var(--muted-foreground)] opacity-40 cursor-not-allowed');
-      navFwdBtn.textContent = '→';
-      navFwdBtn.addEventListener('click', navGoForward);
-      navGroup.appendChild(navFwdBtn);
-
-      const refreshBtn = document.createElement('button');
-      refreshBtn.type = 'button';
-      refreshBtn.id = 'sf-nav-refresh';
-      refreshBtn.title = '重新整理並同步目前頁面資料';
-      refreshBtn.className = 'px-2 py-1 text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--content)] cursor-pointer transition-colors';
-      refreshBtn.textContent = '↻';
-      refreshBtn.addEventListener('click', navRefreshCurrent);
-      navGroup.appendChild(refreshBtn);
-
-      bar.appendChild(navGroup);
-
-      // Segmented Edit-History Group: Undo / Redo / History Log
-      const histGroup = document.createElement('div');
-      histGroup.className = 'inline-flex items-center rounded-md border border-[var(--border)] bg-[var(--card)] overflow-hidden shrink-0';
-      histGroup.setAttribute('role', 'group');
-      histGroup.setAttribute('aria-label', '撤回與重做');
-
-      const undoOk = canGlobalUndo();
-      const undoLabel = getNextUndoLabel();
-      const undoBtn = document.createElement('button');
-      undoBtn.type = 'button';
-      undoBtn.id = 'sf-undo-btn';
-      undoBtn.disabled = !undoOk;
-      undoBtn.title = undoOk ? `撤回上一步：${undoLabel || '恢復先前資料'} (Ctrl/Cmd + Z)` : '撤回（目前無可撤回的變更）';
-      undoBtn.className = 'px-2 py-1 text-xs border-r border-[var(--border)] transition-colors inline-flex items-center gap-1 ' + (undoOk
-        ? 'text-[var(--foreground)] hover:bg-[var(--content)] cursor-pointer'
-        : 'text-[var(--muted-foreground)] opacity-40 cursor-not-allowed');
-      undoBtn.innerHTML = `<span>↶</span><span class="hidden sm:inline">撤回</span>${undoStack.length > 1 ? `<span class="mono-num text-[10px] text-[var(--muted-foreground)]">${undoStack.length}</span>` : ''}`;
-      undoBtn.addEventListener('click', performGlobalUndo);
-      histGroup.appendChild(undoBtn);
-
-      const redoOk = redoStack.length > 0;
-      const redoLabel = redoOk ? redoStack[redoStack.length - 1].summary : '';
-      const redoBtn = document.createElement('button');
-      redoBtn.type = 'button';
-      redoBtn.id = 'sf-redo-btn';
-      redoBtn.disabled = !redoOk;
-      redoBtn.title = redoOk ? `重做：${redoLabel || '恢復已撤回的變更'} (Ctrl/Cmd + Y)` : '重做（目前無可重做的步驟）';
-      redoBtn.className = 'px-2 py-1 text-xs border-r border-[var(--border)] transition-colors inline-flex items-center gap-1 ' + (redoOk
-        ? 'text-[var(--foreground)] hover:bg-[var(--content)] cursor-pointer'
-        : 'text-[var(--muted-foreground)] opacity-40 cursor-not-allowed');
-      redoBtn.innerHTML = `<span>↷</span><span class="hidden md:inline">重做</span>`;
-      redoBtn.addEventListener('click', performGlobalRedo);
-      histGroup.appendChild(redoBtn);
-
-      const logBtn = document.createElement('button');
-      logBtn.type = 'button';
-      logBtn.id = 'sf-history-btn';
-      logBtn.title = '檢視完整活動紀錄與多版本快照復原 (Ctrl/Cmd + Shift + Z)';
-      logBtn.className = 'px-2 py-1 text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--content)] cursor-pointer transition-colors';
-      logBtn.textContent = '🕒';
-      logBtn.addEventListener('click', openActivityUndoModal);
-      histGroup.appendChild(logBtn);
-
-      bar.appendChild(histGroup);
-
-      // Scroll to Top quick button
-      const topBtn = document.createElement('button');
-      topBtn.type = 'button';
-      topBtn.id = 'sf-top-btn';
-      topBtn.title = '快速回到頁面頂部';
-      topBtn.className = 'px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-[var(--primary)] shrink-0 cursor-pointer transition-colors';
-      topBtn.textContent = '↑';
-      topBtn.addEventListener('click', scrollCurrentToTop);
-      bar.appendChild(topBtn);
-
-      // Dual-Pane Split-Screen Toggle Button
-      const splitBtn = document.createElement('button');
-      splitBtn.type = 'button';
-      splitBtn.id = 'sf-split-btn';
-      splitBtn.title = splitOpen ? '關閉雙欄並排模式 (Ctrl/Cmd + Shift + S)' : '開啟雙欄並排模式（例如左欄 PDF／研究專案＋右欄 AI 寫作台／畫板，即時雙向同步）(Ctrl/Cmd + Shift + S)';
-      splitBtn.className = 'px-2.5 py-1 rounded-md border text-xs shrink-0 cursor-pointer transition-colors ' + (splitOpen
-        ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold'
-        : 'border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-[var(--primary)]');
-      splitBtn.textContent = splitOpen ? '◫ 雙欄中' : '◫ 雙欄';
-      splitBtn.addEventListener('click', toggleSplitView);
-      bar.appendChild(splitBtn);
-
-      if (activePlatformId !== 'hub') {
-        const backBtn = document.createElement('button');
-        backBtn.type = 'button';
-        backBtn.id = 'sf-home-btn';
-        backBtn.title = '返回整合首頁（今日焦點）';
-        backBtn.className = 'px-2 py-1 rounded-md text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--card)] border border-transparent hover:border-[var(--border)] shrink-0 cursor-pointer transition-colors';
-        backBtn.textContent = '🏠 首頁';
-        backBtn.addEventListener('click', () => { closePlatformPicker(); hostNavigate('./scholar_hub.html'); });
-        bar.appendChild(backBtn);
-      }
-
-      // Live Cross-Platform Sync Indicator Pill
-      const syncPill = document.createElement('button');
-      syncPill.type = 'button';
-      syncPill.id = 'sf-sync-pill';
-      syncPill.title = '全站跨平台即時雙向同步運作中（點擊檢視備份與單檔匯出）';
-      syncPill.className = 'ml-auto inline-flex items-center gap-1.5 px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[11px] text-[var(--muted-foreground)] hover:border-[var(--primary)] shrink-0 cursor-pointer transition-colors';
-      syncPill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-[var(--success)]"></span><span class="hidden xl:inline">即時同步</span>`;
-      syncPill.addEventListener('click', () => openDataBackupModal('json'));
-      bar.appendChild(syncPill);
-
-      const todayStr = todayYmd();
-      const todayCalCount = collectCalendarEvents(readSharedData()).filter(ev => !ev.done && ev.date === todayStr).length;
-      const calBtn = document.createElement('button');
-      calBtn.type = 'button';
-      calBtn.id = 'sf-cal-btn';
-      calBtn.title = '跨平台研究行程日曆 — 查看與新增待辦、截稿日與自訂事件 (Ctrl/Cmd + Shift + C)';
-      calBtn.className = 'px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-[var(--primary)] shrink-0 cursor-pointer transition-colors';
-      calBtn.textContent = todayCalCount ? `📅 日曆 (${todayCalCount})` : '📅 日曆';
-      calBtn.addEventListener('click', openGlobalCalendarModal);
-      bar.appendChild(calBtn);
-
-      const noteCntTop = loadUnifiedItems().filter(x => x.itemType === 'note' && x.status !== 'archived').length;
-      const notesBtn = document.createElement('button');
-      notesBtn.type = 'button';
-      notesBtn.id = 'sf-notes-btn';
-      notesBtn.title = '統一普通筆記、待辦與收件匣中心（雙向互通連結）';
-      notesBtn.className = 'px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-[var(--primary)] shrink-0 cursor-pointer transition-colors';
-      notesBtn.textContent = noteCntTop ? `📝 筆記 (${noteCntTop})` : '📝 筆記';
-      notesBtn.addEventListener('click', () => openUnifiedHubModal({ tab: 'note' }));
-      bar.appendChild(notesBtn);
-
+      // 2. Quick Capture Inbox
       const pendingInbox = loadInbox().filter(x => !x.processed).length;
       const inboxBtn = document.createElement('button');
-      inboxBtn.type = 'button';
-      inboxBtn.id = 'sf-inbox-btn';
-      inboxBtn.title = '全域快速收件匣 — 靈感、DOI、待辦與筆記秒收 (Ctrl/Cmd + Shift + Space)';
-      inboxBtn.className = 'px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-[var(--primary)] shrink-0 cursor-pointer transition-colors';
-      inboxBtn.textContent = pendingInbox ? `⚡ 收件匣 (${pendingInbox})` : '⚡ 收件匣';
+      inboxBtn.type = 'button'; inboxBtn.id = 'sf-inbox-btn';
+      inboxBtn.title = '快速收件匣 (Ctrl/Cmd + Shift + Space)';
+      inboxBtn.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--content)] text-[var(--foreground)] cursor-pointer transition-colors';
+      inboxBtn.innerHTML = `${sfSvg('inbox', 13)}<span class="hidden md:inline">速記</span>${pendingInbox ? `<span class="mono-num text-[10px] font-semibold text-[var(--primary)]">${pendingInbox}</span>` : ''}`;
       inboxBtn.addEventListener('click', openQuickCaptureModal);
-      bar.appendChild(inboxBtn);
+      right.appendChild(inboxBtn);
 
-      const focusBtn = document.createElement('button');
-      focusBtn.type = 'button';
-      focusBtn.id = 'sf-focus-btn';
-      focusBtn.title = deepWorkState.active ? '檢視或控制深度工作時段' : '開啟深度工作番茄鐘（期間自動靜音提醒）';
-      focusBtn.className = deepWorkState.active
-        ? 'px-2.5 py-1 rounded-md border border-[var(--success)] bg-[var(--card)] text-[var(--success)] font-semibold mono-num shrink-0 cursor-pointer'
-        : 'px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-[var(--primary)] shrink-0 cursor-pointer';
-      focusBtn.textContent = deepWorkState.active
-        ? `${deepWorkState.paused ? '⏸' : '●'} ${formatTimerSec(deepWorkState.remainSec)}`
-        : '🍅 專注';
-      focusBtn.addEventListener('click', openDeepWorkModal);
-      bar.appendChild(focusBtn);
+      // 3. Dual-Pane Split View (plus "邊讀邊寫" quick preset when in Reader!)
+      if (activePlatformId === 'pdf_reader' && !splitOpen) {
+        const rwBtn = document.createElement('button');
+        rwBtn.type = 'button';
+        rwBtn.id = 'sf-read-write-btn';
+        rwBtn.title = '左欄 AI 精讀 ＋ 右欄 AI 寫作台並排聯動';
+        rwBtn.className = 'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--content)] text-[var(--foreground)] cursor-pointer transition-colors';
+        rwBtn.innerHTML = `${sfSvg('split', 13)}<span>邊讀邊寫</span>`;
+        rwBtn.addEventListener('click', () => {
+          toggleSplitView();
+          hostNavigate('./ai_writing_studio.html', { pane: 'right' });
+        });
+        right.appendChild(rwBtn);
+      }
+      const splitBtn = document.createElement('button');
+      splitBtn.type = 'button'; splitBtn.id = 'sf-split-btn';
+      splitBtn.title = splitOpen ? '關閉雙欄模式 (Ctrl/Cmd + Shift + S)' : '開啟雙欄並排模式 (Ctrl/Cmd + Shift + S)';
+      splitBtn.className = 'inline-flex items-center gap-1 px-2 py-1 rounded-lg border cursor-pointer transition-colors ' + (splitOpen
+        ? 'border-[var(--primary)] bg-[var(--primary)]/12 text-[var(--link)] font-medium'
+        : 'border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--content)]');
+      splitBtn.innerHTML = `${sfSvg('split', 13)}<span class="hidden lg:inline">${splitOpen ? '雙欄中' : '雙欄'}</span>`;
+      splitBtn.addEventListener('click', toggleSplitView);
+      right.appendChild(splitBtn);
 
+      // 4. Unified Backend / Sync Status Slot (Single status dot — no duplicate green pills!)
+      const beSlot = document.createElement('div');
+      beSlot.id = 'sf-backend-slot';
+      beSlot.className = 'inline-flex items-center shrink-0';
+      if (window.SFBackend && typeof window.SFBackend.isConnected === 'function') {
+        const beBtn = document.createElement('button');
+        beBtn.id = 'sf-backend-pill-hub';
+        beBtn.type = 'button';
+        beBtn.className = 'sf-backend-pill px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--card)] text-[11px] text-[var(--foreground)] hover:border-[var(--primary)] inline-flex items-center gap-1.5 transition-colors cursor-pointer';
+        const isConn = window.SFBackend.isConnected();
+        const h = window.SFBackend.getHealth();
+        const pdfs = (h && h.rag && h.rag.indexed_pdfs) || 0;
+        const unread = (h && h.stats && h.stats.unread_notifications) || 0;
+        beBtn.innerHTML = isConn
+          ? `<span class="w-1.5 h-1.5 rounded-full bg-[var(--success)] shrink-0"></span><span class="hidden sm:inline">後端已連線</span>${pdfs ? `<span class="opacity-70 text-[10px]">· ${pdfs} PDF</span>` : ''}${unread ? `<span class="px-1.5 rounded-full bg-[var(--warning)] text-[var(--primary-foreground)] text-[10px] font-bold">${unread}</span>` : ''}`
+          : `<span class="w-1.5 h-1.5 rounded-full bg-[var(--muted-foreground)] shrink-0"></span><span class="hidden sm:inline">離線模式</span>`;
+        beBtn.title = isConn ? '已連線至 Python FastAPI 後端（點擊開啟控制中心）' : '純前端模式（點擊設定或連線本機後端）';
+        beBtn.addEventListener('click', () => window.SFBackend.openControlCenter());
+        beSlot.appendChild(beBtn);
+      }
+      right.appendChild(beSlot);
+
+      // 5. Zen Mode micro-toggle
       const zenBtn = document.createElement('button');
-      zenBtn.type = 'button';
-      zenBtn.id = 'sf-zen-btn';
-      zenBtn.title = '切換 Zen 極簡專注頂部列，隱藏紅點與次要按鈕 (Ctrl/Cmd + Shift + F)';
-      zenBtn.className = 'px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-[var(--primary)] shrink-0 cursor-pointer transition-colors';
-      zenBtn.textContent = '🧘';
+      zenBtn.type = 'button'; zenBtn.id = 'sf-zen-btn';
+      zenBtn.title = '極簡專注模式 (Ctrl/Cmd + Shift + F)';
+      zenBtn.className = 'p-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--content)] cursor-pointer transition-colors';
+      zenBtn.innerHTML = sfSvg('zen', 14);
       zenBtn.addEventListener('click', () => toggleZenMode(true));
-      bar.appendChild(zenBtn);
+      right.appendChild(zenBtn);
 
-      const prefs = loadNotifPrefs();
-      const notifs = collectUnifiedNotifications(readSharedData(), loadInbox(), loadBackupMeta(), prefs);
-      const showNotifCount = !isDeepWorkActive() && isInBatchWindow(prefs) && notifs.length > 0;
-      const notifBtn = document.createElement('button');
-      notifBtn.type = 'button';
-      notifBtn.id = 'sf-notif-btn';
-      notifBtn.title = isDeepWorkActive()
-        ? '統一提醒中心（深度工作靜音中）'
-        : isInBatchWindow(prefs)
-          ? `統一提醒中心（${notifs.length} 則待檢視）`
-          : `統一提醒中心（目前安靜時段；共 ${notifs.length} 則，點擊可隨時檢視）`;
-      notifBtn.className = 'px-2 py-1 rounded-md border ' + (showNotifCount
-        ? 'border-[var(--warning)]/60 bg-[var(--card)] text-[var(--warning)] font-semibold'
-        : 'border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-[var(--primary)]') + ' shrink-0 cursor-pointer';
-      notifBtn.textContent = isDeepWorkActive() ? '🔕' : (showNotifCount ? `🔔 ${notifs.length}` : '🔔');
-      notifBtn.addEventListener('click', openNotificationsModal);
-      bar.appendChild(notifBtn);
-
+      // 6. Primary Accent CTA: AI Research Chat
       const aiBtn = document.createElement('button');
-      aiBtn.type = 'button';
-      aiBtn.id = 'sf-aichat-btn';
-      aiBtn.title = '開啟跨平台 AI 研究對話助理 (Ctrl/Cmd + J)';
-      aiBtn.className = 'px-2.5 py-1 rounded-md border border-[var(--primary)] bg-[var(--card)] text-[var(--link)] hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)] font-medium shrink-0 cursor-pointer transition-colors';
-      aiBtn.textContent = '✦ AI 對話 ⌘J';
+      aiBtn.type = 'button'; aiBtn.id = 'sf-aichat-btn';
+      aiBtn.title = '跨平台 AI 研究對話助理 (Ctrl/Cmd + J)';
+      aiBtn.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium hover:opacity-92 cursor-pointer transition-opacity';
+      aiBtn.innerHTML = `${sfSvg('sparkles', 13)}<span>AI 對話</span>`;
       aiBtn.addEventListener('click', toggleAiDrawer);
-      bar.appendChild(aiBtn);
+      right.appendChild(aiBtn);
 
-      const cmdBtn = document.createElement('button');
-      cmdBtn.type = 'button';
-      cmdBtn.id = 'sf-cmdk-btn';
-      cmdBtn.title = '跨平台全域搜尋 (Ctrl/Cmd + K)';
-      cmdBtn.className = 'px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-[var(--primary)] shrink-0 cursor-pointer';
-      cmdBtn.textContent = '搜尋 ⌘K';
-      cmdBtn.addEventListener('click', openCmdK);
-      bar.appendChild(cmdBtn);
-
-      const helpBtn = document.createElement('button');
-      helpBtn.type = 'button';
-      helpBtn.id = 'sf-help-btn';
-      helpBtn.title = '鍵盤快捷鍵總覽 (?)';
-      helpBtn.className = 'px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-[var(--primary)] mono-num font-semibold shrink-0 cursor-pointer';
-      helpBtn.textContent = '?';
-      helpBtn.addEventListener('click', openShortcutsModal);
-      bar.appendChild(helpBtn);
-
-      const themeBtn = document.createElement('button');
-      themeBtn.type = 'button';
-      themeBtn.id = 'sf-theme-btn';
-      themeBtn.title = '切換亮色／暗色顯示模式';
-      themeBtn.className = 'px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-[var(--primary)] shrink-0 cursor-pointer';
-      themeBtn.textContent = getCurrentTheme() === 'dark' ? '☀' : '☾';
-      themeBtn.addEventListener('click', () => {
-        const next = getCurrentTheme() === 'dark' ? 'light' : 'dark';
-        applyHubTheme(next, true);
-      });
-      bar.appendChild(themeBtn);
+      bar.appendChild(right);
     }
 
     // ======================== CROSS-PLATFORM AI RESEARCH ASSISTANT (RAG + READ/WRITE ACTIONS) ========================
@@ -27326,9 +27574,10 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
           backendRagHits = (ragRes && Array.isArray(ragRes.hits)) ? ragRes.hits : [];
           backendRagHits.slice(0, 4).forEach(h => {
             replySources.unshift({
-              kind: h.page_num ? `PDF 全文 p.${h.page_num}` : '後端文獻索引',
+              kind: h.page_num ? `PDF p.${h.page_num}` : '後端文獻',
               title: `${h.citation_tag} ${h.title}`,
-              href: './pdf_reader.html'
+              href: './pdf_reader.html',
+              pdfUrl: h.pdf_url ? sfBe.apiUrl(h.pdf_url) : ''
             });
           });
           replySources = replySources.slice(0, 8);
@@ -27597,7 +27846,10 @@ ${ctxBlock}`;
                 <div class="pt-2 border-t border-[var(--border)] space-y-1">
                   <div class="text-[10px] text-[var(--muted-foreground)] font-semibold">來源依據（點擊直接跳轉對應平台）：</div>
                   <div class="flex flex-wrap gap-1.5">
-                    ${m.sources.map(s => `<button type="button" data-ai-jump="${esc(s.href)}" class="px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] text-[11px] text-[var(--link)] truncate max-w-[200px]">[${esc(s.kind)}] ${esc(s.title)}</button>`).join('')}
+                    ${m.sources.map(s => s.pdfUrl
+                      ? `<a href="${esc(s.pdfUrl)}" target="_blank" rel="noopener" title="直接開啟原始 PDF 對應頁碼" class="px-2 py-0.5 rounded-md border border-[var(--primary)]/40 bg-[var(--card)] hover:border-[var(--primary)] text-[11px] text-[var(--link)] truncate max-w-[230px]">[${esc(s.kind)}] ${esc(s.title)} ↗</a>`
+                      : `<button type="button" data-ai-jump="${esc(s.href)}" class="px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] text-[11px] text-[var(--link)] truncate max-w-[210px]">[${esc(s.kind)}] ${esc(s.title)}</button>`
+                    ).join('')}
                   </div>
                 </div>
               ` : ''}

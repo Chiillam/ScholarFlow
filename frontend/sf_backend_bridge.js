@@ -222,12 +222,12 @@
       if (connected && healthInfo) {
         const unread = (healthInfo.stats && healthInfo.stats.unread_notifications) || 0;
         const pdfs = (healthInfo.rag && healthInfo.rag.indexed_pdfs) || 0;
-        btn.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-[var(--success)]"></span><span>SQLite 後端已連線</span>${
-          pdfs ? `<span class="opacity-75">· ${pdfs} PDF</span>` : ''
-        }${unread ? `<span class="px-1.5 py-0.2 rounded-full bg-[var(--warning)] text-[var(--primary-foreground)] text-[10px] font-bold">${unread}</span>` : ''}`;
+        btn.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-[var(--success)] shrink-0"></span><span class="truncate">後端已連線</span>${
+          pdfs ? `<span class="opacity-70 text-[10px]">· ${pdfs} PDF</span>` : ''
+        }${unread ? `<span class="px-1.5 rounded-full bg-[var(--warning)] text-[var(--primary-foreground)] text-[10px] font-bold">${unread}</span>` : ''}`;
         btn.title = `已連線至 ScholarFlow FastAPI v${healthInfo.version}（點擊開啟後端控制中心）`;
       } else {
-        btn.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-[var(--muted-foreground)]"></span><span>純前端模式</span>`;
+        btn.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-[var(--muted-foreground)] shrink-0"></span><span class="truncate">離線模式</span>`;
         btn.title = '未偵測到本機 Python FastAPI 後端（點擊設定連線或查看啟動指令）';
       }
     });
@@ -242,27 +242,26 @@
   }
 
   function injectHeaderPill() {
-    const backupPill = document.getElementById('sf-backup-pill');
-    if (backupPill && !document.getElementById('sf-backend-pill-hub')) {
+    const slot = document.getElementById('sf-backend-slot');
+    if (slot && !document.getElementById('sf-backend-pill-hub')) {
       const btn = document.createElement('button');
       btn.id = 'sf-backend-pill-hub';
       btn.type = 'button';
       btn.className =
-        'sf-backend-pill px-2.5 py-0.5 rounded-full border border-[var(--border)] bg-[var(--card)] text-[11px] text-[var(--foreground)] hover:border-[var(--primary)] inline-flex items-center gap-1.5 transition-colors cursor-pointer';
+        'sf-backend-pill px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--card)] text-[11px] text-[var(--foreground)] hover:border-[var(--primary)] inline-flex items-center gap-1.5 transition-colors cursor-pointer';
       btn.addEventListener('click', () => openControlCenter());
-      backupPill.insertAdjacentElement('afterend', btn);
-    }
-
-    // Also inject a compact pill in workspace header when inside sub-platforms
-    const wsTop = document.querySelector('#sf-workspace header .flex.items-center.gap-1\\.5, #sf-workspace header > div:last-child');
-    if (wsTop && !document.getElementById('sf-backend-pill-ws')) {
-      const btn = document.createElement('button');
-      btn.id = 'sf-backend-pill-ws';
-      btn.type = 'button';
-      btn.className =
-        'sf-backend-pill px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--card)] text-[11px] text-[var(--foreground)] hover:border-[var(--primary)] inline-flex items-center gap-1.5 shrink-0 cursor-pointer';
-      btn.addEventListener('click', () => openControlCenter());
-      wsTop.prepend(btn);
+      slot.appendChild(btn);
+    } else {
+      const backupPill = document.getElementById('sf-backup-pill');
+      if (backupPill && !document.getElementById('sf-backend-pill-hub')) {
+        const btn = document.createElement('button');
+        btn.id = 'sf-backend-pill-hub';
+        btn.type = 'button';
+        btn.className =
+          'sf-backend-pill px-2.5 py-0.5 rounded-full border border-[var(--border)] bg-[var(--card)] text-[11px] text-[var(--foreground)] hover:border-[var(--primary)] inline-flex items-center gap-1.5 transition-colors cursor-pointer';
+        btn.addEventListener('click', () => openControlCenter());
+        backupPill.insertAdjacentElement('afterend', btn);
+      }
     }
     updateStatusPills();
   }
@@ -501,7 +500,11 @@
                 (h) => `
             <div class="p-2.5 rounded-lg border border-[var(--border)] bg-[var(--card)] space-y-1">
               <div class="flex items-center justify-between gap-2">
-                <span class="font-bold text-[var(--link)]">${esc(h.citation_tag)} ${esc(h.title)}</span>
+                ${
+                  h.pdf_url
+                    ? `<a href="${esc(apiUrl(h.pdf_url))}" target="_blank" class="font-bold text-[var(--link)] hover:underline">${esc(h.citation_tag)} ${esc(h.title)} ↗</a>`
+                    : `<span class="font-bold text-[var(--link)]">${esc(h.citation_tag)} ${esc(h.title)}</span>`
+                }
                 <span class="text-[10px] text-[var(--muted-foreground)]">${esc(h.section)} · 分數 ${h.score}</span>
               </div>
               <div class="text-[var(--foreground)] leading-relaxed">${esc(h.snippet)}</div>
@@ -798,6 +801,21 @@
         method: 'POST',
         body: fd,
         timeoutMs: 90000,
+      });
+      checkHealth(true);
+      return res;
+    },
+
+    async uploadPdfsBatch(files, topics) {
+      const fd = new FormData();
+      Array.from(files || []).forEach((f) => fd.append('files', f));
+      if (Array.isArray(topics) && topics.length) {
+        fd.append('topics_json', JSON.stringify(topics));
+      }
+      const res = await apiJson('/api/pdf/ai-organize-batch', {
+        method: 'POST',
+        body: fd,
+        timeoutMs: 180000,
       });
       checkHealth(true);
       return res;

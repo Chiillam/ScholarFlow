@@ -180,12 +180,27 @@ def test_pdf_pymupdf_ai_organize_and_rag_page_citations(client: TestClient):
     assert f_resp.status_code == 200
     assert f_resp.content.startswith(b"%PDF")
 
-    # Query RAG for text uniquely on Page 2 -> must cite p.2!
+    # Query RAG for text uniquely on Page 2 -> must cite p.2 AND include direct #page=2 pdf_url!
     rag = client.post("/api/rag/query", json={"query": "socioeconomic pathways item drift essay scoring", "top_k": 5})
     assert rag.status_code == 200
     hits = rag.json()["hits"]
     assert len(hits) >= 1
-    assert any(h["page_num"] == 2 and ", p.2]" in h["citation_tag"] for h in hits)
+    assert any(h["page_num"] == 2 and ", p.2]" in h["citation_tag"] and h.get("pdf_url", "").endswith("#page=2") for h in hits)
+
+    # Batch multi-PDF upload endpoint
+    txt_paper = b"Dynamic Knowledge Tracing in STEM\nLee, Han\n2026\nComputers & Education\nAbstract\nThis study aims to model mastery learning with n = 850 students. Results show accuracy improved by 12% (p < 0.01)."
+    batch_r = client.post(
+        "/api/pdf/ai-organize-batch",
+        files=[
+            ("files", ("causal_xirt_2026.pdf", pdf_bytes, "application/pdf")),
+            ("files", ("stem_dkt_2026.txt", txt_paper, "text/plain")),
+        ],
+    )
+    assert batch_r.status_code == 200
+    bdata = batch_r.json()
+    assert bdata["ok"] is True
+    assert bdata["total"] == 2
+    assert bdata["succeeded"] == 2
 
     # Query AI chat proxy in local RAG mode -> must return grounded page citation
     chat = client.post(

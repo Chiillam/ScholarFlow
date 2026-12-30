@@ -257,6 +257,7 @@ async def query_rag(
                     "page_num": row["page_num"],
                     "section": row["section"] or "全文",
                     "citation_tag": f"[@{ck}, p.{row['page_num']}]",
+                    "pdf_url": f"/api/pdfs/{row['doc_id']}/file#page={row['page_num']}",
                     "score": round(score, 3),
                     "snippet": _make_snippet(row["content"], latin, cjk),
                 }

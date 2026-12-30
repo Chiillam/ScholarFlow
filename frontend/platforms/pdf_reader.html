@@ -31,13 +31,13 @@
 <style id="sf-theme-vars">
     :root[data-sf-theme="light"] {
       color-scheme: light;
-      --background: #f8fafc !important;
-      --content: #f1f5f9 !important;
+      --background: #faf9f6 !important;
+      --content: #f3f2ee !important;
       --card: #ffffff !important;
-      --sidebar: #f8fafc !important;
-      --border: #e2e8f0 !important;
-      --foreground: #0f172a !important;
-      --muted-foreground: #475569 !important;
+      --sidebar: #f6f5f1 !important;
+      --border: #e6e4dd !important;
+      --foreground: #18181b !important;
+      --muted-foreground: #64748b !important;
       --primary: #2563eb !important;
       --primary-foreground: #ffffff !important;
       --link: #1d4ed8 !important;
@@ -47,18 +47,18 @@
       --destructive: #dc2626 !important;
       --chart-1: #2563eb !important;
       --chart-2: #16a34a !important;
-      --chart-3: #ea580c !important;
-      --chart-4: #7c3aed !important;
+      --chart-3: #d97706 !important;
+      --chart-4: #4f46e5 !important;
       --chart-5: #0891b2 !important;
       --chart-6: #64748b !important;
     }
     :root[data-sf-theme="dark"] {
       color-scheme: dark;
-      --background: #0b1120 !important;
-      --content: #111827 !important;
-      --card: #151e31 !important;
-      --sidebar: #0f172a !important;
-      --border: #263248 !important;
+      --background: #0e1117 !important;
+      --content: #161b26 !important;
+      --card: #131822 !important;
+      --sidebar: #10141d !important;
+      --border: #242c3d !important;
       --foreground: #f1f5f9 !important;
       --muted-foreground: #94a3b8 !important;
       --primary: #60a5fa !important;
@@ -71,7 +71,7 @@
       --chart-1: #60a5fa !important;
       --chart-2: #4ade80 !important;
       --chart-3: #fb923c !important;
-      --chart-4: #a78bfa !important;
+      --chart-4: #38bdf8 !important;
       --chart-5: #22d3ee !important;
       --chart-6: #94a3b8 !important;
     }
@@ -241,16 +241,18 @@ These findings demonstrate that coupling extraction directly to research topic t
     const initPrefs = loadPrefs();
     let ui = {
       sourceTab: 'ai_organized', // 'ai_organized' | 'upload' | 'sections' | 'paste'
+      rightTab: 'sync', // 'sync' | 'edit'
       fileName: '示範論文（範例｜非真實文獻）.txt',
       rawText: SAMPLE_RAW_PAPER,
       parseNotice: '',
       searchTerm: '',
       extracted: null,
+      batchQueue: [], // [{ filename, status: 'pending'|'running'|'done'|'error', parsed, organized, docId, pdfUrl, ragChunks, error }]
       aiStatus: {
         stage: 0, // 0 idle, 1 reading, 2 organizing, 3 formatting, 4 autofilling, 5 done
         running: false,
         engine: 'local', // 'local' | 'api'
-        engineLabel: '內建 AI 語意精讀引擎（離線即時）',
+        engineLabel: '內建 AI 精讀引擎',
         fallbackNote: '',
         lastRunAt: 0,
         filledFieldCount: 0,
@@ -987,183 +989,210 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
 
     function renderPipelineBar() {
       const st = ui.aiStatus;
-      const steps = [
-        { num: 1, label: '① 讀取 PDF / 原文', done: st.stage >= 2 || !!ui.rawText, active: st.stage === 1 },
-        { num: 2, label: '② AI 清洗與語意精讀', done: st.stage >= 3, active: st.running && st.stage === 2 },
-        { num: 3, label: '③ 輸出 AI 整理版', done: st.stage >= 4, active: st.running && st.stage === 3 },
-        { num: 4, label: '④ AI 自動填入對應資料', done: st.stage >= 5, active: st.running && st.stage === 4 }
-      ];
+      const q = ui.batchQueue || [];
+      const doneBatch = q.filter(x => x.status === 'done').length;
       return `
-        <section id="ai-pipeline-bar" class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex flex-wrap items-center gap-2 text-xs">
-              <span class="px-2.5 py-1 rounded-full font-semibold ${st.running ? 'bg-[var(--warning)]/20 text-[var(--warning)] ai-pulse' : 'bg-[var(--primary)]/15 text-[var(--link)]'}">
-                ${st.running ? '⏳ AI 正在解析與整理論文…' : `✨ ${esc(st.engineLabel)}`}
+        <section id="ai-pipeline-bar" class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-3.5 space-y-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.025)]">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <!-- Compact Upload Trigger (supports single & multi-PDF batch!) -->
+            <label id="drop-zone" class="flex-1 min-w-[240px] flex items-center justify-between gap-3 border border-dashed border-[var(--border)] rounded-xl px-3.5 py-2 cursor-pointer hover:border-[var(--primary)] hover:bg-[var(--content)]/45 transition-colors bg-[var(--background)]/60">
+              <div class="min-w-0">
+                <div class="text-xs font-medium text-[var(--foreground)] truncate">拖放或選擇 1 篇或多篇 <code>.pdf</code> / <code>.txt</code> / <code>.md</code>（自動先經 AI 精讀整理）</div>
+                <div class="text-[11px] text-[var(--muted-foreground)] truncate mt-0.5">${esc(ui.fileName)}${ui.parseNotice ? ` · ${esc(ui.parseNotice)}` : ''}</div>
+              </div>
+              <span class="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--card)] text-[11px] font-medium shrink-0">上傳檔案</span>
+              <input id="file-inp" type="file" accept=".pdf,.txt,.md" multiple class="hidden" />
+            </label>
+
+            <div class="flex flex-wrap items-center gap-2 text-xs shrink-0">
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--content)] text-[11px] ${st.running ? 'text-[var(--warning)] ai-pulse' : 'text-[var(--muted-foreground)]'}">
+                <span class="w-1.5 h-1.5 rounded-full ${st.running ? 'bg-[var(--warning)]' : 'bg-[var(--success)]'}"></span>
+                <span>${st.running ? 'AI 精讀整理中…' : esc(st.engineLabel)}</span>
+                ${st.filledFieldCount && !st.running ? `<span class="mono-num text-[var(--foreground)] font-medium">· ${st.filledFieldCount}/13</span>` : ''}
               </span>
-              ${st.filledFieldCount ? `<span class="text-[var(--success)] font-medium">✓ 已自動填入 ${st.filledFieldCount}/13 欄位</span>` : ''}
-              ${st.lastCommitSummary ? `<span class="text-[var(--muted-foreground)]">· 已寫入 ${st.lastCommitSummary.results.length} 個平台 [@${esc(st.lastCommitSummary.ck)}]</span>` : ''}
-            </div>
-            <div class="flex flex-wrap items-center gap-2 text-xs">
-              <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--content)] cursor-pointer select-none" title="勾選後，每次上傳 PDF 或貼上新論文，AI 會自動完成整理並直接寫入下方已勾選的平台資料">
+              <label class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer select-none" title="開啟後，上傳 PDF 完成整理即自動寫入下方勾選平台">
                 <input id="chk-auto-commit" type="checkbox" class="accent-[var(--primary)]" ${ui.autoCommitOnRead ? 'checked' : ''} />
-                <span>⚡ 讀取 PDF 後全自動寫入平台</span>
+                <span>讀取後自動寫入</span>
               </label>
-              <button id="btn-ai-pipeline-run" class="px-3 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold hover:opacity-95 disabled:opacity-50" ${st.running ? 'disabled' : ''}>
-                ${st.running ? 'AI 整理中…' : '✨ 重新 AI 整理並自動填表'}
+              <button id="btn-ai-pipeline-run" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--content)] text-[var(--foreground)] font-medium disabled:opacity-50 cursor-pointer" ${st.running ? 'disabled' : ''}>
+                ${st.running ? '處理中…' : '重新整理'}
               </button>
             </div>
           </div>
 
-          <div class="grid grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
-            ${steps.map(s => `
-              <div class="px-3 py-2 rounded-lg border flex items-center justify-between gap-2 ${s.active ? 'border-[var(--primary)] bg-[var(--primary)]/10 font-semibold' : s.done ? 'border-[var(--success)]/45 bg-[var(--content)]' : 'border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)]'}">
-                <span>${s.label}</span>
-                <span class="mono-num text-[11px] font-bold ${s.done ? 'text-[var(--success)]' : s.active ? 'text-[var(--link)] ai-pulse' : ''}">${s.active ? '進行中' : s.done ? '✓' : '待命'}</span>
+          ${st.running ? `
+            <div class="grid grid-cols-4 gap-1.5 text-[11px] text-[var(--muted-foreground)] pt-0.5">
+              ${['① 解析文本', '② AI 精讀', '③ 輸出整理版', '④ 自動填表'].map((lbl, idx) => `
+                <div class="px-2.5 py-1 rounded-lg ${st.stage > idx + 1 ? 'bg-[var(--success)]/10 text-[var(--success)]' : st.stage === idx + 1 ? 'bg-[var(--primary)]/12 text-[var(--link)] font-medium ai-pulse' : 'bg-[var(--content)]'}">${lbl}</div>
+              `).join('')}
+            </div>
+          ` : ''}
+
+          ${st.fallbackNote ? `<div class="px-3 py-1.5 rounded-lg bg-[var(--content)] text-[11px] text-[var(--warning)]">${esc(st.fallbackNote)}</div>` : ''}
+
+          ${q.length > 1 ? `
+            <div id="batch-queue-strip" class="pt-2.5 border-t border-[var(--border)] space-y-2 text-xs">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="font-semibold text-[var(--foreground)]">批量 PDF 精讀佇列（${doneBatch}/${q.length} 完成）</span>
+                <div class="flex items-center gap-2">
+                  ${doneBatch ? `<button id="btn-batch-commit-all" type="button" class="px-2.5 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-[11px] font-medium cursor-pointer">全部寫入已選平台 (${doneBatch})</button>` : ''}
+                  <button id="btn-batch-clear" type="button" class="text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">清除佇列</button>
+                </div>
               </div>
-            `).join('')}
-          </div>
-
-          ${st.fallbackNote ? `<div class="px-3 py-2 rounded-lg border border-[var(--warning)]/60 bg-[var(--content)] text-xs text-[var(--warning)]">${esc(st.fallbackNote)}</div>` : ''}
-
-          <!-- Compact Always-Ready PDF Upload Strip -->
-          <label id="drop-zone" class="flex flex-wrap items-center justify-between gap-3 border-2 border-dashed border-[var(--border)] rounded-xl px-4 py-3 cursor-pointer hover:border-[var(--primary)] transition-colors bg-[var(--background)]">
-            <div class="flex items-center gap-3">
-              <span class="text-lg">📄</span>
-              <div>
-                <div class="text-xs font-semibold">拖放或點擊上傳 <code>.pdf</code> / <code>.txt</code> / <code>.md</code> — 讀取後自動先經 AI 整理</div>
-                <div class="text-[11px] text-[var(--muted-foreground)]">目前檔案：<strong class="text-[var(--foreground)]">${esc(ui.fileName)}</strong>${ui.parseNotice ? ` · ${esc(ui.parseNotice)}` : ''}</div>
+              <div class="flex flex-wrap gap-1.5">
+                ${q.map((item, idx) => `
+                  <button type="button" data-batch-idx="${idx}" class="px-2.5 py-1 rounded-lg border text-[11px] inline-flex items-center gap-1.5 cursor-pointer transition-colors ${ui.fileName === item.filename ? 'border-[var(--primary)] bg-[var(--primary)]/10 text-[var(--link)] font-medium' : 'border-[var(--border)] bg-[var(--background)] hover:bg-[var(--content)]'}">
+                    <span class="w-1.5 h-1.5 rounded-full ${item.status === 'done' ? 'bg-[var(--success)]' : item.status === 'error' ? 'bg-[var(--error)]' : 'bg-[var(--warning)] ai-pulse'}"></span>
+                    <span class="truncate max-w-[160px]">${esc(item.organized?.title || item.filename)}</span>
+                    ${item.status === 'done' ? `<span class="opacity-65 mono-num">${item.parsed?.page_count || 1}p</span>` : ''}
+                  </button>
+                `).join('')}
               </div>
             </div>
-            <span class="px-3 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-xs font-medium hover:border-[var(--primary)]">選擇檔案</span>
-            <input id="file-inp" type="file" accept=".pdf,.txt,.md" class="hidden" />
-          </label>
+          ` : ''}
         </section>
       `;
     }
 
+    function sendSnippetToWriter(text, label, citeKey) {
+      if (!text) return;
+      if (window.__SF_EMBEDDED__ && window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: 'sf-insert-writing', text, label, citeKey }, '*');
+      } else {
+        copyText(text, '已複製段落（於整合模式開啟可一鍵插入右側寫作台）');
+      }
+    }
+
     function renderAiOrganizedView(ex) {
-      if (!ex) return '<div class="p-10 text-center text-xs text-[var(--muted-foreground)]">上傳 PDF 或貼上論文後，AI 將自動產出結構化整理版。</div>';
+      if (!ex) return '<div class="py-16 text-center text-xs text-[var(--muted-foreground)]">上傳 PDF 或貼上論文原文，AI 將自動產出結構化整理版。</div>';
       const topicChips = (ex.topicIds || []).map(id => {
         const t = state.topics.find(x => x.id === id);
-        return t ? `<span class="px-2 py-0.5 rounded-full border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full" style="background:var(${t.colorVar})"></span>${esc(t.name)}</span>` : '';
+        return t ? `<span class="inline-flex items-center gap-1 text-[11px] text-[var(--muted-foreground)]"><span class="w-1.5 h-1.5 rounded-full" style="background:var(${t.colorVar})"></span>${esc(t.name)}</span>` : '';
       }).filter(Boolean).join('');
 
       return `
-        <article id="ai-organized-view" class="space-y-4 text-xs leading-relaxed">
-          <!-- Title & Meta Banner -->
-          <div class="p-4 rounded-xl border border-[var(--primary)]/35 bg-[var(--content)] space-y-2.5">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="flex flex-wrap items-center gap-1.5">
-                <span class="px-2 py-0.5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold text-[11px]">✨ AI 精讀整理版</span>
-                ${ex.parserEngine === 'pymupdf' ? `<span class="px-2 py-0.5 rounded-full bg-[var(--success)]/15 text-[var(--success)] font-semibold text-[11px]">🐍 PyMuPDF 後端解析 · ${ex.pageCount || 1} 頁${ex.ragChunksIndexed ? ` · 已建 RAG ${ex.ragChunksIndexed} 段` : ''}</span>` : ''}
-                ${ex.journalTier ? `<span class="px-2 py-0.5 rounded-full bg-[var(--chart-4)]/15 text-[var(--chart-4)] font-semibold text-[11px]">🏆 ${esc(ex.journalTier)}</span>` : ''}
+        <article id="ai-organized-view" class="px-2 py-1 space-y-6 text-[13px] leading-[1.75] text-[var(--foreground)]">
+          <!-- Editorial Paper Header -->
+          <header class="space-y-2.5 pb-5 border-b border-[var(--border)]">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <div class="flex flex-wrap items-center gap-2 text-[var(--muted-foreground)]">
+                <span class="px-2 py-0.5 rounded-md bg-[var(--content)] text-[var(--foreground)] font-medium">${esc(ex.studyType || 'AI 整理版')}</span>
+                ${ex.parserEngine === 'pymupdf' ? `<span class="text-[var(--success)] font-medium">PyMuPDF · ${ex.pageCount || 1} 頁${ex.ragChunksIndexed ? ` · RAG ${ex.ragChunksIndexed} 段` : ''}</span>` : ''}
+                ${ex.journalTier ? `<span class="text-[var(--link)] font-medium">${esc(ex.journalTier)}</span>` : ''}
               </div>
-              <div class="flex items-center gap-1.5">
-                ${ex.backendPdfUrl ? `<a href="${esc(ex.backendPdfUrl)}" target="_blank" class="px-2.5 py-1 rounded border border-[var(--primary)]/50 bg-[var(--card)] text-[var(--link)] hover:border-[var(--primary)]">📄 檢視原檔 PDF</a>` : ''}
-                <button id="btn-copy-ai-md" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">複製整理版 MD</button>
-                <button id="btn-dl-ai-md" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">下載 .md</button>
+              <div class="flex items-center gap-2">
+                ${ex.backendPdfUrl ? `<a href="${esc(ex.backendPdfUrl)}" target="_blank" class="text-[var(--link)] hover:underline">原檔 PDF ↗</a>` : ''}
+                <button id="btn-copy-ai-md" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">複製 MD</button>
+                <button id="btn-dl-ai-md" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">下載</button>
               </div>
             </div>
-            <h2 class="text-base font-bold font-serif-academic leading-snug text-[var(--foreground)]">${esc(ex.title)}</h2>
-            <div class="text-[var(--muted-foreground)] flex flex-wrap gap-x-3 gap-y-1">
-              ${ex.authors?.length ? `<span>👤 ${esc(ex.authors.join('; '))}</span>` : ''}
-              ${ex.year ? `<span class="mono-num">📅 ${esc(ex.year)}</span>` : ''}
-              ${ex.venue ? `<span>🏛 ${esc(ex.venue)}</span>` : ''}
-              ${ex.doi ? `<span class="font-mono">DOI: ${esc(ex.doi)}</span>` : ''}
+            <h2 class="text-lg font-semibold font-serif-academic leading-snug tracking-tight text-[var(--foreground)]">${esc(ex.title)}</h2>
+            <div class="text-xs text-[var(--muted-foreground)] flex flex-wrap gap-x-3 gap-y-1">
+              ${ex.authors?.length ? `<span>${esc(ex.authors.join('; '))}</span>` : ''}
+              ${ex.year ? `<span class="mono-num">${esc(ex.year)}</span>` : ''}
+              ${ex.venue ? `<span class="italic">${esc(ex.venue)}</span>` : ''}
+              ${ex.doi ? `<span class="font-mono text-[11px]">${esc(ex.doi)}</span>` : ''}
             </div>
-            <div class="flex flex-wrap items-center gap-1.5 pt-1">
-              <span class="px-2 py-0.5 rounded-full bg-[var(--card)] border border-[var(--border)] font-medium">${esc(ex.studyType || '學術論文')}</span>
-              ${(ex.tags || []).map(t => `<span class="px-2 py-0.5 rounded-full bg-[var(--primary)]/10 text-[var(--link)]">#${esc(t)}</span>`).join('')}
-              ${topicChips}
-            </div>
-          </div>
+            ${(ex.tags?.length || topicChips) ? `
+              <div class="flex flex-wrap items-center gap-2 pt-0.5">
+                ${(ex.tags || []).map(t => `<span class="text-[11px] text-[var(--muted-foreground)]">#${esc(t)}</span>`).join('')}
+                ${topicChips}
+              </div>
+            ` : ''}
+          </header>
 
-          <!-- TL;DR -->
-          <div class="p-3.5 rounded-xl border border-[var(--success)]/45 bg-[var(--background)] space-y-1">
-            <div class="font-bold text-[var(--success)]">🎯 一句話核心結論（TL;DR）</div>
-            <p class="text-[var(--foreground)] leading-relaxed">${esc(ex.tldr || ex.keyFindings)}</p>
-          </div>
+          <!-- Serene TL;DR Callout -->
+          <section class="p-4 rounded-xl bg-[var(--content)]/80 space-y-1">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">一句話核心結論 · TL;DR</div>
+            <p class="leading-relaxed">${esc(ex.tldr || ex.keyFindings)}</p>
+          </section>
 
-          <!-- Structured Cards -->
-          <div class="grid grid-cols-1 gap-3">
-            <div class="p-3.5 rounded-xl border border-[var(--border)] bg-[var(--background)] space-y-1">
-              <div class="font-bold text-[var(--link)]">🔍 研究問題與動機</div>
-              <p>${esc(ex.researchQuestion || '（AI 未在原文偵測到明確研究問題，可於右側補充）')}</p>
+          <!-- Clean Typographic Body Sections (Zero Nested Boxes) -->
+          <section class="space-y-5">
+            <div class="space-y-1">
+              <h3 class="text-xs font-semibold text-[var(--muted-foreground)]">研究問題與動機</h3>
+              <p>${esc(ex.researchQuestion || '（可於右側「編輯詳細欄位」補充）')}</p>
             </div>
-            <div class="p-3.5 rounded-xl border border-[var(--border)] bg-[var(--background)] space-y-1">
-              <div class="font-bold text-[var(--link)]">🧭 研究方法與樣本設計</div>
+            <div class="space-y-1 pt-4 border-t border-[var(--border)]/60">
+              <h3 class="text-xs font-semibold text-[var(--muted-foreground)]">研究方法與樣本設計</h3>
               <p>${esc(ex.methodology || '（待補充）')}</p>
             </div>
-            <div class="p-3.5 rounded-xl border border-[var(--border)] bg-[var(--background)] space-y-2">
-              <div class="font-bold text-[var(--link)]">📊 主要實證發現與關鍵指標</div>
+            <div class="space-y-2 pt-4 border-t border-[var(--border)]/60">
+              <h3 class="text-xs font-semibold text-[var(--muted-foreground)]">主要實證發現與指標</h3>
               <p>${esc(ex.keyFindings || '（待補充）')}</p>
-              ${ex.keyMetrics?.length ? `<div class="flex flex-wrap gap-1.5 pt-1">${ex.keyMetrics.map(m => `<span class="px-2 py-0.5 rounded-full bg-[var(--content)] border border-[var(--primary)]/40 text-[var(--link)] mono-num">${esc(m)}</span>`).join('')}</div>` : ''}
+              ${ex.keyMetrics?.length ? `<div class="flex flex-wrap gap-1.5 pt-1">${ex.keyMetrics.map(m => `<button type="button" data-copy-m="${esc(m)}" class="px-2 py-0.5 rounded-md bg-[var(--content)] text-[11px] text-[var(--foreground)] mono-num hover:bg-[var(--primary)]/15 cursor-pointer">${esc(m)}</button>`).join('')}</div>` : ''}
             </div>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div class="p-3.5 rounded-xl border border-[var(--border)] bg-[var(--background)] space-y-1">
-                <div class="font-bold text-[var(--warning)]">⚠️ 局限性</div>
-                <p>${esc(ex.limitations || '（待補充）')}</p>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-5 pt-4 border-t border-[var(--border)]/60">
+              <div class="space-y-1">
+                <h3 class="text-xs font-semibold text-[var(--warning)]">局限性</h3>
+                <p class="text-xs leading-relaxed">${esc(ex.limitations || '（待補充）')}</p>
               </div>
-              <div class="p-3.5 rounded-xl border border-[var(--border)] bg-[var(--background)] space-y-1">
-                <div class="font-bold text-[var(--chart-4)]">💡 研究缺口與延伸方向</div>
-                <p>${esc(ex.researchGap || '（待補充）')}</p>
+              <div class="space-y-1">
+                <h3 class="text-xs font-semibold text-[var(--link)]">研究缺口與延伸方向</h3>
+                <p class="text-xs leading-relaxed">${esc(ex.researchGap || '（待補充）')}</p>
               </div>
             </div>
-          </div>
+          </section>
 
           ${ex.tables?.length ? `
-            <div class="p-3.5 rounded-xl border border-[var(--primary)]/35 bg-[var(--background)] space-y-2.5">
-              <div class="font-bold text-[var(--link)]">📋 後端 PyMuPDF 萃取出之表格（共 ${ex.tables.length} 張）</div>
-              <div class="space-y-2">
+            <section class="pt-4 border-t border-[var(--border)]/60 space-y-2.5">
+              <h3 class="text-xs font-semibold text-[var(--muted-foreground)]">後端 PyMuPDF 萃取出之表格（${ex.tables.length}）</h3>
+              <div class="space-y-2.5">
                 ${ex.tables.slice(0, 5).map(t => `
-                  <div class="p-2.5 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-1">
-                    <div class="text-[11px] font-semibold text-[var(--muted-foreground)]">第 ${t.page_num} 頁 · 表 ${t.table_index}（${t.rows} 列 × ${t.cols} 欄）</div>
+                  <div class="p-3 rounded-xl bg-[var(--content)]/70 space-y-1.5">
+                    <div class="text-[11px] text-[var(--muted-foreground)]">第 ${t.page_num} 頁 · 表 ${t.table_index}（${t.rows} × ${t.cols}）</div>
                     <pre class="overflow-x-auto font-mono text-[11px] leading-snug whitespace-pre">${esc(t.markdown)}</pre>
                   </div>
                 `).join('')}
               </div>
-            </div>
+            </section>
           ` : ''}
 
           ${ex.formulas?.length ? `
-            <div class="p-3.5 rounded-xl border border-[var(--border)] bg-[var(--background)] space-y-2">
-              <div class="font-bold text-[var(--foreground)]">🧮 偵測到之關鍵公式與統計式</div>
+            <section class="pt-4 border-t border-[var(--border)]/60 space-y-2">
+              <h3 class="text-xs font-semibold text-[var(--muted-foreground)]">偵測到之關鍵公式與統計式</h3>
               <div class="flex flex-wrap gap-1.5">
-                ${ex.formulas.slice(0, 10).map(f => `<code class="px-2 py-0.5 rounded bg-[var(--content)] border border-[var(--border)] text-[11px]">${esc(f)}</code>`).join('')}
+                ${ex.formulas.slice(0, 10).map(f => `<code class="px-2 py-0.5 rounded-md bg-[var(--content)] text-[11px]">${esc(f)}</code>`).join('')}
               </div>
-            </div>
+            </section>
           ` : ''}
 
-          <!-- Section-by-Section AI Digest -->
           ${ex.sectionSummaries?.length ? `
-            <div class="p-3.5 rounded-xl border border-[var(--border)] bg-[var(--background)] space-y-2.5">
-              <div class="font-bold text-[var(--foreground)]">📑 章節逐段 AI 精煉導讀（共 ${ex.sectionSummaries.length} 節）</div>
-              <div class="space-y-2">
+            <details class="pt-4 border-t border-[var(--border)]/60 group" open>
+              <summary class="text-xs font-semibold text-[var(--muted-foreground)] cursor-pointer select-none">章節逐段精煉導讀（${ex.sectionSummaries.length} 節）</summary>
+              <div class="mt-3 space-y-3">
                 ${ex.sectionSummaries.map(s => `
-                  <div class="p-2.5 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-1">
-                    <div class="font-semibold text-[var(--link)]">${esc(s.heading)}</div>
-                    <div class="text-[var(--foreground)]">${esc(s.summary)}</div>
+                  <div class="space-y-0.5">
+                    <div class="text-xs font-semibold text-[var(--foreground)]">${esc(s.heading)}</div>
+                    <div class="text-xs text-[var(--muted-foreground)] leading-relaxed">${esc(s.summary)}</div>
                   </div>
                 `).join('')}
               </div>
-            </div>
+            </details>
           ` : ''}
 
-          <!-- Quote & Related Work & Follow-up Todo -->
-          <div class="p-3.5 rounded-xl border border-[var(--border)] bg-[var(--background)] space-y-2.5">
-            <div>
-              <div class="font-bold text-[var(--foreground)] mb-1">💬 可引用原文金句</div>
-              <blockquote class="pl-3 border-l-2 border-[var(--primary)] font-serif-academic italic text-[var(--foreground)]">${esc(ex.keyQuote || '（尚無金句）')}</blockquote>
+          <!-- Quote & Related Work with Read-and-Write One-Click Insert -->
+          <section class="pt-4 border-t border-[var(--border)]/60 space-y-4">
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="text-xs font-semibold text-[var(--muted-foreground)]">可引用原文金句</h3>
+                <button id="btn-insert-quote-writer" type="button" class="text-[11px] text-[var(--link)] hover:underline cursor-pointer">→ 插入右側寫作台</button>
+              </div>
+              <blockquote class="pl-3.5 border-l-2 border-[var(--border)] font-serif-academic italic text-[var(--foreground)]">${esc(ex.keyQuote || '（尚無金句）')}</blockquote>
             </div>
-            <div class="pt-2 border-t border-[var(--border)]">
-              <div class="font-bold text-[var(--foreground)] mb-1">✍️ AI 預擬 Related Work 合成句</div>
-              <p class="p-2.5 rounded-lg bg-[var(--content)]">${esc(ex.relatedWorkDraft || '')}</p>
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="text-xs font-semibold text-[var(--muted-foreground)]">AI 預擬 Related Work 合成句</h3>
+                <button id="btn-insert-rw-writer" type="button" class="text-[11px] text-[var(--link)] hover:underline cursor-pointer">→ 插入右側寫作台</button>
+              </div>
+              <p class="p-3 rounded-xl bg-[var(--content)]/70 text-xs leading-relaxed">${esc(ex.relatedWorkDraft || '')}</p>
             </div>
-            <div class="pt-2 border-t border-[var(--border)]">
-              <div class="font-bold text-[var(--foreground)] mb-1">📌 AI 建議延伸待辦（將同步至統一待辦中心）</div>
-              <div class="p-2.5 rounded-lg bg-[var(--content)]">☐ ${esc(ex.followUpTodo || '')}</div>
-            </div>
-          </div>
+            ${ex.followUpTodo ? `
+              <div class="text-xs text-[var(--muted-foreground)]">
+                <span class="font-medium text-[var(--foreground)]">建議延伸待辦：</span>${esc(ex.followUpTodo)}
+              </div>
+            ` : ''}
+          </section>
         </article>
       `;
     }
@@ -1173,162 +1202,193 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       const ex = ui.extracted;
       const secs = ex?.sections || splitSections(ui.rawText);
 
+      const leftTabCls = id =>
+        'px-3 py-2 text-xs font-medium border-b-2 transition-colors cursor-pointer ' +
+        (ui.sourceTab === id
+          ? 'border-[var(--primary)] text-[var(--foreground)] font-semibold'
+          : 'border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]');
+
+      const rightTabCls = id =>
+        'px-3 py-2 text-xs font-medium border-b-2 transition-colors cursor-pointer ' +
+        (ui.rightTab === id
+          ? 'border-[var(--primary)] text-[var(--foreground)] font-semibold'
+          : 'border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]');
+
       root.innerHTML = `
         ${renderPipelineBar()}
 
         <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-          <!-- Left: AI Organized Edition (Default) / Raw Text / Sections / Paste -->
-          <section class="xl:col-span-6 bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden flex flex-col">
-            <div class="px-4 py-2.5 bg-[var(--sidebar)] border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div class="flex flex-wrap rounded border border-[var(--border)] p-0.5 bg-[var(--content)] gap-0.5">
-                <button data-st="ai_organized" class="px-2.5 py-1 rounded font-semibold ${ui.sourceTab === 'ai_organized' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : ''}">✨ AI 整理版</button>
-                <button data-st="upload" class="px-2.5 py-1 rounded font-medium ${ui.sourceTab === 'upload' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : ''}">原始 PDF 文本</button>
-                <button data-st="sections" class="px-2.5 py-1 rounded font-medium ${ui.sourceTab === 'sections' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : ''}">章節切分 (${secs.length})</button>
-                <button data-st="paste" class="px-2.5 py-1 rounded font-medium ${ui.sourceTab === 'paste' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : ''}">貼上 / 編輯原文</button>
+          <!-- Left (7 cols): Serene Editorial Paper View -->
+          <section class="xl:col-span-7 bg-[var(--card)] border border-[var(--border)] rounded-2xl overflow-hidden flex flex-col shadow-[0_1px_2px_rgba(15,23,42,0.025)]">
+            <div class="px-5 border-b border-[var(--border)] flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1">
+                <button data-st="ai_organized" class="${leftTabCls('ai_organized')}">AI 整理版</button>
+                <button data-st="upload" class="${leftTabCls('upload')}">原文</button>
+                <button data-st="sections" class="${leftTabCls('sections')}">章節 (${secs.length})</button>
+                <button data-st="paste" class="${leftTabCls('paste')}">貼上文本</button>
               </div>
             </div>
 
-            <div class="p-4 space-y-3 flex-1 max-h-[780px] overflow-y-auto scrollbar-thin">
+            <div class="p-5 sm:p-6 flex-1 max-h-[780px] overflow-y-auto scrollbar-thin">
               ${ui.sourceTab === 'ai_organized' ? renderAiOrganizedView(ex) : ui.sourceTab === 'upload' ? `
-                <div class="flex items-center gap-2 text-xs">
-                  <input id="txt-search" type="search" value="${esc(ui.searchTerm)}" placeholder="在論文原文中高亮搜尋關鍵字或數據…" class="flex-1 px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--content)]" />
-                  <button id="btn-run-extract" class="px-3 py-1.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-medium shrink-0">✨ 送交 AI 整理</button>
-                </div>
-                <div class="p-3.5 rounded-lg border border-[var(--border)] bg-[var(--background)] font-serif-academic text-xs leading-relaxed max-h-[640px] overflow-y-auto scrollbar-thin">
-                  ${renderHighlightedPreview(ui.rawText, ui.searchTerm)}
+                <div class="space-y-3">
+                  <div class="flex items-center gap-2 text-xs">
+                    <input id="txt-search" type="search" value="${esc(ui.searchTerm)}" placeholder="在論文原文中高亮搜尋關鍵字…" class="flex-1 px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]" />
+                    <button id="btn-run-extract" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium shrink-0 cursor-pointer">送交 AI 整理</button>
+                  </div>
+                  <div class="p-4 rounded-xl bg-[var(--background)] font-serif-academic text-xs leading-relaxed max-h-[640px] overflow-y-auto scrollbar-thin">
+                    ${renderHighlightedPreview(ui.rawText, ui.searchTerm)}
+                  </div>
                 </div>
               ` : ui.sourceTab === 'sections' ? `
-                <div class="space-y-2.5">
+                <div class="space-y-4">
                   ${secs.length ? secs.map(s => `
-                    <div class="p-3 rounded-lg border border-[var(--border)] bg-[var(--content)] space-y-1">
-                      <div class="text-xs font-bold text-[var(--link)]">${esc(s.title)}</div>
-                      <div class="text-xs font-serif-academic leading-relaxed whitespace-pre-wrap">${esc(s.text)}</div>
+                    <div class="pb-4 border-b border-[var(--border)]/60 last:border-b-0 space-y-1">
+                      <div class="text-xs font-semibold text-[var(--link)]">${esc(s.title)}</div>
+                      <div class="text-xs font-serif-academic leading-relaxed whitespace-pre-wrap text-[var(--foreground)]">${esc(s.text)}</div>
                     </div>
-                  `).join('') : '<p class="text-xs text-[var(--muted-foreground)] text-center py-6">尚無可切分的章節內容。</p>'}
+                  `).join('') : '<p class="text-xs text-[var(--muted-foreground)] text-center py-8">尚無可切分的章節內容</p>'}
                 </div>
               ` : `
-                <div class="space-y-2.5 text-xs">
-                  <p class="text-[var(--muted-foreground)]">直接貼上論文原文或 PDF 複製內容，點擊下方按鈕後會<strong>先經過 AI 精讀整理</strong>，再自動產出整理版並填入右側所有對應資料欄位。</p>
-                  <textarea id="raw-editor" class="w-full h-[520px] p-3 rounded-lg border border-[var(--border)] bg-[var(--content)] font-mono text-xs leading-relaxed">${esc(ui.rawText)}</textarea>
+                <div class="space-y-3 text-xs">
+                  <p class="text-[var(--muted-foreground)]">貼上論文原文或 PDF 複製文字，送出後將先透過 AI 精讀整理並自動填入右側欄位。</p>
+                  <textarea id="raw-editor" class="w-full h-[500px] p-3.5 rounded-xl border border-[var(--border)] bg-[var(--background)] font-mono text-xs leading-relaxed">${esc(ui.rawText)}</textarea>
                   <div class="flex justify-end">
-                    <button id="btn-apply-paste" class="px-4 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold">✨ 透過 AI 整理並自動填表</button>
+                    <button id="btn-apply-paste" class="px-4 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium cursor-pointer">透過 AI 整理並自動填表</button>
                   </div>
                 </div>
               `}
             </div>
           </section>
 
-          <!-- Right: AI Auto-Filled Form & Cross-Platform Auto-Write -->
-          <section class="xl:col-span-6 bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden">
-            <div class="px-4 py-2.5 bg-[var(--sidebar)] border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div class="flex items-center gap-2">
-                <span class="font-bold">🤖 AI 自動填入表單與跨平台資料寫入</span>
-                ${ex ? `<span class="px-2 py-0.5 rounded-full bg-[var(--success)]/15 text-[var(--success)] text-[11px] font-semibold">AI 已自動填入</span>` : ''}
+          <!-- Right (5 cols): Progressive Disclosure — Summary & Sync (Default) | Edit All 13 Fields -->
+          <section class="xl:col-span-5 bg-[var(--card)] border border-[var(--border)] rounded-2xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.025)]">
+            <div class="px-5 border-b border-[var(--border)] flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1">
+                <button data-rt="sync" class="${rightTabCls('sync')}">摘要與同步入庫</button>
+                <button data-rt="edit" class="${rightTabCls('edit')}">編輯詳細欄位 (13)</button>
               </div>
-              <div class="flex gap-1.5">
-                <button id="btn-exp-md" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">匯出整理版 MD</button>
-              </div>
+              <button id="btn-exp-md" class="text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">匯出 MD</button>
             </div>
 
             ${ex ? `
-              <div class="p-4 space-y-3 text-xs">
-                <div>
-                  <label class="flex items-center justify-between text-[var(--muted-foreground)] mb-1"><span>論文標題</span><span class="text-[10px] text-[var(--success)]">✦ AI 已填入</span></label>
-                  <input id="ex-title" value="${esc(ex.title)}" class="w-full px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] font-semibold" />
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <div class="sm:col-span-2"><label class="block text-[var(--muted-foreground)] mb-1">作者（分號分隔）</label><input id="ex-authors" value="${esc((ex.authors || []).join('; '))}" class="w-full px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--content)]" /></div>
-                  <div><label class="block text-[var(--muted-foreground)] mb-1">年份</label><input id="ex-year" type="number" value="${esc(ex.year || '')}" class="w-full px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] mono-num" /></div>
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <div><label class="block text-[var(--muted-foreground)] mb-1">期刊 / 會議</label><input id="ex-venue" value="${esc(ex.venue || '')}" class="w-full px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--content)]" /></div>
-                  <div>
-                    <div class="flex items-center justify-between mb-1">
-                      <label class="text-[var(--muted-foreground)]">DOI</label>
-                      <button id="btn-doi-enrich" type="button" class="text-[11px] text-[var(--link)] hover:underline">Crossref / OpenAlex 補齊</button>
+              <div class="p-5 space-y-4 text-xs">
+                ${ui.rightTab === 'sync' ? `
+                  <!-- Calm Default View: Essential Metadata + Topics + Auto-Write Targets -->
+                  <div class="space-y-2.5">
+                    <div class="flex items-start justify-between gap-2">
+                      <div class="font-semibold text-[13px] leading-snug text-[var(--foreground)]">${esc(ex.title)}</div>
+                      <button id="btn-doi-enrich" type="button" class="text-[11px] text-[var(--link)] hover:underline shrink-0 cursor-pointer">補齊分區</button>
                     </div>
-                    <input id="ex-doi" value="${esc(ex.doi || '')}" class="w-full px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] font-mono" />
+                    <div class="text-[11px] text-[var(--muted-foreground)] flex flex-wrap gap-x-2.5 gap-y-1">
+                      <span>${esc((ex.authors || []).slice(0, 3).join('; ') || '未偵測作者')}</span>
+                      <span class="mono-num">${esc(ex.year || '')}</span>
+                      ${ex.venue ? `<span>${esc(ex.venue)}</span>` : ''}
+                      ${ex.doi ? `<span class="font-mono">${esc(ex.doi)}</span>` : ''}
+                    </div>
+                    ${ex.tags?.length ? `<div class="flex flex-wrap gap-1.5">${ex.tags.map(t => `<span class="px-2 py-0.5 rounded-md bg-[var(--content)] text-[11px] text-[var(--muted-foreground)]">#${esc(t)}</span>`).join('')}</div>` : ''}
                   </div>
-                </div>
 
-                <div>
-                  <label class="flex items-center justify-between text-[var(--muted-foreground)] mb-1"><span>AI 自動分類標籤（逗號分隔，可自由增刪）</span><span class="text-[10px] text-[var(--success)]">✦ AI 推論</span></label>
-                  <input id="ex-tags" value="${esc((ex.tags || []).join(', '))}" class="w-full px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--content)]" />
-                </div>
-
-                <!-- Auto-matched research topics -->
-                <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-1.5">
-                  <div class="flex items-center justify-between">
-                    <span class="font-semibold">AI 自動配對研究主題（${ex.topicIds.length >= 2 ? '跨主題共用' : ex.topicIds.length === 1 ? '主題專屬' : '未匹配'}）</span>
-                    <span class="text-[var(--muted-foreground)]">同步至文獻與研究專案</span>
+                  <!-- Matched Topics -->
+                  <div class="pt-3 border-t border-[var(--border)] space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-1 text-[11px]">
+                      <span class="font-medium text-[var(--muted-foreground)] whitespace-nowrap">AI 配對研究主題</span>
+                      <button type="button" data-rt="edit" class="text-[var(--link)] hover:underline cursor-pointer whitespace-nowrap">微調 13 項欄位 →</button>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">
+                      ${state.topics.map(t => `
+                        <label class="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)] inline-flex items-center gap-1.5 cursor-pointer text-[11px]">
+                          <input type="checkbox" class="ex-topic-chk accent-[var(--primary)]" value="${t.id}" ${ex.topicIds.includes(t.id) ? 'checked' : ''} />
+                          <span class="w-1.5 h-1.5 rounded-full" style="background:var(${t.colorVar})"></span>
+                          <span>${esc(t.name)}</span>
+                        </label>
+                      `).join('')}
+                    </div>
                   </div>
-                  <div class="flex flex-wrap gap-2">
-                    ${state.topics.map(t => `
-                      <label class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer">
-                        <input type="checkbox" class="ex-topic-chk accent-[var(--primary)]" value="${t.id}" ${ex.topicIds.includes(t.id) ? 'checked' : ''} />
-                        <span class="w-2 h-2 rounded-full" style="background:var(${t.colorVar})"></span>
-                        <span>${esc(t.name)}</span>
-                      </label>
-                    `).join('')}
+                ` : `
+                  <!-- Full 13-Field Editor View -->
+                  <div class="space-y-2.5 max-h-[430px] overflow-y-auto scrollbar-thin pr-1">
+                    <div>
+                      <label class="block text-[11px] text-[var(--muted-foreground)] mb-1">論文標題</label>
+                      <input id="ex-title" value="${esc(ex.title)}" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] font-medium" />
+                    </div>
+                    <div class="grid grid-cols-3 gap-2">
+                      <div class="col-span-2"><label class="block text-[11px] text-[var(--muted-foreground)] mb-1">作者（分號分隔）</label><input id="ex-authors" value="${esc((ex.authors || []).join('; '))}" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]" /></div>
+                      <div><label class="block text-[11px] text-[var(--muted-foreground)] mb-1">年份</label><input id="ex-year" type="number" value="${esc(ex.year || '')}" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] mono-num" /></div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                      <div><label class="block text-[11px] text-[var(--muted-foreground)] mb-1">期刊 / 會議</label><input id="ex-venue" value="${esc(ex.venue || '')}" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]" /></div>
+                      <div>
+                        <div class="flex items-center justify-between mb-1">
+                          <label class="text-[11px] text-[var(--muted-foreground)]">DOI</label>
+                          <button id="btn-doi-enrich" type="button" class="text-[11px] text-[var(--link)] hover:underline cursor-pointer">查補分區</button>
+                        </div>
+                        <input id="ex-doi" value="${esc(ex.doi || '')}" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] font-mono" />
+                      </div>
+                    </div>
+                    <div>
+                      <label class="block text-[11px] text-[var(--muted-foreground)] mb-1">AI 分類標籤（逗號分隔）</label>
+                      <input id="ex-tags" value="${esc((ex.tags || []).join(', '))}" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]" />
+                    </div>
+                    <div class="flex flex-wrap gap-1.5 pt-1">
+                      ${state.topics.map(t => `
+                        <label class="px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)] inline-flex items-center gap-1.5 cursor-pointer text-[11px]">
+                          <input type="checkbox" class="ex-topic-chk accent-[var(--primary)]" value="${t.id}" ${ex.topicIds.includes(t.id) ? 'checked' : ''} />
+                          <span class="w-1.5 h-1.5 rounded-full" style="background:var(${t.colorVar})"></span>
+                          <span>${esc(t.name)}</span>
+                        </label>
+                      `).join('')}
+                    </div>
+                    <div><label class="block text-[11px] text-[var(--muted-foreground)] mb-1">研究問題</label><textarea id="ex-rq" rows="2" class="w-full p-2 rounded-lg border border-[var(--border)] bg-[var(--background)]">${esc(ex.researchQuestion)}</textarea></div>
+                    <div><label class="block text-[11px] text-[var(--muted-foreground)] mb-1">研究方法與樣本</label><textarea id="ex-mt" rows="2" class="w-full p-2 rounded-lg border border-[var(--border)] bg-[var(--background)]">${esc(ex.methodology)}</textarea></div>
+                    <div><label class="block text-[11px] text-[var(--muted-foreground)] mb-1">主要發現與數據</label><textarea id="ex-kf" rows="2" class="w-full p-2 rounded-lg border border-[var(--border)] bg-[var(--background)]">${esc(ex.keyFindings)}</textarea></div>
+                    <div class="grid grid-cols-2 gap-2">
+                      <div><label class="block text-[11px] text-[var(--muted-foreground)] mb-1">局限性</label><textarea id="ex-lm" rows="2" class="w-full p-2 rounded-lg border border-[var(--border)] bg-[var(--background)]">${esc(ex.limitations)}</textarea></div>
+                      <div><label class="block text-[11px] text-[var(--muted-foreground)] mb-1">研究缺口</label><textarea id="ex-gp" rows="2" class="w-full p-2 rounded-lg border border-[var(--border)] bg-[var(--background)]">${esc(ex.researchGap)}</textarea></div>
+                    </div>
+                    <div><label class="block text-[11px] text-[var(--muted-foreground)] mb-1">可引用原文金句</label><textarea id="ex-qt" rows="2" class="w-full p-2 rounded-lg border border-[var(--border)] bg-[var(--background)] font-serif-academic">${esc(ex.keyQuote)}</textarea></div>
                   </div>
-                  ${ex.matchReasons?.length ? `<div class="text-[var(--muted-foreground)]">${esc(ex.matchReasons.join('；'))}</div>` : ''}
-                </div>
+                `}
 
-                ${ex.keyMetrics?.length ? `
-                  <div class="space-y-1">
-                    <div class="text-[var(--muted-foreground)] font-semibold">AI 偵測關鍵數據 / 指標（點擊複製）</div>
-                    <div class="flex flex-wrap gap-1.5">${ex.keyMetrics.map(m => `<button data-copy-m="${esc(m)}" class="px-2 py-0.5 rounded-full bg-[var(--content)] border border-[var(--primary)]/50 text-[var(--link)] mono-num hover:border-[var(--primary)]">${esc(m)}</button>`).join('')}</div>
-                  </div>
-                ` : ''}
-
-                <div class="grid grid-cols-1 gap-2.5">
-                  <div><label class="block text-[var(--muted-foreground)] mb-1">研究問題 (Research Question)</label><textarea id="ex-rq" rows="2" class="w-full p-2 rounded border border-[var(--border)] bg-[var(--content)]">${esc(ex.researchQuestion)}</textarea></div>
-                  <div><label class="block text-[var(--muted-foreground)] mb-1">研究方法與樣本 (Methodology & Data)</label><textarea id="ex-mt" rows="2" class="w-full p-2 rounded border border-[var(--border)] bg-[var(--content)]">${esc(ex.methodology)}</textarea></div>
-                  <div><label class="block text-[var(--muted-foreground)] mb-1">主要發現與數據 (Key Findings)</label><textarea id="ex-kf" rows="2" class="w-full p-2 rounded border border-[var(--border)] bg-[var(--content)]">${esc(ex.keyFindings)}</textarea></div>
-                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <div><label class="block text-[var(--muted-foreground)] mb-1">局限性 (Limitations)</label><textarea id="ex-lm" rows="2" class="w-full p-2 rounded border border-[var(--border)] bg-[var(--content)]">${esc(ex.limitations)}</textarea></div>
-                    <div><label class="block text-[var(--muted-foreground)] mb-1">研究缺口 / 未來方向</label><textarea id="ex-gp" rows="2" class="w-full p-2 rounded border border-[var(--border)] bg-[var(--content)]">${esc(ex.researchGap)}</textarea></div>
-                  </div>
-                  <div><label class="block text-[var(--muted-foreground)] mb-1">可引用原文金句</label><textarea id="ex-qt" rows="2" class="w-full p-2 rounded border border-[var(--border)] bg-[var(--content)] font-serif-academic">${esc(ex.keyQuote)}</textarea></div>
-                </div>
-
-                <!-- Cross-Platform Auto-Write Destination Selector -->
-                <div class="p-3.5 rounded-xl border border-[var(--primary)]/40 bg-[var(--content)] space-y-2">
-                  <div class="font-bold text-[var(--foreground)]">🚀 AI 自動輸入對應平台資料（勾選要同步寫入的平台）</div>
-                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <label class="p-2 rounded-lg border border-[var(--border)] bg-[var(--card)] flex items-start gap-2 cursor-pointer">
-                      <input type="checkbox" data-target="library" class="mt-0.5 accent-[var(--primary)]" ${ui.targets.library ? 'checked' : ''} />
-                      <div><div class="font-semibold">📚 文獻研究工作台</div><div class="text-[11px] text-[var(--muted-foreground)]">去重合併入庫、標記已精讀與標籤</div></div>
+                <!-- Clean Cross-Platform Auto-Write Destinations -->
+                <div class="pt-3 border-t border-[var(--border)] space-y-2">
+                  <div class="text-[11px] font-medium text-[var(--muted-foreground)]">AI 自動同步寫入目標平台</div>
+                  <div class="space-y-1.5">
+                    <label class="px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)]/70 flex items-center justify-between gap-2 cursor-pointer hover:bg-[var(--content)]/60 transition-colors">
+                      <span class="flex items-center gap-2"><input type="checkbox" data-target="library" class="accent-[var(--primary)]" ${ui.targets.library ? 'checked' : ''} /><span class="font-medium">文獻研究工作台</span></span>
+                      <span class="text-[11px] text-[var(--muted-foreground)]">去重入庫＋已精讀</span>
                     </label>
-                    <label class="p-2 rounded-lg border border-[var(--border)] bg-[var(--card)] flex items-start gap-2 cursor-pointer">
-                      <input type="checkbox" data-target="projectKnowledge" class="mt-0.5 accent-[var(--primary)]" ${ui.targets.projectKnowledge ? 'checked' : ''} />
-                      <div><div class="font-semibold">🧭 研究專案 → 研究資料</div><div class="text-[11px] text-[var(--muted-foreground)]">自動新增「關鍵發現」知識卡片</div></div>
+                    <label class="px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)]/70 flex items-center justify-between gap-2 cursor-pointer hover:bg-[var(--content)]/60 transition-colors">
+                      <span class="flex items-center gap-2"><input type="checkbox" data-target="projectKnowledge" class="accent-[var(--primary)]" ${ui.targets.projectKnowledge ? 'checked' : ''} /><span class="font-medium">研究專案 · 研究資料</span></span>
+                      <span class="text-[11px] text-[var(--muted-foreground)]">新增關鍵發現卡</span>
                     </label>
-                    <label class="p-2 rounded-lg border border-[var(--border)] bg-[var(--card)] flex items-start gap-2 cursor-pointer">
-                      <input type="checkbox" data-target="unifiedNoteTodo" class="mt-0.5 accent-[var(--primary)]" ${ui.targets.unifiedNoteTodo ? 'checked' : ''} />
-                      <div><div class="font-semibold">📝 統一筆記與待辦中心</div><div class="text-[11px] text-[var(--muted-foreground)]">寫入 AI 整理筆記＋雙向關聯待辦</div></div>
+                    <label class="px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)]/70 flex items-center justify-between gap-2 cursor-pointer hover:bg-[var(--content)]/60 transition-colors">
+                      <span class="flex items-center gap-2"><input type="checkbox" data-target="unifiedNoteTodo" class="accent-[var(--primary)]" ${ui.targets.unifiedNoteTodo ? 'checked' : ''} /><span class="font-medium">統一筆記與待辦中心</span></span>
+                      <span class="text-[11px] text-[var(--muted-foreground)]">筆記＋雙向待辦</span>
                     </label>
-                    <label class="p-2 rounded-lg border border-[var(--border)] bg-[var(--card)] flex items-start gap-2 cursor-pointer">
-                      <input type="checkbox" data-target="writingDraft" class="mt-0.5 accent-[var(--primary)]" ${ui.targets.writingDraft ? 'checked' : ''} />
-                      <div><div class="font-semibold">✍️ AI 段落寫作台</div><div class="text-[11px] text-[var(--muted-foreground)]">自動生成 Related Work 引用草稿</div></div>
+                    <label class="px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)]/70 flex items-center justify-between gap-2 cursor-pointer hover:bg-[var(--content)]/60 transition-colors">
+                      <span class="flex items-center gap-2"><input type="checkbox" data-target="writingDraft" class="accent-[var(--primary)]" ${ui.targets.writingDraft ? 'checked' : ''} /><span class="font-medium">AI 段落寫作台</span></span>
+                      <span class="text-[11px] text-[var(--muted-foreground)]">Related Work 草稿</span>
                     </label>
                   </div>
                 </div>
 
-                <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border)]">
-                  <div class="flex flex-wrap gap-1.5">
-                    <button id="btn-copy-prompt" class="px-3 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">複製精讀 Prompt</button>
-                    <button id="btn-exp-bib" class="px-3 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">匯出 BibTeX</button>
+                <!-- Single Primary CTA + Quiet Utility Actions -->
+                <div class="pt-3 border-t border-[var(--border)] space-y-2.5">
+                  <button id="btn-push-lib" class="w-full py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold hover:opacity-92 transition-opacity cursor-pointer">AI 自動輸入至已選平台資料</button>
+                  <div class="flex items-center justify-center gap-4 text-[11px] text-[var(--muted-foreground)]">
+                    <button id="btn-copy-prompt" class="hover:text-[var(--foreground)] cursor-pointer">複製精讀 Prompt</button>
+                    <span>·</span>
+                    <button id="btn-exp-bib" class="hover:text-[var(--foreground)] cursor-pointer">匯出 BibTeX</button>
                   </div>
-                  <button id="btn-push-lib" class="px-4 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold hover:opacity-95">✨ AI 自動輸入至已選平台資料</button>
                 </div>
               </div>
-            ` : `<div class="p-10 text-center text-xs text-[var(--muted-foreground)]">上傳或貼上論文內容後，AI 將自動完成整理並填入對應欄位。</div>`}
+            ` : `<div class="p-10 text-center text-xs text-[var(--muted-foreground)]">上傳或貼上論文後，AI 將自動整理並預填所有欄位。</div>`}
           </section>
         </div>
       `;
 
-      // Bind Tabs & Copy Chips
+      // Bind Left & Right Tabs
       root.querySelectorAll('[data-st]').forEach(b => b.addEventListener('click', () => {
         if (ui.sourceTab === 'paste') {
           const ed = document.getElementById('raw-editor');
@@ -1337,7 +1397,50 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         ui.sourceTab = b.getAttribute('data-st');
         render();
       }));
+      root.querySelectorAll('[data-rt]').forEach(b => b.addEventListener('click', () => {
+        syncFieldsToEx();
+        ui.rightTab = b.getAttribute('data-rt');
+        render();
+      }));
       root.querySelectorAll('[data-copy-m]').forEach(b => b.addEventListener('click', () => copyText(b.getAttribute('data-copy-m'), `已複製 ${b.getAttribute('data-copy-m')}`)));
+
+      // Bind Read-and-Write One-Click Insert Buttons
+      document.getElementById('btn-insert-quote-writer')?.addEventListener('click', () => {
+        if (!ex) return;
+        const ck = ex.citeKey || generateCiteKey(ex);
+        sendSnippetToWriter(`${ex.keyQuote || ''} [@${ck}]`, `金句引用｜[@${ck}]`, ck);
+      });
+      document.getElementById('btn-insert-rw-writer')?.addEventListener('click', () => {
+        if (!ex) return;
+        const ck = ex.citeKey || generateCiteKey(ex);
+        sendSnippetToWriter(ex.relatedWorkDraft || '', `Related Work｜[@${ck}]`, ck);
+      });
+
+      // Bind Batch Queue controls
+      root.querySelectorAll('[data-batch-idx]').forEach(btn => btn.addEventListener('click', () => {
+        const idx = Number(btn.getAttribute('data-batch-idx'));
+        const item = ui.batchQueue[idx];
+        if (!item || item.status !== 'done') return;
+        ui.fileName = item.filename;
+        ui.rawText = item.parsed?.raw_text || '';
+        ui.extracted = item.organized;
+        ui.aiStatus.filledFieldCount = countFilledFields(item.organized);
+        ui.sourceTab = 'ai_organized';
+        render();
+      }));
+      document.getElementById('btn-batch-clear')?.addEventListener('click', () => { ui.batchQueue = []; render(); });
+      document.getElementById('btn-batch-commit-all')?.addEventListener('click', () => {
+        const doneItems = (ui.batchQueue || []).filter(x => x.status === 'done' && x.organized);
+        if (!doneItems.length) return;
+        const prevEx = ui.extracted;
+        doneItems.forEach(item => {
+          ui.extracted = item.organized;
+          commitAiDataToPlatforms({ silentModal: true });
+        });
+        ui.extracted = prevEx;
+        render();
+        toast(`✨ 已將 ${doneItems.length} 篇論文全部批量寫入已選平台！`, 'success');
+      });
 
       // Bind Target Checkboxes & Auto-commit toggle
       root.querySelectorAll('[data-target]').forEach(chk => chk.addEventListener('change', () => {
@@ -1366,9 +1469,69 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         dl(ex.organizedMarkdown, `${ex.title.slice(0, 32).replace(/[^\w\u4e00-\u9fff-]+/g, '_')}_AI精讀版.md`);
       });
 
-      // File Upload → Stage 1 Parse → Stage 2-4 AI Organize & Autofill (uses Python PyMuPDF Backend when connected!)
-      const handleFile = async file => {
-        if (!file) return;
+      // Single or Multi-PDF Batch Upload Handler
+      const handleFiles = async fileList => {
+        const files = Array.from(fileList || []).filter(Boolean);
+        if (!files.length) return;
+
+        // Multi-file batch queue mode!
+        if (files.length > 1) {
+          ui.batchQueue = files.map(f => ({ filename: f.name, status: 'pending', parsed: null, organized: null, error: '' }));
+          ui.aiStatus.running = true;
+          ui.aiStatus.stage = 2;
+          render();
+          const be = window.SFBackend;
+          if (be && be.isConnected()) {
+            toast(`正透過後端 PyMuPDF 批量解析與 AI 整理 ${files.length} 篇論文…`);
+            for (let i = 0; i < files.length; i++) {
+              ui.batchQueue[i].status = 'running';
+              render();
+              try {
+                const res = await be.uploadPdfAndOrganize(files[i], state.topics || []);
+                if (res && res.ok && res.organized) {
+                  const org = res.organized;
+                  org.backendDocId = res.doc_id;
+                  org.backendPdfUrl = res.pdf_url ? be.apiUrl(res.pdf_url) : '';
+                  org.ragChunksIndexed = res.rag_chunks_indexed || 0;
+                  ui.batchQueue[i] = { filename: files[i].name, status: 'done', parsed: res.parsed, organized: org };
+                  ui.fileName = files[i].name;
+                  ui.rawText = res.parsed?.raw_text || '';
+                  ui.extracted = org;
+                  if (ui.autoCommitOnRead) commitAiDataToPlatforms({ silentModal: true });
+                } else {
+                  ui.batchQueue[i].status = 'error';
+                }
+              } catch (err) {
+                ui.batchQueue[i].status = 'error';
+                ui.batchQueue[i].error = err.message;
+              }
+              render();
+            }
+          } else {
+            for (let i = 0; i < files.length; i++) {
+              ui.batchQueue[i].status = 'running';
+              render();
+              const f = files[i];
+              const txt = /\.pdf$/i.test(f.name) ? await extractPdfText(await f.arrayBuffer()) : await f.text();
+              const org = localAiOrganizePaper(txt, f.name);
+              ui.batchQueue[i] = { filename: f.name, status: org ? 'done' : 'error', parsed: { raw_text: txt, page_count: 1 }, organized: org };
+              if (org) { ui.fileName = f.name; ui.rawText = txt; ui.extracted = org; }
+              render();
+            }
+          }
+          ui.aiStatus.running = false;
+          ui.aiStatus.stage = 5;
+          ui.aiStatus.filledFieldCount = countFilledFields(ui.extracted);
+          ui.sourceTab = 'ai_organized';
+          render();
+          const okCnt = ui.batchQueue.filter(x => x.status === 'done').length;
+          toast(`✨ 批量精讀完成：成功整理 ${okCnt}/${files.length} 篇論文！`, 'success');
+          return;
+        }
+
+        // Single file upload
+        const file = files[0];
+        ui.batchQueue = [];
         ui.fileName = file.name;
         ui.parseNotice = '';
         ui.aiStatus.stage = 1;
@@ -1378,7 +1541,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         const be = window.SFBackend;
         if (be && be.isConnected()) {
           try {
-            toast('🐍 正透過 Python PyMuPDF 後端解析雙欄／表格並由 AI 精讀建庫…');
+            toast('正透過 Python PyMuPDF 後端解析雙欄／表格並由 AI 精讀建庫…');
             ui.aiStatus.stage = 2;
             render();
             const res = await be.uploadPdfAndOrganize(file, state.topics || []);
@@ -1389,13 +1552,13 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
               org.backendPdfUrl = res.pdf_url ? be.apiUrl(res.pdf_url) : '';
               org.ragChunksIndexed = res.rag_chunks_indexed || 0;
               ui.extracted = org;
-              ui.parseNotice = `🐍 後端 PyMuPDF 已解析 ${res.parsed?.page_count || 1} 頁、${res.parsed?.table_count || 0} 表格，並建入全文 RAG（${res.rag_chunks_indexed || 0} 段落）`;
+              ui.parseNotice = `PyMuPDF 已解析 ${res.parsed?.page_count || 1} 頁 · ${res.parsed?.table_count || 0} 表格 · RAG ${res.rag_chunks_indexed || 0} 段`;
               ui.aiStatus.stage = 5;
               ui.aiStatus.running = false;
               ui.aiStatus.engine = String(org.aiEngineUsed || '').startsWith('backend_llm') ? 'api' : 'local';
               ui.aiStatus.engineLabel = String(org.aiEngineUsed || '').startsWith('backend_llm')
-                ? `Python 後端 LLM (${org.aiEngineUsed.split(':')[1] || 'API'}) + PyMuPDF`
-                : 'Python PyMuPDF + 後端 AI 精讀引擎（已建 RAG）';
+                ? `後端 LLM (${org.aiEngineUsed.split(':')[1] || 'API'})`
+                : 'PyMuPDF + 後端 AI 引擎';
               ui.aiStatus.fallbackNote = org.aiFallbackNote || (res.parsed && res.parsed.ocr_hint) || '';
               ui.aiStatus.filledFieldCount = countFilledFields(org);
               ui.sourceTab = 'ai_organized';
@@ -1403,25 +1566,25 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
               if (ui.autoCommitOnRead) {
                 commitAiDataToPlatforms({ silentModal: false });
               } else {
-                toast(`✨ 後端 AI 整理完成，已自動填入 ${ui.aiStatus.filledFieldCount}/13 欄位並索引 ${res.rag_chunks_indexed || 0} RAG 段落！`, 'success');
+                toast(`✨ 後端 AI 整理完成，已填入 ${ui.aiStatus.filledFieldCount}/13 欄位並建入 RAG！`, 'success');
               }
               return;
             }
           } catch (err) {
-            toast(`後端解析失敗（${err.message}），自動切換為瀏覽器本地解析`, 'warn');
+            toast(`後端解析失敗（${err.message}），切換為本地解析`, 'warn');
           }
         }
 
         if (/\.pdf$/i.test(file.name)) {
-          toast('① 正在讀取 PDF 文字層，接著自動交由 AI 整理…');
+          toast('正在解析 PDF 文字層並送交 AI 整理…');
           const buf = await file.arrayBuffer();
           const txt = await extractPdfText(buf);
           if (txt.length > 60) {
             ui.rawText = txt;
-            ui.parseNotice = `已解析 ${file.name}（約 ${txt.length} 字元），並已完成 AI 整理`;
+            ui.parseNotice = `已解析 ${file.name}（約 ${txt.length} 字元）`;
           } else {
             ui.rawText = '';
-            ui.parseNotice = `⚠ 無法從 ${file.name} 提取足夠的可讀文字（可能是掃描圖片型 PDF 或特殊字型編碼），請切換至「貼上 / 編輯原文」貼上文字再由 AI 整理。`;
+            ui.parseNotice = `無法從 ${file.name} 提取可讀文字（可能為掃描型 PDF），請於「貼上文本」貼上文字。`;
             ui.aiStatus.running = false;
             ui.aiStatus.stage = 0;
             ui.sourceTab = 'paste';
@@ -1430,18 +1593,18 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
           }
         } else {
           ui.rawText = await file.text();
-          ui.parseNotice = `已載入 ${file.name}，並完成 AI 整理`;
+          ui.parseNotice = `已載入 ${file.name}`;
         }
         await runAiOrganizeAndAutofill(ui.rawText, file.name, { autoCommit: ui.autoCommitOnRead });
       };
 
       const fileInp = document.getElementById('file-inp');
-      if (fileInp) fileInp.addEventListener('change', e => handleFile(e.target.files[0]));
+      if (fileInp) fileInp.addEventListener('change', e => handleFiles(e.target.files));
       const dz = document.getElementById('drop-zone');
       if (dz) {
         dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drop-active'); });
         dz.addEventListener('dragleave', () => dz.classList.remove('drop-active'));
-        dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('drop-active'); handleFile(e.dataTransfer.files[0]); });
+        dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('drop-active'); handleFiles(e.dataTransfer.files); });
       }
 
       const ts = document.getElementById('txt-search');
@@ -1473,12 +1636,12 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
               org.backendDocId = res.doc_id;
               org.ragChunksIndexed = res.rag_chunks_indexed || 0;
               ui.extracted = org;
-              ui.parseNotice = `🐍 後端 AI 整理完成並建入全文 RAG（${res.rag_chunks_indexed || 0} 段落）`;
+              ui.parseNotice = `後端 AI 整理完成 · RAG ${res.rag_chunks_indexed || 0} 段`;
               ui.aiStatus.stage = 5;
               ui.aiStatus.running = false;
               ui.aiStatus.engineLabel = String(org.aiEngineUsed || '').startsWith('backend_llm')
-                ? `Python 後端 LLM (${org.aiEngineUsed.split(':')[1] || 'API'})`
-                : 'Python 後端 AI 語意精讀引擎（已建 RAG）';
+                ? `後端 LLM (${org.aiEngineUsed.split(':')[1] || 'API'})`
+                : '後端 AI 語意引擎';
               ui.aiStatus.filledFieldCount = countFilledFields(org);
               ui.sourceTab = 'ai_organized';
               render();

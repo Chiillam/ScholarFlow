@@ -297,6 +297,68 @@ async def api_pdf_ai_organize(
     }
 
 
+@app.post("/api/pdf/ai-organize-batch")
+async def api_pdf_ai_organize_batch(
+    files: List[UploadFile] = File(...),
+    topics_json: Optional[str] = Form(None),
+) -> Dict[str, Any]:
+    """Batch process multiple PDF/TXT/MD files through PyMuPDF + AI Organizer + FTS5 RAG."""
+    topics = None
+    if topics_json:
+        try:
+            t = json.loads(topics_json)
+            if isinstance(t, list):
+                topics = t
+        except json.JSONDecodeError:
+            pass
+
+    items: List[Dict[str, Any]] = []
+    succeeded = 0
+    failed = 0
+    for f in files[:25]:
+        fname = f.filename or "upload.pdf"
+        try:
+            data = await f.read()
+            if not data:
+                raise ValueError("檔案內容為空")
+            parsed = extract_document_bytes(data, fname)
+            organized = await ai_organize_parsed_pdf(parsed, fname, topics=topics)
+            saved = persist_pdf_document(data, fname, parsed, organized)
+            chunks_indexed = await index_pdf_pages(
+                doc_id=saved["id"],
+                cite_key=organized.get("citeKey", ""),
+                title=organized.get("title", fname),
+                pages=parsed.get("pages") or [],
+            )
+            succeeded += 1
+            items.append(
+                {
+                    "ok": True,
+                    "doc_id": saved["id"],
+                    "pdf_url": f"/api/pdfs/{saved['id']}/file",
+                    "filename": fname,
+                    "rag_chunks_indexed": chunks_indexed,
+                    "parsed": {
+                        "parser_engine": parsed["parser_engine"],
+                        "page_count": parsed["page_count"],
+                        "char_count": len(parsed.get("raw_text") or ""),
+                        "table_count": len(parsed.get("tables") or []),
+                        "tables": parsed.get("tables") or [],
+                        "formulas": parsed.get("formulas") or [],
+                        "ocr_used": parsed.get("ocr_used", False),
+                        "ocr_hint": parsed.get("ocr_hint", ""),
+                        "raw_text": parsed.get("raw_text") or "",
+                    },
+                    "organized": organized,
+                }
+            )
+        except Exception as exc:
+            failed += 1
+            items.append({"ok": False, "filename": fname, "error": str(exc)})
+
+    return {"ok": True, "total": len(items), "succeeded": succeeded, "failed": failed, "items": items}
+
+
 @app.post("/api/pdf/ai-organize-text")
 async def api_pdf_ai_organize_text(payload: TextOrganizePayload) -> Dict[str, Any]:
     data = payload.raw_text.encode("utf-8")
