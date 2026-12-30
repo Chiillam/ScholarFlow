@@ -12515,7 +12515,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
 
     function getExcalHost() {
       const fr = document.getElementById('excalidraw-frame');
-      if (!fr) return null;
+      if (!fr || fr.dataset.awaitingLoad === '1') return null;
       try {
         const api = fr.contentWindow && fr.contentWindow.__sfExcal;
         return api && api.ready ? api : null;
@@ -12536,7 +12536,13 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
     function sceneFingerprint(scene) {
       try {
         const els = (scene && scene.elements) || [];
-        return JSON.stringify(els.map(el => [el.id, el.version, el.versionNonce, el.isDeleted ? 1 : 0, el.x, el.y, el.width, el.height, el.text || '']));
+        const bg = (scene && scene.appState && scene.appState.viewBackgroundColor) || '#ffffff';
+        const files = scene && scene.files && typeof scene.files === 'object' ? Object.keys(scene.files).sort() : [];
+        return JSON.stringify({
+          bg,
+          files,
+          els: els.map(el => [el.id, el.version, el.versionNonce, el.isDeleted ? 1 : 0, el.x, el.y, el.width, el.height, el.text || ''])
+        });
       } catch {
         return '';
       }
@@ -12637,6 +12643,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       const next = excalHostSrc();
       if (forceReload || !fr.getAttribute('src')) {
         ui.excalHostReady = false;
+        fr.dataset.awaitingLoad = '1';
         setExcalStatus('正在載入可保存的 Excalidraw 畫布…');
         fr.src = next;
       }
@@ -12674,7 +12681,9 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
     function canvasLooksDirty(scene) {
       if (!ui.excalSavedFingerprint) {
         const els = ((scene && scene.elements) || []).filter(el => !el.isDeleted);
-        return els.length > 0;
+        const bg = (scene && scene.appState && scene.appState.viewBackgroundColor) || '#ffffff';
+        const files = scene && scene.files && typeof scene.files === 'object' ? Object.keys(scene.files) : [];
+        return els.length > 0 || files.length > 0 || (bg && bg !== '#ffffff');
       }
       return sceneFingerprint(scene) !== ui.excalSavedFingerprint;
     }
@@ -12704,47 +12713,62 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       setTimeout(() => document.getElementById('excal-save-name')?.focus(), 20);
     }
 
+    let excalSaveInFlight = false;
+
     async function commitExcalSave() {
+      if (excalSaveInFlight) return;
       const modal = document.getElementById('excal-save-modal');
+      const confirmBtn = document.getElementById('excal-save-confirm');
       const name = (document.getElementById('excal-save-name')?.value || '').trim();
       if (!name) { toast('請先填寫畫布名稱', 'error'); return; }
       const tags = parseTags(document.getElementById('excal-save-tags')?.value || '');
       const topicId = document.getElementById('excal-save-project')?.value || '';
       const recordId = modal?.dataset.recordId || '';
       const metadataOnly = modal?.dataset.metadataOnly === '1';
-      let scene = null;
-      if (!metadataOnly) {
-        scene = await currentExcalScene();
-        if (!scene) { toast('畫布尚未載入完成，請稍後再保存', 'error'); return; }
+      excalSaveInFlight = true;
+      if (confirmBtn) confirmBtn.disabled = true;
+      try {
+        let scene = null;
+        if (!metadataOnly) {
+          scene = await currentExcalScene();
+          if (!scene) { toast('畫布尚未載入完成，請稍後再保存', 'error'); return; }
+        }
+        if (!Array.isArray(state.excalidrawRecords)) state.excalidrawRecords = [];
+        const previousRecords = JSON.parse(JSON.stringify(state.excalidrawRecords));
+        let rec = recordId ? state.excalidrawRecords.find(r => r.id === recordId) : null;
+        const now = Date.now();
+        if (!rec) {
+          rec = { id: uid('exr'), name, tags, topicId, scene, createdAt: now, updatedAt: now };
+          state.excalidrawRecords.unshift(rec);
+        } else {
+          rec.name = name;
+          rec.tags = tags;
+          rec.topicId = topicId;
+          rec.updatedAt = now;
+          if (!metadataOnly) rec.scene = scene;
+        }
+        if (!saveState()) {
+          state.excalidrawRecords = previousRecords;
+          toast('保存失敗，可能是瀏覽器儲存空間不足', 'error');
+          return;
+        }
+        if (!metadataOnly) {
+          ui.activeExcalRecordId = rec.id;
+          ui.excalSavedFingerprint = sceneFingerprint(rec.scene);
+        }
+        closeExcalSaveModal();
+        renderExcalHistory();
+        toast(metadataOnly ? '已更新畫布資料' : '已保存畫布紀錄', 'success');
+      } finally {
+        excalSaveInFlight = false;
+        if (confirmBtn) confirmBtn.disabled = false;
       }
-      if (!Array.isArray(state.excalidrawRecords)) state.excalidrawRecords = [];
-      let rec = recordId ? state.excalidrawRecords.find(r => r.id === recordId) : null;
-      const now = Date.now();
-      if (!rec) {
-        rec = { id: uid('exr'), name, tags, topicId, scene, createdAt: now, updatedAt: now };
-        state.excalidrawRecords.unshift(rec);
-      } else {
-        rec.name = name;
-        rec.tags = tags;
-        rec.topicId = topicId;
-        rec.updatedAt = now;
-        if (!metadataOnly) rec.scene = scene;
-      }
-      if (!saveState()) {
-        toast('保存失敗，可能是瀏覽器儲存空間不足', 'error');
-        return;
-      }
-      ui.activeExcalRecordId = rec.id;
-      if (!metadataOnly) ui.excalSavedFingerprint = sceneFingerprint(rec.scene);
-      closeExcalSaveModal();
-      renderExcalHistory();
-      toast(metadataOnly ? '已更新畫布資料' : '已保存畫布紀錄', 'success');
     }
 
     async function openExcalRecord(id) {
       const rec = (state.excalidrawRecords || []).find(r => r.id === id);
       if (!rec) return;
-      if (ui.activeExcalRecordId !== id && !(await confirmDiscardIfDirty())) return;
+      if (!(await confirmDiscardIfDirty())) return;
       const api = await waitForExcalHost();
       if (!api) { toast('畫布尚未載入完成', 'error'); return; }
       api.loadScene(rec.scene || { elements: [] });
@@ -12770,7 +12794,10 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       if (!rec) return;
       if (!window.confirm(`刪除畫布紀錄「${rec.name}」？`)) return;
       state.excalidrawRecords = state.excalidrawRecords.filter(r => r.id !== id);
-      if (ui.activeExcalRecordId === id) ui.activeExcalRecordId = '';
+      if (ui.activeExcalRecordId === id) {
+        ui.activeExcalRecordId = '';
+        ui.excalSavedFingerprint = '';
+      }
       saveState();
       renderExcalHistory();
       toast('已刪除畫布紀錄');
@@ -12814,18 +12841,35 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
     document.getElementById('excal-save-modal').addEventListener('click', e => {
       if (e.target && e.target.id === 'excal-save-modal') closeExcalSaveModal();
     });
-    document.getElementById('btn-excal-reload').addEventListener('click', () => {
-      const keepId = ui.activeExcalRecordId;
+    let pendingExcalRestore = null;
+    let pendingExcalRestoreToken = 0;
+
+    async function applyPendingExcalRestore() {
+      const token = pendingExcalRestoreToken;
+      const scene = pendingExcalRestore;
+      if (!scene) {
+        await waitForExcalHost();
+        return;
+      }
+      const api = await waitForExcalHost(60000);
+      if (!api || token !== pendingExcalRestoreToken || pendingExcalRestore !== scene) return;
+      api.loadScene(scene);
+      pendingExcalRestore = null;
+      setExcalStatus('');
+      toast('已重新載入 Excalidraw');
+    }
+
+    document.getElementById('btn-excal-reload').addEventListener('click', async () => {
+      let liveScene = null;
+      try {
+        const api = getExcalHost();
+        if (api) liveScene = api.getScene();
+      } catch {}
+      const rec = (state.excalidrawRecords || []).find(r => r.id === ui.activeExcalRecordId);
+      pendingExcalRestore = liveScene || (rec && rec.scene) || { elements: [], appState: { viewBackgroundColor: '#ffffff' }, files: {} };
+      pendingExcalRestoreToken += 1;
       ensureExcalHost(true);
-      waitForExcalHost().then(api => {
-        if (!api) return;
-        const rec = (state.excalidrawRecords || []).find(r => r.id === keepId);
-        if (rec) {
-          api.loadScene(rec.scene || { elements: [] });
-          ui.excalSavedFingerprint = sceneFingerprint(rec.scene || { elements: [] });
-        }
-        toast('已重新載入 Excalidraw');
-      });
+      applyPendingExcalRestore();
     });
     document.getElementById('btn-excal-full').addEventListener('click', () => {
       const st = document.getElementById('official-stage');
@@ -12834,7 +12878,10 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       else st.requestFullscreen?.().catch(() => toast('此瀏覽器視窗不支援全螢幕，可點右側新分頁開啟'));
     });
     document.getElementById('excalidraw-frame').addEventListener('load', () => {
-      waitForExcalHost();
+      const fr = document.getElementById('excalidraw-frame');
+      if (fr) fr.dataset.awaitingLoad = '0';
+      if (pendingExcalRestore) applyPendingExcalRestore();
+      else waitForExcalHost();
     });
     applyExcalHistorySidebar();
     renderExcalHistory();

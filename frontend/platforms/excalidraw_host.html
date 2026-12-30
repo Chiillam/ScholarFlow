@@ -48,15 +48,25 @@
       };
     }
 
+    function referencedFiles(elements, files) {
+      const used = new Set((elements || []).filter((el) => el && el.type === "image" && el.fileId && !el.isDeleted).map((el) => el.fileId));
+      const out = {};
+      Object.keys(files || {}).forEach((id) => {
+        if (used.has(id)) out[id] = files[id];
+      });
+      return out;
+    }
+
     function readScene() {
       if (!api) return null;
+      const elements = api.getSceneElements();
       return {
         type: "excalidraw",
         version: 2,
         source: "ScholarFlow",
-        elements: api.getSceneElements(),
+        elements,
         appState: compactAppState(api.getAppState()),
-        files: api.getFiles ? api.getFiles() : {}
+        files: referencedFiles(elements, api.getFiles ? api.getFiles() : {})
       };
     }
 
@@ -66,9 +76,18 @@
       const elements = Array.isArray(data.elements) ? data.elements : [];
       const appState = compactAppState(data.appState);
       if (theme === "dark" || theme === "light") appState.theme = theme;
+      appState.scrollX = 0;
+      appState.scrollY = 0;
+      appState.zoom = { value: 1 };
+      if (typeof api.resetScene === "function") api.resetScene();
       api.updateScene({ elements, appState });
-      const files = data.files && typeof data.files === "object" ? Object.values(data.files).filter(Boolean) : [];
+      const files = Object.values(referencedFiles(elements, data.files || {})).filter(Boolean);
       if (files.length && typeof api.addFiles === "function") api.addFiles(files);
+      if (api.history && typeof api.history.clear === "function") api.history.clear();
+      const visible = elements.filter((el) => el && !el.isDeleted);
+      if (visible.length && typeof api.scrollToContent === "function") {
+        try { api.scrollToContent(visible, { fitToContent: true, animate: false }); } catch (err) {}
+      }
       return true;
     }
 
