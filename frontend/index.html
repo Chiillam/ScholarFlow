@@ -650,11 +650,11 @@ window.__SF_APPS__ = {
           <form id="pm-note-form" data-topic-id="${esc(topic.id)}" data-edit-id="${esc(editing ? editing.id : '')}" class="grid grid-cols-1 md:grid-cols-2 gap-2 pt-1 border-t border-[var(--border)]">
             <label class="block space-y-1 md:col-span-2">
               <span class="font-semibold">${editing ? '編輯筆記' : '新增筆記'}</span>
-              <input id="pm-note-title" type="text" maxlength="120" value="${esc(titleValue)}" placeholder="筆記標題" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]" />
+              <input id="pm-note-title" type="text" maxlength="120" value="${esc(titleValue)}" placeholder="筆記標題" class="w-full px-3.5 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-base" />
             </label>
             <label class="block space-y-1 md:col-span-2">
               <span class="font-semibold">內容</span>
-              <textarea id="pm-note-content" rows="3" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]">${esc(contentValue)}</textarea>
+              <textarea id="pm-note-content" rows="8" class="w-full min-h-[10rem] px-3.5 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-base leading-relaxed">${esc(contentValue)}</textarea>
             </label>
             <label class="block space-y-1">
               <span class="font-semibold">筆記類型</span>
@@ -671,7 +671,7 @@ window.__SF_APPS__ = {
             </label>
             <label class="block space-y-1 md:col-span-2">
               <span class="font-semibold">標籤</span>
-              <input id="pm-note-tags" type="text" value="${esc(tagsValue)}" placeholder="以逗號分隔" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]" />
+              <input id="pm-note-tags" type="text" value="${esc(tagsValue)}" placeholder="以逗號分隔，例：方法, 組會" class="w-full px-3.5 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-sm" />
             </label>
             <div class="md:col-span-2 flex justify-end gap-2">
               ${editing ? `<button id="pm-note-cancel" type="button" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)]">取消編輯</button>` : ''}
@@ -13737,7 +13737,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
   "notes_studio.html": {
     bodyClass: "bg-[var(--background)] text-[var(--foreground)] h-screen flex flex-col overflow-hidden",
     styles: "\n    * { box-sizing: border-box; }\n    html, body { margin: 0; padding: 0; height: 100%; }\n    body {\n      font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang TC\", \"Noto Sans TC\", \"Microsoft JhengHei\", sans-serif;\n      font-size: 14px;\n      line-height: 1.55;\n      -webkit-font-smoothing: antialiased;\n    }\n    .mono-num { font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }\n    .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }\n    .scrollbar-thin::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }\n    textarea:focus, input:focus, select:focus { outline: none; border-color: var(--primary); }\n  ",
-    bodyHtml: "<header class=\"shrink-0 z-30 bg-[var(--card)] border-b border-[var(--border)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs\">\n    <div class=\"min-w-0\">\n      <h1 class=\"font-bold text-sm\">研究筆記台<\/h1>\n      <p class=\"text-[11px] text-[var(--muted-foreground)]\">管理全部筆記。標籤、對應專案與筆記類型會同步到研究專案路線圖。<\/p>\n    <\/div>\n    <button id=\"btn-new-note\" type=\"button\" class=\"px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium\">+ 新增筆記<\/button>\n  <\/header>\n\n  <div class=\"flex-1 min-h-0 flex\">\n    <aside class=\"w-72 shrink-0 border-r border-[var(--border)] bg-[var(--sidebar)] flex flex-col\">\n      <div class=\"p-3 space-y-2 border-b border-[var(--border)] text-xs\">\n        <input id=\"note-search\" type=\"search\" placeholder=\"搜尋標題、內容、標籤或專案\" class=\"w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]\" />\n        <select id=\"note-project-filter\" class=\"w-full px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]\">\n          <option value=\"\">全部專案<\/option>\n        <\/select>\n        <select id=\"note-type-filter\" class=\"w-full px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]\">\n          <option value=\"\">全部類型<\/option>\n        <\/select>\n        <div id=\"note-tag-filters\" class=\"flex flex-wrap gap-1\"><\/div>\n      <\/div>\n      <div id=\"note-list\" class=\"flex-1 overflow-y-auto scrollbar-thin p-2.5 space-y-1.5 text-xs\"><\/div>\n    <\/aside>\n\n    <main class=\"flex-1 min-w-0 overflow-y-auto scrollbar-thin p-4 md:p-6\">\n      <form id=\"note-form\" class=\"max-w-3xl mx-auto p-4 rounded-2xl border border-[var(--border)] bg-[var(--card)] space-y-3 text-xs\">\n        <div class=\"flex items-center justify-between gap-2\">\n          <h2 id=\"note-form-title\" class=\"font-bold text-sm\">新增筆記<\/h2>\n          <button id=\"btn-delete-note\" type=\"button\" class=\"hidden px-2.5 py-1 rounded-lg border border-[var(--destructive)]/40 text-[var(--destructive)]\">刪除<\/button>\n        <\/div>\n        <label class=\"block space-y-1\">\n          <span class=\"font-semibold\">標題<\/span>\n          <input id=\"note-title\" type=\"text\" maxlength=\"120\" class=\"w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]\" />\n        <\/label>\n        <label class=\"block space-y-1\">\n          <span class=\"font-semibold\">內容<\/span>\n          <textarea id=\"note-content\" rows=\"8\" class=\"w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] leading-relaxed\"><\/textarea>\n        <\/label>\n        <div class=\"grid grid-cols-1 md:grid-cols-2 gap-3\">\n          <label class=\"block space-y-1\">\n            <span class=\"font-semibold\">筆記類型<\/span>\n            <select id=\"note-type\" class=\"w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]\"><\/select>\n          <\/label>\n          <label class=\"block space-y-1\">\n            <span class=\"font-semibold\">對應研究專案<\/span>\n            <select id=\"note-project\" class=\"w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]\"><\/select>\n          <\/label>\n        <\/div>\n        <label class=\"block space-y-1\">\n          <span class=\"font-semibold\">標籤<\/span>\n          <input id=\"note-tags\" type=\"text\" placeholder=\"以逗號分隔，例：方法, 組會\" class=\"w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]\" />\n        <\/label>\n        <div id=\"note-tag-preview\" class=\"flex flex-wrap gap-1\"><\/div>\n        <div class=\"flex justify-end gap-2 pt-1\">\n          <button id=\"btn-reset-note\" type=\"button\" class=\"px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)]\">清空<\/button>\n          <button type=\"submit\" class=\"px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium\">保存筆記<\/button>\n        <\/div>\n      <\/form>\n    <\/main>\n  <\/div>\n\n  <div id=\"toast-root\" class=\"fixed bottom-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none\"><\/div>",
+    bodyHtml: "<header class=\"shrink-0 z-30 bg-[var(--card)] border-b border-[var(--border)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs\">\n    <div class=\"min-w-0\">\n      <h1 class=\"font-bold text-sm\">研究筆記台<\/h1>\n      <p class=\"text-[11px] text-[var(--muted-foreground)]\">管理全部筆記。標籤、對應專案與筆記類型會同步到研究專案路線圖。<\/p>\n    <\/div>\n    <button id=\"btn-new-note\" type=\"button\" class=\"px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium\">+ 新增筆記<\/button>\n  <\/header>\n\n  <div class=\"flex-1 min-h-0 flex\">\n    <aside class=\"w-72 shrink-0 border-r border-[var(--border)] bg-[var(--sidebar)] flex flex-col\">\n      <div class=\"p-3 space-y-2 border-b border-[var(--border)] text-xs\">\n        <input id=\"note-search\" type=\"search\" placeholder=\"搜尋標題、內容、標籤或專案\" class=\"w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]\" />\n        <select id=\"note-project-filter\" class=\"w-full px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]\">\n          <option value=\"\">全部專案<\/option>\n        <\/select>\n        <select id=\"note-type-filter\" class=\"w-full px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]\">\n          <option value=\"\">全部類型<\/option>\n        <\/select>\n        <div id=\"note-tag-filters\" class=\"flex flex-wrap gap-1\"><\/div>\n      <\/div>\n      <div id=\"note-list\" class=\"flex-1 overflow-y-auto scrollbar-thin p-2.5 space-y-1.5 text-xs\"><\/div>\n    <\/aside>\n\n    <main class=\"flex-1 min-w-0 overflow-y-auto scrollbar-thin p-4 md:p-6\">\n      <form id=\"note-form\" class=\"max-w-3xl mx-auto p-5 rounded-2xl border border-[var(--border)] bg-[var(--card)] space-y-4 text-sm\">\n        <div class=\"flex items-center justify-between gap-2\">\n          <h2 id=\"note-form-title\" class=\"font-bold text-base\">新增筆記<\/h2>\n          <button id=\"btn-delete-note\" type=\"button\" class=\"hidden px-2.5 py-1 rounded-lg border border-[var(--destructive)]/40 text-[var(--destructive)]\">刪除<\/button>\n        <\/div>\n        <label class=\"block space-y-1.5\">\n          <span class=\"font-semibold\">標題<\/span>\n          <input id=\"note-title\" type=\"text\" maxlength=\"120\" class=\"w-full px-3.5 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-base\" />\n        <\/label>\n        <label class=\"block space-y-1.5\">\n          <span class=\"font-semibold\">內容<\/span>\n          <textarea id=\"note-content\" rows=\"14\" class=\"w-full min-h-[16rem] px-4 py-3.5 rounded-2xl border border-[var(--border)] bg-[var(--background)] text-base leading-relaxed resize-y\"><\/textarea>\n        <\/label>\n        <div class=\"grid grid-cols-1 md:grid-cols-2 gap-3\">\n          <label class=\"block space-y-1.5\">\n            <span class=\"font-semibold\">筆記類型<\/span>\n            <select id=\"note-type\" class=\"w-full px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-sm\"><\/select>\n          <\/label>\n          <label class=\"block space-y-1.5\">\n            <span class=\"font-semibold\">對應研究專案<\/span>\n            <select id=\"note-project\" class=\"w-full px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-sm\"><\/select>\n          <\/label>\n        <\/div>\n        <label class=\"block space-y-1.5\">\n          <span class=\"font-semibold\">標籤<\/span>\n          <input id=\"note-tags\" type=\"text\" placeholder=\"以逗號分隔，例：方法, 組會\" class=\"w-full px-3.5 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-sm\" />\n        <\/label>\n        <div id=\"note-tag-preview\" class=\"flex flex-wrap gap-1.5\"><\/div>\n        <div class=\"flex justify-end gap-2 pt-1\">\n          <button id=\"btn-reset-note\" type=\"button\" class=\"px-3.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--content)]\">清空<\/button>\n          <button type=\"submit\" class=\"px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-medium\">保存筆記<\/button>\n        <\/div>\n      <\/form>\n    <\/main>\n  <\/div>\n\n  <div id=\"toast-root\" class=\"fixed bottom-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none\"><\/div>",
     mount: function(window, document, localStorage, self, globalThis) {
 
   (function () {
@@ -13858,7 +13858,18 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
     }
     function renderTagPreview() {
       const tags = parseTags(document.getElementById('note-tags').value);
-      document.getElementById('note-tag-preview').innerHTML = tags.map(tag => `<span class="px-2 py-0.5 rounded-full border border-[var(--border)] bg-[var(--content)]">#${esc(tag)}</span>`).join('');
+      const preview = document.getElementById('note-tag-preview');
+      preview.innerHTML = tags.map(tag => `
+        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-[var(--border)] bg-[var(--content)] text-xs">
+          #${esc(tag)}
+          <button type="button" data-rm-note-tag="${esc(tag)}" class="text-[var(--muted-foreground)] hover:text-[var(--destructive)]" aria-label="移除標籤 ${esc(tag)}">×</button>
+        </span>
+      `).join('');
+      preview.querySelectorAll('[data-rm-note-tag]').forEach(btn => btn.addEventListener('click', () => {
+        const next = parseTags(document.getElementById('note-tags').value).filter(tag => tag !== btn.getAttribute('data-rm-note-tag'));
+        document.getElementById('note-tags').value = next.join(', ');
+        renderTagPreview();
+      }));
     }
     function blankForm() {
       ui.activeId = '';
@@ -22117,6 +22128,18 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       };
     }
 
+    function parseUnifiedTags(raw) {
+      return Array.from(new Set(String(raw || '').split(/[,，]/).map(t => t.trim().replace(/^#/, '')).filter(Boolean)));
+    }
+
+    function splitQuickCaptureText(raw) {
+      const text = String(raw || '').trim();
+      const firstLine = (text.split(/\r?\n/).map(s => s.trim()).find(Boolean) || text);
+      const title = firstLine.slice(0, 120);
+      const content = text === title ? '' : text;
+      return { title, content, text };
+    }
+
     function loadUnifiedItems() {
       const stored = readJsonSafe(UNIFIED_ITEMS_KEY, null);
       const legacyInbox = readJsonSafe(INBOX_KEY, []);
@@ -24746,9 +24769,9 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         const data = readSharedData();
 
         openModal('⚡ 全域快速收件匣（Ctrl/Cmd + Shift + Space）', `
-          <div class="space-y-4 text-xs">
+          <div class="space-y-4 text-sm">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <p class="text-[var(--muted-foreground)] flex-1 min-w-[200px]">秒收收件匣、待辦或普通筆記——採用統一格式並支援雙向互通連結；需要仔細整理請進大視窗。</p>
+              <p class="text-[var(--muted-foreground)] flex-1 min-w-[200px]">寫下較長的靈感、待辦或筆記，並加上標籤。需要仔細整理請進大視窗。</p>
               <button id="qc-open-full" type="button" class="px-3 py-1.5 rounded-xl border border-[var(--primary)] bg-[var(--content)] text-[var(--primary)] hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)] font-semibold shrink-0 transition-colors">⛶ 統一管理大視窗</button>
             </div>
             <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
@@ -24756,15 +24779,23 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
               <button type="button" data-qc-jump-tab="todo" class="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">✅ 待辦 <strong class="mono-num">${todoOpenCnt}</strong></button>
               <button type="button" data-qc-jump-tab="note" class="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">📝 普通筆記 <strong class="mono-num">${noteCnt}</strong></button>
             </div>
-            <form id="qc-form" class="space-y-2">
-              <div class="flex gap-2">
-                <select id="qc-item-type" title="存入類型（可隨時無損互轉）" class="px-2.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--content)] text-xs font-semibold shrink-0">
+            <form id="qc-form" class="space-y-3">
+              <div class="flex flex-wrap items-center gap-2">
+                <select id="qc-item-type" title="存入類型（可隨時無損互轉）" class="px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--content)] text-sm font-semibold shrink-0">
+                  <option value="note">📝 筆記</option>
                   <option value="inbox">⚡ 收件匣</option>
                   <option value="todo">✅ 待辦</option>
-                  <option value="note">📝 筆記</option>
                 </select>
-                <input id="qc-input" type="text" required placeholder="輸入靈感、DOI、待辦或筆記（支援 [[雙向連結]] 與日期如 2027-02-15）…" class="flex-1 min-w-0 px-3 py-2.5 rounded-xl border border-[var(--primary)] bg-[var(--content)] text-xs" />
-                <button type="submit" class="px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold shrink-0">秒收 ↵</button>
+                <span class="text-[11px] text-[var(--muted-foreground)]">Enter 換行，Ctrl/Cmd + Enter 保存</span>
+              </div>
+              <textarea id="qc-input" rows="9" required placeholder="輸入較長的靈感、DOI、待辦或筆記（支援 [[雙向連結]] 與日期如 2027-02-15）…" class="w-full min-h-[13rem] px-4 py-3.5 rounded-2xl border border-[var(--primary)] bg-[var(--content)] text-base leading-relaxed resize-y"></textarea>
+              <label class="block space-y-1.5">
+                <span class="font-semibold text-xs">標籤</span>
+                <input id="qc-tags" type="text" placeholder="以逗號分隔，例：方法, 組會" class="w-full px-4 py-3 rounded-xl border border-[var(--border)] bg-[var(--content)] text-sm" />
+              </label>
+              <div id="qc-tag-preview" class="flex flex-wrap gap-1.5"></div>
+              <div class="flex justify-end">
+                <button type="submit" class="px-5 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold">保存速記</button>
               </div>
               <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--muted-foreground)]">
                 <span>AI 分類提示（可不選）：</span>
@@ -24789,6 +24820,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
                     <div class="p-3 rounded-xl border border-[var(--border)] bg-[var(--background)] flex items-start justify-between gap-2.5">
                       <div class="min-w-0 flex-1">
                         <div class="font-medium leading-snug break-words">${esc(it.title)}</div>
+                        ${(it.tags || []).length ? `<div class="flex flex-wrap gap-1 mt-1">${(it.tags || []).map(tg => `<span class="px-1.5 py-0.5 rounded-full border border-[var(--border)] bg-[var(--content)] text-[11px]">#${esc(tg)}</span>`).join('')}</div>` : ''}
                         <div class="text-[11px] text-[var(--muted-foreground)] mt-1 flex flex-wrap items-center gap-1.5">
                           <span>AI 建議 → <strong class="text-[var(--primary)]">${esc(preview.targetLabel)}</strong></span>
                           ${linkCnt ? `<span class="px-1.5 py-0.2 rounded bg-[var(--content)] text-[var(--link)]">🔗 ${linkCnt}</span>` : ''}
@@ -24820,7 +24852,22 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
               </details>
             ` : ''}
           </div>
-        `);
+        `, '', 'max-w-3xl');
+
+        const renderQcTagPreview = () => {
+          const preview = document.getElementById('qc-tag-preview');
+          if (!preview) return;
+          const tags = parseUnifiedTags(document.getElementById('qc-tags')?.value || '');
+          preview.innerHTML = tags.map(tag => `<span class="px-2.5 py-1 rounded-full border border-[var(--border)] bg-[var(--content)] text-xs">#${esc(tag)}</span>`).join('');
+        };
+        document.getElementById('qc-tags')?.addEventListener('input', renderQcTagPreview);
+        renderQcTagPreview();
+        document.getElementById('qc-input')?.addEventListener('keydown', e => {
+          if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+            e.preventDefault();
+            document.getElementById('qc-form')?.requestSubmit();
+          }
+        });
 
         document.getElementById('qc-open-full')?.addEventListener('click', () => {
           closeModal();
@@ -24840,15 +24887,16 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
           e.preventDefault();
           const inp = document.getElementById('qc-input');
           const kind = document.querySelector('input[name="qc-kind"]:checked')?.value || 'auto';
-          const itemType = document.getElementById('qc-item-type')?.value || 'inbox';
-          const v = (inp?.value || '').trim();
-          if (!v) return;
-          const dateM = v.match(/(20\d{2}[-/]\d{1,2}[-/]\d{1,2})/);
+          const itemType = document.getElementById('qc-item-type')?.value || 'note';
+          const parsed = splitQuickCaptureText(inp?.value || '');
+          if (!parsed.title) return;
+          const dateM = parsed.text.match(/(20\d{2}[-/]\d{1,2}[-/]\d{1,2})/);
           const dueDate = dateM ? dateM[1].replace(/\//g, '-') : '';
-          addUnifiedItem({ itemType, title: v, kindHint: kind, dueDate });
+          const tags = parseUnifiedTags(document.getElementById('qc-tags')?.value || '');
+          addUnifiedItem({ itemType, title: parsed.title, content: parsed.content, kindHint: kind, dueDate, tags });
           render();
           renderInbox();
-          const lbl = UNIFIED_TYPE_META[itemType]?.label || '收件匣';
+          const lbl = UNIFIED_TYPE_META[itemType]?.label || '筆記';
           toast(`已秒收至「${lbl}」`, 'success', true);
         });
         document.getElementById('qc-triage-all')?.addEventListener('click', () => {
@@ -25236,14 +25284,17 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
                     <option value="due" ${uiState.sort === 'due' ? 'selected' : ''}>截止日期</option>
                   </select>
                 </div>
-                <form id="fi-add-form" class="flex gap-1.5">
-                  <select id="fi-add-type" title="新增類型" class="px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] text-[11px] font-semibold shrink-0">
-                    <option value="note" ${defaultAddType === 'note' ? 'selected' : ''}>📝 筆記</option>
-                    <option value="todo" ${defaultAddType === 'todo' ? 'selected' : ''}>✅ 待辦</option>
-                    <option value="inbox" ${defaultAddType === 'inbox' ? 'selected' : ''}>⚡ 收件匣</option>
-                  </select>
-                  <input id="fi-add-input" type="text" required placeholder="+ 快速新增（統一格式）…" class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-[var(--primary)]/50 bg-[var(--content)] text-xs" />
-                  <button type="submit" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold shrink-0">新增</button>
+                <form id="fi-add-form" class="space-y-2">
+                  <div class="flex gap-1.5">
+                    <select id="fi-add-type" title="新增類型" class="px-2.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--content)] text-xs font-semibold shrink-0">
+                      <option value="note" ${defaultAddType === 'note' ? 'selected' : ''}>📝 筆記</option>
+                      <option value="todo" ${defaultAddType === 'todo' ? 'selected' : ''}>✅ 待辦</option>
+                      <option value="inbox" ${defaultAddType === 'inbox' ? 'selected' : ''}>⚡ 收件匣</option>
+                    </select>
+                    <button type="submit" class="ml-auto px-3.5 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold shrink-0">新增</button>
+                  </div>
+                  <textarea id="fi-add-input" rows="4" required placeholder="+ 快速新增多行筆記、待辦或收件匣…" class="w-full min-h-[6.5rem] px-3 py-2.5 rounded-xl border border-[var(--primary)]/50 bg-[var(--content)] text-sm leading-relaxed resize-y"></textarea>
+                  <input id="fi-add-tags" type="text" placeholder="標籤，以逗號分隔" class="w-full px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--content)] text-sm" />
                 </form>
                 <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-[var(--muted-foreground)]">
                   <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
@@ -25287,7 +25338,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
                             ${it.dueDate ? `<span class="px-1.5 py-0.5 rounded bg-[var(--content)] mono-num text-[var(--warning)]">📅 ${esc(it.dueDate)}</span>` : ''}
                             ${linkCnt ? `<span class="px-1.5 py-0.5 rounded bg-[var(--content)] text-[var(--link)] font-medium">🔗 ${linkCnt}</span>` : ''}
                             ${tp ? `<span class="px-1.5 py-0.5 rounded bg-[var(--content)] text-[var(--primary)] truncate max-w-[100px]">${esc(tp.name)}</span>` : ''}
-                            ${(it.tags || []).slice(0, 2).map(tg => `<span class="px-1.5 py-0.5 rounded-full border border-[var(--border)] text-[var(--muted-foreground)]">#${esc(tg)}</span>`).join('')}
+                            ${(it.tags || []).map(tg => `<span class="px-1.5 py-0.5 rounded-full border border-[var(--border)] text-[var(--muted-foreground)]">#${esc(tg)}</span>`).join('')}
                           </div>
                         </div>
                       </div>
@@ -25326,7 +25377,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
                   <form id="fi-edit-form" class="space-y-3">
                     <label class="block space-y-1">
                       <span class="font-bold text-[11px] text-[var(--muted-foreground)]">標題（筆記、待辦與收件匣統一主旨）</span>
-                      <input id="fi-ed-text" type="text" required value="${esc(activeItem.title)}" class="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--content)] text-xs font-semibold" />
+                      <input id="fi-ed-text" type="text" required value="${esc(activeItem.title)}" class="w-full px-3.5 py-3 rounded-xl border border-[var(--border)] bg-[var(--content)] text-base font-semibold" />
                     </label>
 
                     <div class="space-y-1">
@@ -25334,7 +25385,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
                         <span class="font-bold text-[11px] text-[var(--muted-foreground)]">詳細內容（支援 <code>[[項目名稱]]</code> 雙向連結）</span>
                         <span class="text-[10px] text-[var(--muted-foreground)] mono-num">更新 ${new Date(activeItem.updatedAt || activeItem.createdAt).toLocaleString('zh-TW', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
                       </div>
-                      <textarea id="fi-ed-notes" rows="4" placeholder="撰寫筆記內容、實驗假設、待辦細節或輸入 [[關聯項目名稱]] 建立雙向連結…" class="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--content)] text-xs leading-relaxed">${esc(activeItem.content || '')}</textarea>
+                      <textarea id="fi-ed-notes" rows="10" placeholder="撰寫筆記內容、實驗假設、待辦細節或輸入 [[關聯項目名稱]] 建立雙向連結…" class="w-full min-h-[12rem] px-3.5 py-3 rounded-xl border border-[var(--border)] bg-[var(--content)] text-base leading-relaxed resize-y">${esc(activeItem.content || '')}</textarea>
                       ${wikiTokens.length ? `
                         <div class="flex flex-wrap items-center gap-1.5 pt-1 text-[11px]">
                           <span class="text-[var(--muted-foreground)]">內文 <code>[[連結]]</code>：</span>
@@ -25376,15 +25427,15 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
                       <span class="font-bold text-[11px] text-[var(--muted-foreground)] block">統一標籤</span>
                       <div class="flex flex-wrap items-center gap-1.5">
                         ${(activeItem.tags || []).map(tg => `
-                          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--content)] border border-[var(--border)] text-[11px]">
+                          <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--content)] border border-[var(--border)] text-xs">
                             #${esc(tg)}
                             <button type="button" data-fi-rm-tag="${esc(tg)}" class="text-[var(--muted-foreground)] hover:text-[var(--destructive)]">×</button>
                           </span>
                         `).join('')}
-                        <div class="inline-flex items-center gap-1">
-                          <input id="fi-new-tag" type="text" placeholder="+ 新增標籤…" class="w-28 px-2 py-0.5 rounded-lg border border-[var(--border)] bg-[var(--content)] text-[11px]" />
-                          <button id="fi-add-tag-btn" type="button" class="px-2 py-0.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] text-[11px]">加入</button>
-                        </div>
+                      </div>
+                      <div class="flex items-center gap-2">
+                        <input id="fi-new-tag" type="text" placeholder="新增標籤，以逗號分隔" class="flex-1 min-w-0 px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--content)] text-sm" />
+                        <button id="fi-add-tag-btn" type="button" class="px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] text-sm font-medium shrink-0">加入</button>
                       </div>
                     </div>
 
@@ -25537,14 +25588,17 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
           e.preventDefault();
           const inp = panel.querySelector('#fi-add-input');
           const addType = panel.querySelector('#fi-add-type')?.value || defaultAddType;
-          const v = (inp?.value || '').trim();
-          if (!v) return;
+          const parsed = splitQuickCaptureText(inp?.value || '');
+          if (!parsed.title) return;
+          const extraTags = parseUnifiedTags(panel.querySelector('#fi-add-tags')?.value || '');
+          const tags = Array.from(new Set([...(uiState.tag ? [uiState.tag] : []), ...extraTags]));
           const added = addUnifiedItem({
             itemType: addType,
-            title: v,
+            title: parsed.title,
+            content: parsed.content,
             priority: uiState.priority !== 'all' ? uiState.priority : 'medium',
             topicId: uiState.topicId !== 'all' ? uiState.topicId : '',
-            tags: uiState.tag ? [uiState.tag] : []
+            tags
           });
           if (added) {
             uiState.selectedId = added.id;
@@ -25666,10 +25720,10 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
 
           const addTagAction = () => {
             const inp = panel.querySelector('#fi-new-tag');
-            const raw = (inp?.value || '').trim().replace(/^#/, '');
-            if (!raw) return;
+            const nextTags = parseUnifiedTags(inp?.value || '');
+            if (!nextTags.length) return;
             saveCurrentEdits(false);
-            updateUnifiedItem(activeItem.id, cur => ({ tags: [...(cur.tags || []), raw] }));
+            updateUnifiedItem(activeItem.id, cur => ({ tags: Array.from(new Set([...(cur.tags || []), ...nextTags])) }));
             renderFull();
           };
           panel.querySelector('#fi-add-tag-btn')?.addEventListener('click', addTagAction);
