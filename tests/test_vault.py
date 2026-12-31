@@ -403,6 +403,87 @@ def test_canvas_conflict_copy_is_not_imported(client: TestClient):
     assert "brd_conflict" not in ids
 
 
+def test_switch_vault_does_not_reuse_previous_managed_paths(client: TestClient):
+    _seed(client)
+    first = _create(client, "One")
+    first_note = next((first / "01-notes").rglob("nte_aa01--*.md"))
+    shared_rel = first_note.relative_to(first).as_posix()
+
+    second = Path(str(client.vault_parent)) / "second-vault"  # type: ignore[attr-defined]
+    target = second / shared_rel
+    target.parent.mkdir(parents=True)
+    (second / "README.md").write_text("---\nscholarflow_vault: true\nuserName: \"Two\"\n---\n\n# vault\n", encoding="utf-8")
+    target.write_text("---\nid: nte_keep\ntype: note\ntitle: 留下\nstatus: open\n---\n第二個資料夾自己的筆記\n", encoding="utf-8")
+    opened = client.post("/api/vault/open", json={"path": str(second)})
+    assert opened.status_code == 200, opened.text
+    items = client.get("/api/store/scholarflow_unified_items_v1").json()["value"]
+    items[0]["content"] = "第二個資料夾改過"
+    items[0]["notes"] = "第二個資料夾改過"
+    client.put("/api/store/scholarflow_unified_items_v1", json={"value": items})
+    assert target.is_file()
+    assert "第二個資料夾" in target.read_text(encoding="utf-8")
+
+
+def test_legacy_index_without_managed_keeps_user_files(client: TestClient):
+    _seed(client)
+    root = _create(client)
+    extra = root / "01-notes" / "_unassigned" / "personal.txt"
+    extra.write_text("私人筆記，不要刪\n", encoding="utf-8")
+    from backend.config import get_data_dir
+
+    index_path = get_data_dir() / "vault-index.json"
+    payload = json.loads(index_path.read_text(encoding="utf-8"))
+    files = {path.relative_to(root).as_posix(): "x" for path in root.rglob("*") if path.is_file()}
+    index_path.write_text(json.dumps({"files": files}), encoding="utf-8")
+    client.post("/api/vault/scan")
+    items = client.get("/api/store/scholarflow_unified_items_v1").json()["value"]
+    items[1]["content"] = "待辦再改一次"
+    client.put("/api/store/scholarflow_unified_items_v1", json={"value": items})
+    assert extra.is_file()
+    assert "不要刪" in extra.read_text(encoding="utf-8")
+
+
+def test_user_named_note_is_not_duplicated(client: TestClient):
+    _seed(client)
+    root = _create(client)
+    custom = root / "01-notes" / "_unassigned" / "my-note.md"
+    custom.write_text(
+        "---\nid: nte_custom\ntype: note\ntitle: 自訂檔名\nstatus: open\n---\n使用者自己放的筆記\n",
+        encoding="utf-8",
+    )
+    client.post("/api/vault/scan")
+    items = client.get("/api/store/scholarflow_unified_items_v1").json()["value"]
+    custom_items = [item for item in items if item.get("id") == "nte_custom"]
+    assert len(custom_items) == 1
+    custom_items[0]["content"] = "平台改過自訂筆記"
+    custom_items[0]["notes"] = "平台改過自訂筆記"
+    client.put("/api/store/scholarflow_unified_items_v1", json={"value": items})
+    assert custom.is_file()
+    assert "平台改過自訂筆記" in custom.read_text(encoding="utf-8")
+    client.post("/api/vault/scan")
+    again = client.get("/api/store/scholarflow_unified_items_v1").json()["value"]
+    assert len([item for item in again if item.get("id") == "nte_custom"]) == 1
+    named = list((root / "01-notes").rglob("*.md"))
+    assert len([path for path in named if "nte_custom" in path.read_text(encoding="utf-8")]) == 1
+
+
+def test_cleared_color_in_folder_updates_platform(client: TestClient):
+    _seed(client)
+    state = client.get("/api/store/scholarflow_state_v2").json()["value"]
+    state["topics"][0]["colorVar"] = "--chart-1"
+    state["calendarEvents"][0]["colorVar"] = "--chart-2"
+    client.put("/api/store/scholarflow_state_v2", json={"value": state})
+    root = _create(client)
+    project = next((root / "03-projects").rglob("project.md"))
+    project.write_text(project.read_text(encoding="utf-8").replace("colorVar: --chart-1", "colorVar:"), encoding="utf-8")
+    event = next((root / "07-calendar").glob("*.md"))
+    event.write_text(event.read_text(encoding="utf-8").replace("colorVar: --chart-2", "colorVar:"), encoding="utf-8")
+    client.post("/api/vault/scan")
+    loaded = client.get("/api/store/scholarflow_state_v2").json()["value"]
+    assert not loaded["topics"][0].get("colorVar")
+    assert not loaded["calendarEvents"][0].get("colorVar")
+
+
 def test_bridge_does_not_push_local_storage_when_vault_active():
     source = Path(__file__).resolve().parents[1] / "frontend" / "sf_backend_bridge.js"
     text = source.read_text(encoding="utf-8")
