@@ -20,9 +20,14 @@ def main() -> None:
     args = parser.parse_args()
 
     url = f"http://{args.host}:{args.port}/"
+    from backend.editor_auth import get_editor_token, token_path
+
+    get_editor_token()
     print(f"\n✨ ScholarFlow Local Backend starting at {url}")
     print(f"📘 API Docs: {url}docs")
-    print(f"📅 ICS Calendar Feed: {url}api/calendar/feed.ics\n")
+    print(f"📅 ICS Calendar Feed: {url}api/calendar/feed.ics")
+    print(f"🔑 AI editor token file: {token_path()}")
+    print("   Send it as Authorization: Bearer <token> or X-ScholarFlow-Token.\n")
 
     if not args.no_browser:
         def _open() -> None:

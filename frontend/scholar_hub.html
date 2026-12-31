@@ -30813,8 +30813,20 @@ ${ctxBlock}`;
       }
     });
 
-    window.addEventListener('sf-backend-hydrated', () => {
+    window.addEventListener('sf-backend-hydrated', (ev) => {
+      const keys = (ev && ev.detail && Array.isArray(ev.detail.keys)) ? ev.detail.keys : [];
+      keys.forEach((key) => {
+        const val = safeGet(key);
+        if (val != null) pushStateToStage(key, val, { fromBroadcast: true });
+      });
+      if (keys.includes('scholarflow_lang_v1') && window.SF_I18N && typeof window.SF_I18N.setLang === 'function') {
+        const nextLang = safeGet('scholarflow_lang_v1');
+        window.SF_I18N.setLang(nextLang === 'en' || nextLang === 'en-US' ? 'en' : 'zh-Hant');
+      }
       try { render(); } catch (_) {}
+      if (aiDrawerOpen) {
+        try { renderAiDrawer(); } catch (_) {}
+      }
     });
 
     render();

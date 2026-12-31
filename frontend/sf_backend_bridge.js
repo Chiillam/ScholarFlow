@@ -27,6 +27,16 @@
   let syncingKeys = new Map();
   let hydrated = false;
   let activeModalTab = 'sync';
+  let lastAppliedTs = {};
+  let lastLocalWrite = {};
+  let pollTimer = null;
+  const WATCH_KEYS = [
+    'scholarflow_state_v2',
+    'scholarflow_unified_items_v1',
+    'scholarflow_inbox_v1',
+    'scholarflow_lang_v1',
+    'scholarflow_calendar_v1',
+  ];
 
   function apiUrl(path) {
     return (baseUrl ? baseUrl : '') + path;
@@ -102,6 +112,7 @@
   function syncKey(key, rawValue) {
     if (!connected || !key || !String(key).startsWith('scholarflow_')) return;
     if (key === BACKEND_URL_KEY) return;
+    lastLocalWrite[key] = Date.now();
     if (syncingKeys.has(key)) clearTimeout(syncingKeys.get(key));
     const timer = setTimeout(async () => {
       syncingKeys.delete(key);
@@ -169,6 +180,7 @@
         return false;
       }
       let changed = false;
+      const changedKeys = [];
       serverKeys.forEach((k) => {
         if (!k.startsWith('scholarflow_') || k === BACKEND_URL_KEY) return;
         const val = store[k].value;
@@ -177,17 +189,19 @@
         try {
           prev = localStorage.getItem(k);
         } catch (_) {}
+        if (store[k] && store[k].updated_at) lastAppliedTs[k] = store[k].updated_at;
         if (prev !== str) {
           if (window.__SF_MEM__) window.__SF_MEM__[k] = str;
           try {
             localStorage.setItem(k, str);
           } catch (_) {}
           changed = true;
+          changedKeys.push(k);
         }
       });
       hydrated = true;
       if (changed) {
-        window.dispatchEvent(new CustomEvent('sf-backend-hydrated', { detail: { keys: serverKeys } }));
+        window.dispatchEvent(new CustomEvent('sf-backend-hydrated', { detail: { keys: changedKeys } }));
       }
       return changed;
     } catch (_) {
@@ -205,11 +219,13 @@
         if (!hydrated) {
           await hydrateFromSqlite();
         }
+        startRemotePoll();
         return true;
       }
     } catch (_) {}
     connected = false;
     healthInfo = null;
+    stopRemotePoll();
     updateStatusPills();
     if (!silent) showToast('無法連線至 Python FastAPI 後端，目前維持純前端離線模式', 'error');
     return false;
@@ -775,6 +791,57 @@
         showToast(r.message || '測試完成', 'success');
       });
     }
+  }
+
+  function applyRemoteStore(store, remoteKeys) {
+    const changedKeys = [];
+    WATCH_KEYS.forEach((k) => {
+      const remoteTs = Number((remoteKeys && remoteKeys[k]) || 0);
+      if (!remoteTs || remoteTs <= Number(lastAppliedTs[k] || 0)) return;
+      if (syncingKeys.has(k)) return;
+      if (Date.now() - Number(lastLocalWrite[k] || 0) < 1200) return;
+      const row = store[k];
+      if (!row) return;
+      const val = row.value;
+      const str = typeof val === 'string' ? val : JSON.stringify(val);
+      let prev = null;
+      try {
+        prev = localStorage.getItem(k);
+      } catch (_) {}
+      lastAppliedTs[k] = remoteTs;
+      if (prev === str) return;
+      if (window.__SF_MEM__) window.__SF_MEM__[k] = str;
+      try {
+        localStorage.setItem(k, str);
+      } catch (_) {}
+      changedKeys.push(k);
+    });
+    if (changedKeys.length) {
+      window.dispatchEvent(new CustomEvent('sf-backend-hydrated', { detail: { keys: changedKeys, source: 'remote-poll' } }));
+    }
+  }
+
+  async function pollRemoteChanges() {
+    if (!connected) return;
+    try {
+      const status = await apiJson('/api/sync/status', { timeoutMs: 2500 });
+      const remoteKeys = status.keys || {};
+      const stale = WATCH_KEYS.some((k) => Number(remoteKeys[k] || 0) > Number(lastAppliedTs[k] || 0));
+      if (!stale) return;
+      const res = await apiJson('/api/store', { timeoutMs: 8000 });
+      applyRemoteStore(res.store || {}, remoteKeys);
+    } catch (_) {}
+  }
+
+  function startRemotePoll() {
+    if (pollTimer) return;
+    pollTimer = setInterval(pollRemoteChanges, 1200);
+  }
+
+  function stopRemotePoll() {
+    if (!pollTimer) return;
+    clearInterval(pollTimer);
+    pollTimer = null;
   }
 
   // -------------------- Public SFBackend API --------------------
