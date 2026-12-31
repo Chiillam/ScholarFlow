@@ -97,6 +97,7 @@ ScholarFlow/
 │   ├── scholar_hub.html        # 統一主殼（已打包全部 8 大研究平台）
 │   ├── sf_backend_bridge.js    # 前端 ↔ FastAPI 後端橋接與控制中心 UI
 │   ├── sf_notes_md.js          # 筆記 Markdown 編譯、插入圖片／連結與消毒預覽
+│   ├── sf_note_fields.js       # 筆記類型與對應專案：可自訂類型，新專案名稱會自動建立
 │   ├── platform_registry.json  # 平台註冊表設定
 │   └── platforms/              # 8 大獨立研究平台原始碼
 │       ├── project_manager.html

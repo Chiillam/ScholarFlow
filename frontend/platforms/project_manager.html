@@ -8,6 +8,7 @@
   <script src="../sf_i18n_catalog.js"></script>
   <script src="../sf_i18n.js"></script>
   <script src="../sf_notes_md.js"></script>
+  <script src="../sf_note_fields.js"></script>
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
   <style>
     * { box-sizing: border-box; }
@@ -436,7 +437,8 @@
     }
 
     const NOTES_KEY = 'scholarflow_unified_items_v1';
-    const NOTE_TYPES = ['研究筆記', '會議紀錄', '文獻摘錄', '方法備忘', '靈感'];
+    const fields = window.SFNoteFields;
+    const NOTE_TYPES = (fields && fields.DEFAULT_NOTE_TYPES) || ['研究筆記', '會議紀錄', '文獻摘錄', '方法備忘', '靈感'];
     function loadUnifiedItems() {
       try {
         const raw = JSON.parse(localStorage.getItem(NOTES_KEY) || '[]');
@@ -467,7 +469,18 @@
       persist();
     }
     function noteTypeOf(item) {
-      return NOTE_TYPES.includes(item && item.noteType) ? item.noteType : '研究筆記';
+      if (fields) return fields.noteTypeOf(item);
+      const value = String((item && item.noteType) || '').trim();
+      return value || '研究筆記';
+    }
+    function projectFieldName(topicId) {
+      if (!topicId) return '';
+      if (fields) return fields.topicName(topicId) || topicId;
+      const topic = state.topics.find(item => item.id === topicId);
+      return topic ? topic.name : topicId;
+    }
+    function pmNoteTypes() {
+      return fields ? fields.collectNoteTypes(allSharedNotes()) : NOTE_TYPES.slice();
     }
     function parseNoteTags(raw) {
       return Array.from(new Set(String(raw || '').split(/[,，]/).map(t => t.trim().replace(/^#/, '')).filter(Boolean)));
@@ -508,7 +521,7 @@
         editId: form.getAttribute('data-edit-id') || '',
         title: document.getElementById('pm-note-title')?.value || '',
         content: document.getElementById('pm-note-content')?.value || '',
-        noteType: document.getElementById('pm-note-type')?.value || '研究筆記',
+        noteType: (document.getElementById('pm-note-type')?.value || '').trim() || '研究筆記',
         project: document.getElementById('pm-note-project')?.value || '',
         tags: document.getElementById('pm-note-tags')?.value || ''
       };
@@ -539,7 +552,7 @@
       const type = document.getElementById('pm-note-type');
       if (type) type.value = '研究筆記';
       const project = document.getElementById('pm-note-project');
-      if (project) project.value = form.getAttribute('data-topic-id') || '';
+      if (project) project.value = projectFieldName(form.getAttribute('data-topic-id') || '');
     }
     function resetPmNoteFilters() {
       ui.pmNoteQuery = '';
@@ -572,7 +585,8 @@
       const titleValue = draft ? draft.title : (editing ? editing.title || '' : '');
       const contentValue = draft ? draft.content : noteBody(editing);
       const typeValue = draft ? draft.noteType : noteTypeOf(editing || {});
-      const projectValue = draft ? draft.project : (editing ? editing.topicId : topic.id);
+      const projectValue = draft ? draft.project : projectFieldName(editing ? editing.topicId : topic.id);
+      const typeChoices = pmNoteTypes();
       const tagsValue = draft ? draft.tags : (editing ? (editing.tags || []).join(', ') : '');
       const seenTags = new Set();
       const tagFilters = [];
@@ -590,7 +604,7 @@
               <input id="pm-note-search" type="search" value="${esc(ui.pmNoteQuery || '')}" placeholder="搜尋標題、內容或標籤" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]" />
               <select id="pm-note-type-filter" class="w-full px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]">
                 <option value="">全部類型</option>
-                ${NOTE_TYPES.map(type => `<option value="${esc(type)}" ${ui.pmNoteType === type ? 'selected' : ''}>${esc(type)}</option>`).join('')}
+                ${typeChoices.map(type => `<option value="${esc(type)}" ${ui.pmNoteType === type ? 'selected' : ''} ${NOTE_TYPES.includes(type) ? '' : 'data-sf-user'}>${esc(type)}</option>`).join('')}
               </select>
               <select id="pm-note-attach" data-sf-user class="w-full px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]">
                 <option value="">選擇既有筆記加入此專案</option>
@@ -630,16 +644,17 @@
             <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
               <label class="block space-y-1.5">
                 <span class="font-semibold">筆記類型</span>
-                <select id="pm-note-type" class="w-full px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-sm">
-                  ${NOTE_TYPES.map(type => `<option value="${esc(type)}" ${typeValue === type ? 'selected' : ''}>${esc(type)}</option>`).join('')}
-                </select>
+                <input id="pm-note-type" type="text" list="pm-note-type-list" value="${esc(typeValue)}" placeholder="選擇既有類型，或直接輸入新類型" class="w-full px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-sm" />
+                <datalist id="pm-note-type-list">
+                  ${typeChoices.map(type => `<option value="${esc(type)}" ${NOTE_TYPES.includes(type) ? '' : 'data-sf-user'}></option>`).join('')}
+                </datalist>
               </label>
               <label class="block space-y-1.5">
                 <span class="font-semibold">對應研究專案</span>
-                <select id="pm-note-project" class="w-full px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-sm">
-                  <option value="">不綁定特定專案</option>
-                  ${state.topics.map(item => `<option value="${esc(item.id)}" ${projectValue === item.id ? 'selected' : ''}>${esc(item.name)}</option>`).join('')}
-                </select>
+                <input id="pm-note-project" type="text" list="pm-note-project-list" value="${esc(projectValue)}" placeholder="選擇既有專案，或輸入新專案名稱" class="w-full px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-sm" />
+                <datalist id="pm-note-project-list">
+                  ${state.topics.map(item => `<option value="${esc(item.name)}" data-sf-user></option>`).join('')}
+                </datalist>
               </label>
             </div>
             <label class="block space-y-1.5">
@@ -746,6 +761,11 @@
         const title = (document.getElementById('pm-note-title')?.value || '').trim();
         if (!title) { toast('請先填寫筆記標題', 'error'); return; }
         const content = (document.getElementById('pm-note-content')?.value || '').trim();
+        const resolved = fields
+          ? fields.resolveProjectInput(document.getElementById('pm-note-project')?.value || '')
+          : { ok: true, topicId: document.getElementById('pm-note-project')?.value || '', created: false, name: '' };
+        if (!resolved.ok) { toast(resolved.error || '研究專案沒有寫入', 'error'); return; }
+        if (fields) state = loadState();
         const list = loadUnifiedItems();
         const now = Date.now();
         const patch = {
@@ -754,8 +774,8 @@
           text: title,
           content,
           notes: content,
-          noteType: document.getElementById('pm-note-type')?.value || '研究筆記',
-          topicId: document.getElementById('pm-note-project')?.value || '',
+          noteType: (document.getElementById('pm-note-type')?.value || '').trim() || '研究筆記',
+          topicId: resolved.topicId || '',
           tags: parseNoteTags(document.getElementById('pm-note-tags')?.value || ''),
           kindHint: 'note',
           updatedAt: now
@@ -787,7 +807,7 @@
         if (!ui.pmNoteEditId) clearPmNoteEdit();
         else ui.pmNoteDraft = null;
         render();
-        toast('已保存筆記', 'success');
+        toast(resolved.created ? '已自動建立研究專案並保存筆記' : '已保存筆記', 'success');
       });
     }
 

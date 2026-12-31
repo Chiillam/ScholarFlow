@@ -8,6 +8,7 @@
   <script src="../sf_i18n_catalog.js"></script>
   <script src="../sf_i18n.js"></script>
   <script src="../sf_notes_md.js"></script>
+  <script src="../sf_note_fields.js"></script>
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
   <style>
     * { box-sizing: border-box; }
@@ -115,11 +116,13 @@
         <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
           <label class="block space-y-1.5">
             <span class="font-semibold">筆記類型</span>
-            <select id="note-type" class="w-full px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-sm"></select>
+            <input id="note-type" type="text" list="note-type-list" placeholder="選擇既有類型，或直接輸入新類型" class="w-full px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-sm" />
+            <datalist id="note-type-list"></datalist>
           </label>
           <label class="block space-y-1.5">
             <span class="font-semibold">對應研究專案</span>
-            <select id="note-project" class="w-full px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-sm"></select>
+            <input id="note-project" type="text" list="note-project-list" placeholder="選擇既有專案，或輸入新專案名稱" class="w-full px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-sm" />
+            <datalist id="note-project-list"></datalist>
           </label>
         </div>
         <label class="block space-y-1.5">
@@ -182,7 +185,8 @@
   (function () {
     const STATE_KEY = 'scholarflow_state_v2';
     const NOTES_KEY = 'scholarflow_unified_items_v1';
-    const NOTE_TYPES = ['研究筆記', '會議紀錄', '文獻摘錄', '方法備忘', '靈感'];
+    const fields = window.SFNoteFields;
+    const NOTE_TYPES = (fields && fields.DEFAULT_NOTE_TYPES) || ['研究筆記', '會議紀錄', '文獻摘錄', '方法備忘', '靈感'];
     const ui = { query: '', project: '', type: '', tag: '', activeId: '' };
 
     function esc(s) {
@@ -203,7 +207,9 @@
       return Array.from(new Set(String(raw || '').split(/[,，]/).map(t => t.trim().replace(/^#/, '')).filter(Boolean)));
     }
     function noteTypeOf(item) {
-      return NOTE_TYPES.includes(item && item.noteType) ? item.noteType : '研究筆記';
+      if (fields) return fields.noteTypeOf(item);
+      const value = String((item && item.noteType) || '').trim();
+      return value || '研究筆記';
     }
     function loadItems() {
       try {
@@ -219,36 +225,8 @@
         return false;
       }
     }
-    const FALLBACK_TOPICS = [
-      { id: 'top_slr', name: '系統性文獻回顧自動化', colorVar: '--chart-1', keywords: ['systematic review', 'screening', 'extraction', 'synthesis', '文獻回顧'], description: '探討自動化篩選、結構化提取與證據整合（範例主題）' },
-      { id: 'top_kg', name: '學術知識圖譜與關聯分析', colorVar: '--chart-2', keywords: ['knowledge graph', 'citation network', 'graph', '知識圖譜'], description: '研究文獻主題歸屬與跨域橋樑發現（範例主題）' },
-      { id: 'top_write', name: 'AI 輔助學術寫作與潤飾', colorVar: '--chart-3', keywords: ['academic writing', 'grammar', 'revision', '學術寫作', '語法'], description: '段落層級寫作、語法解釋與去 AI 味（範例主題）' }
-    ];
-    function sampleWorkspace(topics) {
-      const now = Date.now();
-      return {
-        isSample: true,
-        citeStyle: 'apa',
-        aiConfig: { mode: 'local', endpoint: 'http://localhost:11434/v1/chat/completions', model: 'llama3.1', apiKey: '' },
-        topics,
-        papers: [
-          { id: 'p_1', citeKey: 'example_lin2024', title: '範例｜Automated Evidence Extraction in Doctoral Systematic Reviews', authors: ['Lin, Wei-Ting', 'Chen, Mei-Hua'], year: 2024, venue: 'Journal of Scholarly Workflows', doi: '', status: 'cited', topicIds: ['top_slr', 'top_kg'], tags: ['範例'], abstract: '', extract: { researchQuestion: '', methodology: '', keyFindings: '', limitations: '', researchGap: '', keyQuote: '' }, addedAt: now },
-          { id: 'p_2', citeKey: 'example_wang2025', title: '範例｜Paragraph-Level Academic Writing Feedback and Humanization', authors: ['Wang, Yi-Hsuan'], year: 2025, venue: 'Academic Writing Systems', doi: '', status: 'read', topicIds: ['top_write'], tags: ['範例'], abstract: '', extract: { researchQuestion: '', methodology: '', keyFindings: '', limitations: '', researchGap: '', keyQuote: '' }, addedAt: now }
-        ],
-        docs: [{
-          id: 'doc_s1', title: '博士論文段落草稿庫', updatedAt: now,
-          paragraphs: [
-            { id: 'para_1', label: 'P1｜研究背景與問題意識', role: '研究背景', topicId: 'top_slr', secondaryTopicIds: ['top_kg'], tags: ['範例', '引言'], status: '撰寫中', text: 'Doctoral researchers face substantial overhead when synthesizing literature across overlapping research themes [@example_lin2024].' },
-            { id: 'para_2', label: 'P2｜AI 段落潤飾機制', role: '文獻回顧', topicId: 'top_write', secondaryTopicIds: [], tags: ['範例', '待潤飾'], status: '已定稿', text: 'Paragraph-level feedback tools help doctoral writers tighten academic tone while preserving authorial voice [@example_wang2025].' }
-          ]
-        }],
-        activeDocId: 'doc_s1',
-        activeParaId: 'para_1',
-        projects: {},
-        rebuttals: []
-      };
-    }
     function loadTopics() {
+      if (fields) return fields.loadTopics();
       try {
         const raw = localStorage.getItem(STATE_KEY);
         if (raw) {
@@ -256,61 +234,57 @@
           return Array.isArray(state.topics) ? state.topics : [];
         }
       } catch { return []; }
-      return FALLBACK_TOPICS;
-    }
-    function rememberLinkedProject(topicId) {
-      if (!topicId) return;
-      const known = loadTopics().find(topic => topic && topic.id === topicId)
-        || FALLBACK_TOPICS.find(topic => topic.id === topicId)
-        || { id: topicId, name: topicId };
-      try {
-        const raw = localStorage.getItem(STATE_KEY);
-        if (!raw) {
-          const topics = FALLBACK_TOPICS.some(topic => topic.id === topicId)
-            ? FALLBACK_TOPICS.slice()
-            : FALLBACK_TOPICS.concat([known]);
-          localStorage.setItem(STATE_KEY, JSON.stringify(sampleWorkspace(topics)));
-          return;
-        }
-        const state = JSON.parse(raw);
-        if (!state || typeof state !== 'object') return;
-        if (!Array.isArray(state.topics)) state.topics = [];
-        if (state.topics.some(topic => topic && topic.id === topicId)) return;
-        state.topics.push(known);
-        localStorage.setItem(STATE_KEY, JSON.stringify(state));
-      } catch {}
+      return [];
     }
     function topicName(id) {
+      if (!id) return '未對應專案';
+      if (fields) {
+        const name = fields.topicName(id);
+        return name || '未對應專案';
+      }
       const topic = loadTopics().find(t => t.id === id);
       return topic ? topic.name : '未對應專案';
     }
-    function ensureProjectOption(select, topicId) {
-      if (!select || !topicId) return;
-      if (Array.from(select.options).some(opt => opt.value === topicId)) return;
-      select.insertAdjacentHTML('beforeend', `<option value="${esc(topicId)}" data-sf-user>${esc(topicName(topicId))}</option>`);
+    function projectFieldName(id) {
+      if (!id) return '';
+      const name = topicName(id);
+      return name === '未對應專案' ? id : name;
     }
     function notes() {
       return loadItems().filter(item => item && item.itemType === 'note' && item.status !== 'archived');
     }
-    function fillProjectSelects() {
+    function fillProjectSelects(keepTyped) {
       const topics = loadTopics();
-      const options = `<option value="">不綁定特定專案</option>` + topics.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
       const project = document.getElementById('note-project');
       const filter = document.getElementById('note-project-filter');
       const keep = project.value;
       const keepFilter = filter.value;
-      project.innerHTML = options;
-      filter.innerHTML = `<option value="">全部專案</option><option value="__none__">未對應專案</option>` + topics.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
-      ensureProjectOption(project, keep);
+      if (fields) fields.fillProjectField(project, document.getElementById('note-project-list'), '', true);
+      else {
+        const list = document.getElementById('note-project-list');
+        if (list) list.innerHTML = topics.map(t => `<option value="${esc(t.name)}" data-sf-user></option>`).join('');
+      }
       project.value = keep;
+      filter.innerHTML = `<option value="">全部專案</option><option value="__none__">未對應專案</option>` + topics.map(t => `<option value="${esc(t.id)}" data-sf-user>${esc(t.name)}</option>`).join('');
       filter.value = keepFilter || ui.project;
+      if (!keepTyped && !keep && ui.activeId) {
+        const note = notes().find(item => item.id === ui.activeId);
+        if (note) project.value = projectFieldName(note.topicId || '');
+      }
     }
     function fillTypeSelects() {
       const type = document.getElementById('note-type');
       const filter = document.getElementById('note-type-filter');
-      type.innerHTML = NOTE_TYPES.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
-      filter.innerHTML = `<option value="">全部類型</option>` + NOTE_TYPES.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
-      filter.value = ui.type;
+      const keepType = type.value;
+      if (fields) {
+        fields.fillTypeField(type, document.getElementById('note-type-list'), notes(), keepType);
+        fields.fillTypeFilter(filter, notes(), ui.type);
+      } else {
+        const list = document.getElementById('note-type-list');
+        if (list) list.innerHTML = NOTE_TYPES.map(t => `<option value="${esc(t)}"></option>`).join('');
+        filter.innerHTML = `<option value="">全部類型</option>` + NOTE_TYPES.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
+        filter.value = ui.type;
+      }
     }
     function filteredNotes() {
       const q = ui.query.trim().toLowerCase();
@@ -393,7 +367,7 @@
       refreshNoteMarkdown();
       document.getElementById('note-tags').value = '';
       document.getElementById('note-type').value = '研究筆記';
-      document.getElementById('note-project').value = ui.project && ui.project !== '__none__' ? ui.project : '';
+      document.getElementById('note-project').value = ui.project && ui.project !== '__none__' ? projectFieldName(ui.project) : '';
       renderTagPreview();
       renderList();
       rememberEditorBaseline();
@@ -409,9 +383,7 @@
       refreshNoteMarkdown();
       document.getElementById('note-tags').value = (note.tags || []).join(', ');
       document.getElementById('note-type').value = noteTypeOf(note);
-      const projectEl = document.getElementById('note-project');
-      ensureProjectOption(projectEl, note.topicId || '');
-      projectEl.value = note.topicId || '';
+      document.getElementById('note-project').value = projectFieldName(note.topicId || '');
       renderTagPreview();
       renderList();
       rememberEditorBaseline();
@@ -432,6 +404,10 @@
       e.preventDefault();
       const title = document.getElementById('note-title').value.trim();
       if (!title) { toast('請先填寫筆記標題', 'error'); return; }
+      const resolved = fields
+        ? fields.resolveProjectInput(document.getElementById('note-project').value)
+        : { ok: true, topicId: document.getElementById('note-project').value || '', created: false, name: '' };
+      if (!resolved.ok) { toast(resolved.error || '研究專案沒有寫入', 'error'); return; }
       const list = loadItems();
       const now = Date.now();
       const payload = {
@@ -440,8 +416,8 @@
         text: title,
         content: document.getElementById('note-content').value.trim(),
         notes: document.getElementById('note-content').value.trim(),
-        noteType: document.getElementById('note-type').value || '研究筆記',
-        topicId: document.getElementById('note-project').value || '',
+        noteType: (document.getElementById('note-type').value || '').trim() || '研究筆記',
+        topicId: resolved.topicId || '',
         tags: parseTags(document.getElementById('note-tags').value),
         kindHint: 'note',
         updatedAt: now
@@ -464,10 +440,11 @@
         toast('儲存空間不足，筆記沒有寫入。請縮小圖片或刪除部分資料後再存。', 'error');
         return;
       }
-      rememberLinkedProject(payload.topicId);
+      fillTypeSelects();
       fillProjectSelects();
       openNote(ui.activeId);
-      toast('已保存筆記', 'success');
+      fillTypeSelects();
+      toast(resolved.created ? '已自動建立研究專案並保存筆記' : '已保存筆記', 'success');
     }
     function deleteCurrent() {
       if (!ui.activeId) return;
@@ -504,7 +481,8 @@
     }
     window.addEventListener('storage', e => {
       if (e.key === NOTES_KEY || e.key === STATE_KEY) {
-        fillProjectSelects();
+        fillTypeSelects();
+        fillProjectSelects(true);
         if (editorHasUnsavedChanges()) {
           renderList();
           return;

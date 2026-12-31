@@ -72,9 +72,10 @@ def test_create_and_edit_note_and_project_field(client: TestClient):
     created = client.post(
         "/api/editor/items",
         headers=auth(client),
-        json={"itemType": "note", "title": "API 筆記", "content": "第一版", "tags": ["方法"]},
+        json={"itemType": "note", "title": "API 筆記", "content": "第一版", "tags": ["方法"], "noteType": "組會準備"},
     )
     assert created.status_code == 200
+    assert created.json()["record"]["noteType"] == "組會準備"
     note_id = created.json()["record"]["id"]
     assert created.json()["snapshot_id"]
 

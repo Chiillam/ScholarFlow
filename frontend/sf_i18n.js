@@ -99,6 +99,7 @@
         add(item && item.title);
         add(item && item.text);
         add(item && (item.content || item.notes));
+        add(item && item.noteType);
         (item && item.tags ? item.tags : []).forEach(add);
       });
     };

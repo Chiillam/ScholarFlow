@@ -27,7 +27,6 @@ SECRET_KEYS = {
 
 LANG_ZH = "zh-Hant"
 LANG_EN = "en"
-NOTE_TYPES = ("研究筆記", "會議紀錄", "文獻摘錄", "方法備忘", "靈感")
 ITEM_TYPES = ("note", "todo", "inbox")
 ITEM_STATUSES = ("open", "in_progress", "done", "archived")
 
@@ -155,8 +154,8 @@ def normalize_item(raw: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         return None
     content = str(raw.get("content") or raw.get("notes") or "").strip()
     status = raw.get("status") if raw.get("status") in ITEM_STATUSES else "open"
-    note_type = str(raw.get("noteType") or "")
-    if item_type == "note" and note_type not in NOTE_TYPES:
+    note_type = str(raw.get("noteType") or "").strip()
+    if item_type == "note" and not note_type:
         note_type = "研究筆記"
     return {
         "id": str(raw.get("id") or new_id("itm")),
