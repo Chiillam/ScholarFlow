@@ -96,37 +96,37 @@
     </aside>
 
     <main class="flex-1 min-w-0 overflow-y-auto scrollbar-thin p-4 md:p-6">
-      <form id="note-form" class="max-w-3xl mx-auto p-4 rounded-2xl border border-[var(--border)] bg-[var(--card)] space-y-3 text-xs">
+      <form id="note-form" class="max-w-3xl mx-auto p-5 rounded-2xl border border-[var(--border)] bg-[var(--card)] space-y-4 text-sm">
         <div class="flex items-center justify-between gap-2">
-          <h2 id="note-form-title" class="font-bold text-sm">新增筆記</h2>
+          <h2 id="note-form-title" class="font-bold text-base">新增筆記</h2>
           <button id="btn-delete-note" type="button" class="hidden px-2.5 py-1 rounded-lg border border-[var(--destructive)]/40 text-[var(--destructive)]">刪除</button>
         </div>
-        <label class="block space-y-1">
+        <label class="block space-y-1.5">
           <span class="font-semibold">標題</span>
-          <input id="note-title" type="text" maxlength="120" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]" />
+          <input id="note-title" type="text" class="w-full px-3.5 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-base" />
         </label>
-        <label class="block space-y-1">
+        <label class="block space-y-1.5">
           <span class="font-semibold">內容</span>
-          <textarea id="note-content" rows="8" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] leading-relaxed"></textarea>
+          <textarea id="note-content" rows="14" class="w-full min-h-[16rem] px-4 py-3.5 rounded-2xl border border-[var(--border)] bg-[var(--background)] text-base leading-relaxed resize-y"></textarea>
         </label>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <label class="block space-y-1">
+          <label class="block space-y-1.5">
             <span class="font-semibold">筆記類型</span>
-            <select id="note-type" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]"></select>
+            <select id="note-type" class="w-full px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-sm"></select>
           </label>
-          <label class="block space-y-1">
+          <label class="block space-y-1.5">
             <span class="font-semibold">對應研究專案</span>
-            <select id="note-project" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]"></select>
+            <select id="note-project" class="w-full px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-sm"></select>
           </label>
         </div>
-        <label class="block space-y-1">
+        <label class="block space-y-1.5">
           <span class="font-semibold">標籤</span>
-          <input id="note-tags" type="text" placeholder="以逗號分隔，例：方法, 組會" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]" />
+          <input id="note-tags" type="text" placeholder="以逗號分隔，例：方法, 組會" class="w-full px-3.5 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-sm" />
         </label>
-        <div id="note-tag-preview" class="flex flex-wrap gap-1"></div>
+        <div id="note-tag-preview" class="flex flex-wrap gap-1.5"></div>
         <div class="flex justify-end gap-2 pt-1">
-          <button id="btn-reset-note" type="button" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)]">清空</button>
-          <button type="submit" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">保存筆記</button>
+          <button id="btn-reset-note" type="button" class="px-3.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--content)]">清空</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">保存筆記</button>
         </div>
       </form>
     </main>
@@ -294,7 +294,18 @@
     }
     function renderTagPreview() {
       const tags = parseTags(document.getElementById('note-tags').value);
-      document.getElementById('note-tag-preview').innerHTML = tags.map(tag => `<span class="px-2 py-0.5 rounded-full border border-[var(--border)] bg-[var(--content)]">#${esc(tag)}</span>`).join('');
+      const preview = document.getElementById('note-tag-preview');
+      preview.innerHTML = tags.map(tag => `
+        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-[var(--border)] bg-[var(--content)] text-xs">
+          #${esc(tag)}
+          <button type="button" data-rm-note-tag="${esc(tag)}" class="text-[var(--muted-foreground)] hover:text-[var(--destructive)]" aria-label="移除標籤 ${esc(tag)}">×</button>
+        </span>
+      `).join('');
+      preview.querySelectorAll('[data-rm-note-tag]').forEach(btn => btn.addEventListener('click', () => {
+        const next = parseTags(document.getElementById('note-tags').value).filter(tag => tag !== btn.getAttribute('data-rm-note-tag'));
+        document.getElementById('note-tags').value = next.join(', ');
+        renderTagPreview();
+      }));
     }
     function blankForm() {
       ui.activeId = '';
