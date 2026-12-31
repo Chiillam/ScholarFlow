@@ -280,6 +280,11 @@ def test_static_frontend_serving_and_security(client: TestClient):
     assert platforms_page.status_code == 200
     assert "graphPapersLicenseHref" in platforms_page.text
     assert "../licenses/GraphPapers-MIT.txt" in platforms_page.text
+    assert "graphUI.oaGraph = null" in platforms_page.text
+    hub = client.get("/")
+    assert hub.status_code == 200
+    assert "graphUI.oaGraph = null" in hub.text
+    assert "sf_notes_md.js" in hub.text
     assert client.get("/favicon.ico").status_code == 204
     # Must block direct access to backend internals / .env
     assert client.get("/.env").status_code == 404

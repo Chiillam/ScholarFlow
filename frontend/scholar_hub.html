@@ -8021,6 +8021,9 @@ window.__SF_APPS__ = {
       const openalexId = (graphUI.oaOpenAlexId || '').trim();
       const seq = (graphUI.oaLoadSeq = (graphUI.oaLoadSeq || 0) + 1);
       if (!q && !openalexId && !(graphUI.oaDoi || '').trim() && !(graphUI.oaTitle || '').trim()) {
+        graphUI.oaGraph = null;
+        graphUI.oaSelected = null;
+        graphUI.oaPositions = {};
         graphUI.oaStatus = 'idle';
         graphUI.oaError = '';
         if (activeTab === 'graph') renderGraph();
