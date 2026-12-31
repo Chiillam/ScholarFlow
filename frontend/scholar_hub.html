@@ -10731,8 +10731,8 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
   },
   "sketch_board.html": {
     bodyClass: "bg-[var(--background)] text-[var(--foreground)] h-screen flex flex-col",
-    styles: "\n    * { box-sizing: border-box; }\n    html, body { margin: 0; padding: 0; overflow: hidden; height: 100%; }\n    body {\n      font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang TC\", \"Noto Sans TC\", \"Microsoft JhengHei\", sans-serif;\n      font-size: 14px;\n      line-height: 1.5;\n      -webkit-font-smoothing: antialiased;\n    }\n    .mono-num { font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }\n    .dot-grid {\n      background-image: radial-gradient(color-mix(in srgb, var(--muted-foreground) 26%, transparent) 1px, transparent 1px);\n      background-size: 20px 20px;\n    }\n    .tool-btn { transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease; }\n    .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }\n    .scrollbar-thin::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }\n    #sb-sidebar, #excal-history { transition: width 180ms ease; }\n    #sb-sidebar.sf-collapsed, #excal-history.sf-collapsed { width: 0 !important; min-width: 0 !important; border-right-width: 0 !important; overflow: hidden !important; opacity: 0; pointer-events: none; }\n  ",
-    bodyHtml: "<\!-- Top Bar: Direct Official Excalidraw + Offline Fallback Switch --\>\n  <header class=\"shrink-0 z-30 bg-[var(--card)] border-b border-[var(--border)] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs\">\n    <div class=\"flex items-center gap-2\">\n      <div class=\"inline-flex p-0.5 rounded-xl border border-[var(--border)] bg-[var(--content)]\">\n        <button id=\"mode-official\" type=\"button\" class=\"px-3 py-1 rounded-lg font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]\">官方 Excalidraw<\/button>\n        <button id=\"mode-offline\" type=\"button\" class=\"px-3 py-1 rounded-lg font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]\">離線手繪備援<\/button>\n      <\/div>\n      <span id=\"official-hint\" class=\"text-[var(--muted-foreground)]\">官方 Excalidraw 畫布可保存名稱、標籤與對應專案；載入失敗時可改開新分頁或切換離線備援<\/span>\n    <\/div>\n\n    <\!-- Official Excalidraw Quick Actions --\>\n    <div id=\"official-actions\" class=\"flex items-center gap-1.5 flex-wrap justify-end\">\n      <button id=\"btn-toggle-excal-history\" type=\"button\" title=\"收合／展開以往畫布紀錄\" class=\"px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">☰ 紀錄<\/button>\n      <button id=\"btn-excal-save\" type=\"button\" class=\"px-2.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium\">保存目前畫布<\/button>\n      <button id=\"btn-excal-new\" type=\"button\" class=\"px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">新空白畫布<\/button>\n      <button id=\"btn-excal-reload\" type=\"button\" class=\"px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">重新載入<\/button>\n      <button id=\"btn-excal-full\" type=\"button\" class=\"px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">全螢幕<\/button>\n      <a href=\"https://excalidraw.com\" target=\"_blank\" rel=\"noopener noreferrer\" class=\"px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] font-medium\">新分頁開啟 Excalidraw ↗<\/a>\n    <\/div>\n\n    <\!-- Offline Mode Controls (hidden by default) --\>\n    <div id=\"offline-controls\" class=\"hidden flex-1 flex flex-wrap items-center justify-between gap-2\">\n      <button id=\"btn-toggle-sb\" title=\"收合／展開畫布清單\" class=\"px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">☰ 畫布<\/button>\n      <div id=\"tool-bar\" class=\"flex items-center gap-1 p-1 rounded-xl border border-[var(--border)] bg-[var(--content)] overflow-x-auto\">\n        <button data-tool=\"select\" title=\"選取／框選／拖曳已選物件 (V)\" class=\"tool-btn px-2.5 py-1.5 rounded-lg font-medium\">↖ 選取<\/button>\n        <button data-tool=\"hand\" title=\"抓手平移畫布空間 (H 或按住空白鍵)\" class=\"tool-btn px-2.5 py-1.5 rounded-lg font-medium\">✋ 平移<\/button>\n        <button data-tool=\"pencil\" title=\"自由手繪筆 (P)\" class=\"tool-btn px-2.5 py-1.5 rounded-lg font-medium\">✎ 畫筆<\/button>\n        <button data-tool=\"rect\" title=\"矩形 (R)\" class=\"tool-btn px-2.5 py-1.5 rounded-lg font-medium\">▭ 矩形<\/button>\n        <button data-tool=\"ellipse\" title=\"橢圓／潛在變項 (O)\" class=\"tool-btn px-2.5 py-1.5 rounded-lg font-medium\">◯ 橢圓<\/button>\n        <button data-tool=\"diamond\" title=\"菱形 (D)\" class=\"tool-btn px-2.5 py-1.5 rounded-lg font-medium\">◇ 菱形<\/button>\n        <button data-tool=\"arrow\" title=\"箭頭 (A)\" class=\"tool-btn px-2.5 py-1.5 rounded-lg font-medium\">→ 箭頭<\/button>\n        <button data-tool=\"line\" title=\"直線 (L)\" class=\"tool-btn px-2.5 py-1.5 rounded-lg font-medium\">╱ 線段<\/button>\n        <button data-tool=\"text\" title=\"文字 (T)\" class=\"tool-btn px-2.5 py-1.5 rounded-lg font-medium\">T 文字<\/button>\n        <button data-tool=\"eraser\" title=\"橡皮擦 (E)\" class=\"tool-btn px-2.5 py-1.5 rounded-lg font-medium\">⌫ 擦除<\/button>\n      <\/div>\n      <div class=\"flex items-center gap-1.5\">\n        <button id=\"btn-undo\" title=\"復原 (Ctrl+Z)\" class=\"px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">↶<\/button>\n        <button id=\"btn-redo\" title=\"重做 (Ctrl+Y)\" class=\"px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">↷<\/button>\n        <button id=\"btn-exp-png\" class=\"px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">PNG<\/button>\n        <button id=\"btn-exp-svg\" class=\"px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">SVG<\/button>\n        <button id=\"btn-exp-excal\" title=\"匯出相容官方 Excalidraw 的 .excalidraw 檔案\" class=\"px-2.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium\">.excalidraw<\/button>\n      <\/div>\n    <\/div>\n  <\/header>\n\n  <\!-- Official Excalidraw Embed View (Default) --\>\n  <section id=\"official-stage\" class=\"flex-1 min-h-0 w-full flex bg-[var(--background)]\">\n    <aside id=\"excal-history\" class=\"w-64 shrink-0 bg-[var(--sidebar)] border-r border-[var(--border)] flex flex-col overflow-hidden text-xs\">\n      <div class=\"p-3 border-b border-[var(--border)] space-y-2\">\n        <div class=\"flex items-center justify-between gap-2\">\n          <span class=\"font-bold\">以往畫布紀錄<\/span>\n          <span id=\"excal-history-count\" class=\"mono-num text-[11px] text-[var(--muted-foreground)]\">0<\/span>\n        <\/div>\n        <input id=\"excal-history-search\" type=\"search\" placeholder=\"搜尋名稱、標籤或專案\" class=\"w-full px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]\" />\n        <select id=\"excal-history-project\" class=\"w-full px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]\">\n          <option value=\"\">全部專案<\/option>\n        <\/select>\n      <\/div>\n      <div id=\"excal-history-list\" class=\"flex-1 overflow-y-auto scrollbar-thin p-2.5 space-y-1.5\"><\/div>\n      <div id=\"excal-history-empty\" class=\"hidden\"><\/div>\n    <\/aside>\n    <div class=\"flex-1 min-w-0 relative\">\n      <iframe\n        id=\"excalidraw-frame\"\n        title=\"Excalidraw 官方白板\"\n        allow=\"clipboard-read; clipboard-write; fullscreen\"\n        allowfullscreen\n        class=\"w-full h-full border-0 block\"\n      ><\/iframe>\n      <div id=\"excal-host-status\" class=\"hidden absolute inset-0 z-10 flex items-center justify-center p-6 bg-[var(--background)]/90 text-xs text-center text-[var(--muted-foreground)]\">\n        正在載入可保存的 Excalidraw 畫布…\n      <\/div>\n    <\/div>\n  <\/section>\n\n  <\!-- Offline Fallback Whiteboard Workspace (Hidden by default) --\>\n  <div id=\"offline-stage\" class=\"hidden flex-1 flex min-h-0 relative\">\n    <\!-- Left Collapsible Boards + Style Sidebar --\>\n    <aside id=\"sb-sidebar\" class=\"w-60 shrink-0 bg-[var(--sidebar)] border-r border-[var(--border)] flex flex-col overflow-hidden text-xs\">\n      <\!-- Style Controls --\>\n      <div class=\"p-3 border-b border-[var(--border)] space-y-2.5\">\n        <div class=\"font-bold\">畫筆樣式<\/div>\n        <div class=\"flex items-center gap-1.5\" id=\"color-swatches\"><\/div>\n        <div class=\"grid grid-cols-2 gap-1.5\">\n          <select id=\"st-width\" class=\"px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)]\">\n            <option value=\"1.8\">細線<\/option>\n            <option value=\"2.8\" selected>中等線寬<\/option>\n            <option value=\"4.5\">粗線<\/option>\n          <\/select>\n          <select id=\"st-dash\" class=\"px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)]\">\n            <option value=\"solid\" selected>實線<\/option>\n            <option value=\"dashed\">虛線<\/option>\n          <\/select>\n        <\/div>\n        <div class=\"grid grid-cols-2 gap-1.5\">\n          <select id=\"st-fill\" class=\"px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)]\">\n            <option value=\"none\" selected>無填色<\/option>\n            <option value=\"tint\">淡彩填色<\/option>\n          <\/select>\n          <select id=\"st-rough\" class=\"px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)]\">\n            <option value=\"1\" selected>手繪草圖風<\/option>\n            <option value=\"0\">俐落幾何風<\/option>\n          <\/select>\n        <\/div>\n        <div class=\"flex items-center justify-between pt-1\">\n          <label class=\"inline-flex items-center gap-1.5 cursor-pointer\"><input id=\"chk-grid\" type=\"checkbox\" checked class=\"accent-[var(--primary)]\" /><span>顯示點陣格線<\/span><\/label>\n          <button id=\"btn-clear-board\" class=\"text-[var(--destructive)] hover:underline\">清空<\/button>\n        <\/div>\n      <\/div>\n\n      <\!-- Saved Boards --\>\n      <div class=\"p-3 border-b border-[var(--border)] flex items-center justify-between\">\n        <span class=\"font-bold\">我的白板畫布<\/span>\n        <button id=\"btn-new-board\" class=\"px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-medium\">+ 新畫布<\/button>\n      <\/div>\n      <div id=\"board-list\" class=\"flex-1 overflow-y-auto scrollbar-thin p-2.5 space-y-1.5\"><\/div>\n\n      <\!-- Import / Official Excalidraw link --\>\n      <div class=\"p-2.5 border-t border-[var(--border)] space-y-1.5 text-[11px]\">\n        <label class=\"block w-full text-center py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] cursor-pointer\">\n          匯入 .excalidraw 檔案\n          <input id=\"inp-import-excal\" type=\"file\" accept=\".excalidraw,.json\" class=\"hidden\" />\n        <\/label>\n        <a href=\"https://excalidraw.com\" target=\"_blank\" rel=\"noopener noreferrer\" class=\"block w-full text-center py-1 text-[var(--link)] hover:underline\">開啟官方 Excalidraw.com ↗<\/a>\n      <\/div>\n    <\/aside>\n\n    <\!-- Infinite-feel Interactive Canvas --\>\n    <div id=\"canvas-wrap\" class=\"flex-1 relative overflow-hidden bg-[var(--background)] dot-grid select-none\">\n      <canvas id=\"draw-canvas\" class=\"block w-full h-full touch-none\"><\/canvas>\n\n      <\!-- Floating Text Input Overlay --\>\n      <textarea id=\"text-overlay\" rows=\"1\" placeholder=\"輸入文字後按 Enter 或點擊空白處…\" class=\"hidden absolute z-20 px-2 py-1 rounded border border-[var(--primary)] bg-[var(--card)] text-[var(--foreground)] shadow-lg resize-none text-sm leading-snug\"><\/textarea>\n\n      <\!-- Floating Selected Object Action Bar (Only visible when 1+ elements are selected) --\>\n      <div id=\"sel-action-bar\" class=\"hidden absolute top-3 left-1/2 -translate-x-1/2 z-20 max-w-[96%] flex flex-col gap-1.5 px-2.5 py-1.5 rounded-xl bg-[var(--card)]/95 border border-[var(--primary)]/50 shadow-lg text-xs\">\n        <div class=\"flex flex-wrap items-center justify-center gap-1\">\n          <span id=\"sel-meta\" class=\"px-1.5 text-[11px] font-semibold text-[var(--muted-foreground)] mono-num\">已選取<\/span>\n          <span class=\"text-[var(--border)]\">|<\/span>\n          <button id=\"btn-el-shrink\" type=\"button\" title=\"縮小選取物件 (-15%，快捷鍵 -)\" class=\"px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] font-medium\">− 縮小<\/button>\n          <button id=\"btn-el-grow\" type=\"button\" title=\"放大選取物件 (+15%，快捷鍵 +)\" class=\"px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] font-medium\">＋ 放大<\/button>\n          <button id=\"btn-el-edit-text\" type=\"button\" title=\"編輯文字（或雙擊文字）\" class=\"hidden px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">✎ 改字<\/button>\n          <button id=\"btn-el-group\" type=\"button\" title=\"組合選取的組件，支援無限層級嵌套 (Ctrl/Cmd + G)\" class=\"hidden px-2 py-1 rounded-lg border border-[var(--primary)] bg-[var(--primary)]/15 text-[var(--primary)] hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)] font-semibold\">⊕ 組合<\/button>\n          <button id=\"btn-el-ungroup\" type=\"button\" title=\"解除最外層組合 (Ctrl/Cmd + Shift + G)\" class=\"hidden px-2 py-1 rounded-lg border border-[var(--chart-4)]/60 bg-[var(--content)] text-[var(--chart-4)] hover:border-[var(--chart-4)] font-semibold\">⊘ 解除組合<\/button>\n          <button id=\"btn-el-dup\" type=\"button\" title=\"複製選取物件 (Ctrl/Cmd + D)\" class=\"px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">⧉ 複製<\/button>\n          <button id=\"btn-el-front\" type=\"button\" title=\"移到最上層\" class=\"px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">⬆ 置頂<\/button>\n          <button id=\"btn-el-back\" type=\"button\" title=\"移到最底層\" class=\"px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">⬇ 置底<\/button>\n          <button id=\"btn-el-del\" type=\"button\" title=\"刪除 (Delete)\" class=\"px-2 py-1 rounded-lg border border-[var(--destructive)]/40 text-[var(--destructive)] hover:bg-[var(--content)]\">🗑 刪除<\/button>\n        <\/div>\n        <\!-- Alignment, Distribution & Match Size Row (Shown when >= 2 logical units selected) --\>\n        <div id=\"sel-align-row\" class=\"hidden pt-1 border-t border-[var(--border)] flex flex-wrap items-center justify-center gap-1 text-[11px]\">\n          <span class=\"text-[var(--muted-foreground)] font-semibold px-1\">對齊：<\/span>\n          <button data-align=\"left\" type=\"button\" title=\"靠左對齊\" class=\"px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">⫤ 靠左<\/button>\n          <button data-align=\"centerX\" type=\"button\" title=\"水平置中對齊\" class=\"px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">⫯ 水平置中<\/button>\n          <button data-align=\"right\" type=\"button\" title=\"靠右對齊\" class=\"px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">⫥ 靠右<\/button>\n          <span class=\"text-[var(--border)]\">|<\/span>\n          <button data-align=\"top\" type=\"button\" title=\"靠上對齊\" class=\"px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">⫠ 靠上<\/button>\n          <button data-align=\"centerY\" type=\"button\" title=\"垂直置中對齊\" class=\"px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">⫰ 垂直置中<\/button>\n          <button data-align=\"bottom\" type=\"button\" title=\"靠下對齊\" class=\"px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">⫟ 靠下<\/button>\n          <span class=\"text-[var(--border)]\">|<\/span>\n          <button data-align=\"distH\" id=\"btn-dist-h\" type=\"button\" title=\"水平等距分佈（需選取 3 個以上組件）\" class=\"px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">⫴ 水平等距<\/button>\n          <button data-align=\"distV\" id=\"btn-dist-v\" type=\"button\" title=\"垂直等距分佈（需選取 3 個以上組件）\" class=\"px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">⫵ 垂直等距<\/button>\n          <span class=\"text-[var(--border)]\">|<\/span>\n          <button data-align=\"matchW\" type=\"button\" title=\"統一為最大寬度\" class=\"px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">↔ 等寬<\/button>\n          <button data-align=\"matchH\" type=\"button\" title=\"統一為最大高度\" class=\"px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">↕ 等高<\/button>\n        <\/div>\n      <\/div>\n\n      <\!-- Bottom-Right Zoom & Help Pill --\>\n      <div class=\"absolute bottom-3 right-3 z-20 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[var(--card)]/95 border border-[var(--border)] shadow text-xs\">\n        <button id=\"btn-zoom-out\" title=\"畫布縮小\" class=\"px-1.5 hover:text-[var(--primary)]\">−<\/button>\n        <button id=\"btn-zoom-reset\" title=\"重設為 100%\" class=\"mono-num min-w-[42px] text-center hover:text-[var(--primary)]\">100%<\/button>\n        <button id=\"btn-zoom-in\" title=\"畫布放大\" class=\"px-1.5 hover:text-[var(--primary)]\">+<\/button>\n        <button id=\"btn-zoom-fit\" title=\"適應所有圖形並置中\" class=\"px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] text-[11px]\">⊞ 適應<\/button>\n        <span class=\"text-[var(--border)]\">|<\/span>\n        <span id=\"el-count\" class=\"text-[var(--muted-foreground)] mono-num\">0 物件<\/span>\n      <\/div>\n\n      <\!-- Bottom-Left Quick Tip --\>\n      <div class=\"hidden sm:flex absolute bottom-3 left-3 z-20 items-center gap-2 px-3 py-1.5 rounded-xl bg-[var(--card)]/90 border border-[var(--border)] text-[11px] text-[var(--muted-foreground)]\">\n        <span>先點選或空白處框選物件再拖曳移動 · <code>Shift<\/code>加選 · <code>Ctrl+G<\/code>無限組合 / <code>Ctrl+Shift+G<\/code>解組 · <code>H<\/code>或<code>Space<\/code>平移畫布<\/span>\n      <\/div>\n    <\/div>\n  <\/div>\n\n  <div id=\"excal-save-modal\" class=\"hidden fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/40\">\n    <div class=\"w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--card)] shadow-xl p-4 space-y-3 text-xs\">\n      <div class=\"flex items-center justify-between gap-2\">\n        <div class=\"font-bold text-sm\" id=\"excal-save-title\">保存目前畫布<\/div>\n        <button id=\"excal-save-close\" type=\"button\" class=\"px-2 py-1 rounded-lg border border-[var(--border)] hover:border-[var(--primary)]\">關閉<\/button>\n      <\/div>\n      <label class=\"block space-y-1\">\n        <span class=\"font-semibold\">畫布名稱<\/span>\n        <input id=\"excal-save-name\" type=\"text\" maxlength=\"80\" placeholder=\"例：方法架構草圖\" class=\"w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]\" />\n      <\/label>\n      <label class=\"block space-y-1\">\n        <span class=\"font-semibold\">標籤<\/span>\n        <input id=\"excal-save-tags\" type=\"text\" placeholder=\"以逗號分隔，例：方法, 架構, 組會\" class=\"w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]\" />\n      <\/label>\n      <label class=\"block space-y-1\">\n        <span class=\"font-semibold\">對應研究專案<\/span>\n        <select id=\"excal-save-project\" class=\"w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]\">\n          <option value=\"\">不綁定特定專案<\/option>\n        <\/select>\n      <\/label>\n      <p id=\"excal-save-hint\" class=\"text-[11px] text-[var(--muted-foreground)]\">保存後會出現在左側以往畫布紀錄，之後可再開啟同一張畫布。<\/p>\n      <div class=\"flex items-center justify-end gap-2 pt-1\">\n        <button id=\"excal-save-cancel\" type=\"button\" class=\"px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">取消<\/button>\n        <button id=\"excal-save-confirm\" type=\"button\" class=\"px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium\">保存<\/button>\n      <\/div>\n    <\/div>\n  <\/div>\n\n  <div id=\"toast-root\" class=\"fixed bottom-12 right-4 z-[60] flex flex-col gap-2 pointer-events-none\"><\/div>",
+    styles: "\n    * { box-sizing: border-box; }\n    html, body { margin: 0; padding: 0; overflow: hidden; height: 100%; }\n    body {\n      font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang TC\", \"Noto Sans TC\", \"Microsoft JhengHei\", sans-serif;\n      font-size: 14px;\n      line-height: 1.5;\n      -webkit-font-smoothing: antialiased;\n    }\n    .mono-num { font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }\n    .dot-grid {\n      background-image: radial-gradient(color-mix(in srgb, var(--muted-foreground) 26%, transparent) 1px, transparent 1px);\n      background-size: 20px 20px;\n    }\n    .tool-btn { transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease; }\n    .tool-btn svg { width: 18px; height: 18px; display: block; }\n    #tool-bar {\n      background: var(--card);\n      border: 1px solid var(--border);\n      border-radius: 8px;\n      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 8px 24px rgba(15, 23, 42, 0.08);\n    }\n    #offline-style-panel {\n      z-index: 40;\n      background: color-mix(in srgb, var(--card) 96%, transparent);\n      border: 1px solid var(--border);\n      border-radius: 8px;\n      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 8px 24px rgba(15, 23, 42, 0.08);\n    }\n    #sel-action-bar {\n      left: 12.75rem;\n      right: 0.75rem;\n      width: max-content;\n      max-width: calc(100% - 13.5rem);\n      margin-left: auto;\n      margin-right: auto;\n      transform: none;\n    }\n    .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }\n    .scrollbar-thin::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }\n    #excal-history { transition: width 180ms ease; }\n    #excal-history.sf-collapsed { width: 0 !important; min-width: 0 !important; border-right-width: 0 !important; overflow: hidden !important; opacity: 0; pointer-events: none; }\n  ",
+    bodyHtml: "<\!-- Top Bar: Direct Official Excalidraw + Offline Fallback Switch --\>\n  <header class=\"shrink-0 z-30 bg-[var(--card)] border-b border-[var(--border)] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs\">\n    <div class=\"flex items-center gap-2\">\n      <div class=\"inline-flex p-0.5 rounded-xl border border-[var(--border)] bg-[var(--content)]\">\n        <button id=\"mode-official\" type=\"button\" class=\"px-3 py-1 rounded-lg font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]\">官方 Excalidraw<\/button>\n        <button id=\"mode-offline\" type=\"button\" class=\"px-3 py-1 rounded-lg font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]\">離線手繪備援<\/button>\n      <\/div>\n      <span id=\"official-hint\" class=\"text-[var(--muted-foreground)]\">切換到離線手繪時會先保存目前畫布。官方與離線紀錄出現在同一欄以往紀錄<\/span>\n      <span id=\"offline-hint\" class=\"hidden text-[var(--muted-foreground)]\">切換到官方 Excalidraw 時會先保存目前畫布。以往紀錄與官方畫布放在同一欄<\/span>\n    <\/div>\n\n    <\!-- Official Excalidraw Quick Actions --\>\n    <div id=\"official-actions\" class=\"flex items-center gap-1.5 flex-wrap justify-end\">\n      <button id=\"btn-toggle-excal-history\" type=\"button\" title=\"收合／展開以往畫布紀錄\" class=\"px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">☰ 紀錄<\/button>\n      <button id=\"btn-excal-save\" type=\"button\" class=\"px-2.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium\">保存目前畫布<\/button>\n      <button id=\"btn-excal-new\" type=\"button\" class=\"px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">新空白畫布<\/button>\n      <button id=\"btn-excal-reload\" type=\"button\" class=\"px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">重新載入<\/button>\n      <button id=\"btn-excal-full\" type=\"button\" class=\"px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">全螢幕<\/button>\n      <a href=\"https://excalidraw.com\" target=\"_blank\" rel=\"noopener noreferrer\" class=\"px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] font-medium\">新分頁開啟 Excalidraw ↗<\/a>\n    <\/div>\n\n    <\!-- Offline Mode Controls (hidden by default) --\>\n    <div id=\"offline-controls\" class=\"hidden flex-1 flex flex-wrap items-center justify-end gap-2\">\n      <button id=\"btn-toggle-excal-history-offline\" type=\"button\" title=\"收合／展開以往畫布紀錄\" class=\"px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">☰ 紀錄<\/button>\n      <button id=\"btn-offline-save\" type=\"button\" class=\"px-2.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium\">保存目前畫布<\/button>\n      <button id=\"btn-offline-new\" type=\"button\" class=\"px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">新空白畫布<\/button>\n      <button id=\"btn-undo\" title=\"復原 (Ctrl+Z)\" class=\"px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">↶<\/button>\n      <button id=\"btn-redo\" title=\"重做 (Ctrl+Y)\" class=\"px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">↷<\/button>\n      <button id=\"btn-exp-png\" class=\"px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">PNG<\/button>\n      <button id=\"btn-exp-svg\" class=\"px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">SVG<\/button>\n      <button id=\"btn-exp-excal\" title=\"匯出相容官方 Excalidraw 的 .excalidraw 檔案\" class=\"px-2.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium\">.excalidraw<\/button>\n      <label class=\"px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] cursor-pointer\">\n        匯入\n        <input id=\"inp-import-excal\" type=\"file\" accept=\".excalidraw,.json\" class=\"hidden\" />\n      <\/label>\n    <\/div>\n  <\/header>\n\n  <div id=\"board-workspace\" class=\"flex-1 min-h-0 w-full flex bg-[var(--background)]\">\n    <aside id=\"excal-history\" class=\"w-64 shrink-0 bg-[var(--sidebar)] border-r border-[var(--border)] flex flex-col overflow-hidden text-xs\">\n      <div class=\"p-3 border-b border-[var(--border)] space-y-2\">\n        <div class=\"flex items-center justify-between gap-2\">\n          <span class=\"font-bold\">以往畫布紀錄<\/span>\n          <span id=\"excal-history-count\" class=\"mono-num text-[11px] text-[var(--muted-foreground)]\">0<\/span>\n        <\/div>\n        <input id=\"excal-history-search\" type=\"search\" placeholder=\"搜尋名稱、標籤或專案\" class=\"w-full px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]\" />\n        <select id=\"excal-history-project\" class=\"w-full px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]\">\n          <option value=\"\">全部專案<\/option>\n        <\/select>\n        <div class=\"space-y-1.5\">\n          <div class=\"flex items-center justify-between gap-2\">\n            <span class=\"text-[11px] font-semibold text-[var(--muted-foreground)]\">標籤<\/span>\n            <select id=\"excal-history-tag\" class=\"max-w-[9.5rem] px-1.5 py-0.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-[11px]\">\n              <option value=\"\">全部標籤<\/option>\n            <\/select>\n          <\/div>\n          <div id=\"excal-history-tags\" class=\"flex flex-wrap gap-1 max-h-20 overflow-y-auto scrollbar-thin\"><\/div>\n        <\/div>\n      <\/div>\n      <div id=\"excal-history-list\" class=\"flex-1 overflow-y-auto scrollbar-thin p-2.5 space-y-1.5\"><\/div>\n      <div id=\"excal-history-empty\" class=\"hidden\"><\/div>\n    <\/aside>\n\n  <\!-- Official Excalidraw Embed View (Default) --\>\n  <section id=\"official-stage\" class=\"flex-1 min-h-0 min-w-0 relative bg-[var(--background)]\">\n      <iframe\n        id=\"excalidraw-frame\"\n        title=\"Excalidraw 官方白板\"\n        allow=\"clipboard-read; clipboard-write; fullscreen\"\n        allowfullscreen\n        class=\"w-full h-full border-0 block\"\n      ><\/iframe>\n      <div id=\"excal-host-status\" class=\"hidden absolute inset-0 z-10 flex items-center justify-center p-6 bg-[var(--background)]/90 text-xs text-center text-[var(--muted-foreground)]\">\n        正在載入可保存的 Excalidraw 畫布…\n      <\/div>\n  <\/section>\n\n  <\!-- Offline Fallback Whiteboard Workspace (Hidden by default) --\>\n  <div id=\"offline-stage\" class=\"hidden flex-1 flex min-h-0 min-w-0 relative\">\n    <\!-- Infinite-feel Interactive Canvas --\>\n    <div id=\"canvas-wrap\" class=\"flex-1 relative overflow-hidden bg-[var(--background)] dot-grid select-none\">\n      <canvas id=\"draw-canvas\" class=\"block w-full h-full touch-none\"><\/canvas>\n\n      <div id=\"tool-bar\" class=\"absolute top-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-0.5 p-1 overflow-x-auto max-w-[calc(100%-1.5rem)]\" role=\"toolbar\" aria-label=\"離線繪圖工具\">\n        <button data-tool=\"select\" type=\"button\" title=\"選取 (V)\" aria-label=\"選取\" class=\"tool-btn\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 4l6.5 15 2.2-6.3L20 10.5 5 4z\"/><\/svg><\/button>\n        <button data-tool=\"hand\" type=\"button\" title=\"平移 (H)\" aria-label=\"平移\" class=\"tool-btn\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M8 11V6.5a1.5 1.5 0 0 1 3 0V11\"/><path d=\"M11 10.5V5.5a1.5 1.5 0 0 1 3 0V11\"/><path d=\"M14 10.5V7a1.5 1.5 0 0 1 3 0v6.5\"/><path d=\"M8 12.5V10a1.5 1.5 0 0 0-3 0v4.2c0 3.4 2.4 6.3 6.2 6.3h.8c3.3 0 6-2.4 6-5.6V12\"/><\/svg><\/button>\n        <button data-tool=\"pencil\" type=\"button\" title=\"畫筆 (P)\" aria-label=\"畫筆\" class=\"tool-btn\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 20l4.2-1.1L19 8.1a2 2 0 0 0 0-2.8L17.7 4a2 2 0 0 0-2.8 0L4 14.8V20z\"/><path d=\"M13.5 5.5l5 5\"/><\/svg><\/button>\n        <button data-tool=\"rect\" type=\"button\" title=\"矩形 (R)\" aria-label=\"矩形\" class=\"tool-btn\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"><rect x=\"4\" y=\"6\" width=\"16\" height=\"12\" rx=\"1.5\"/><\/svg><\/button>\n        <button data-tool=\"ellipse\" type=\"button\" title=\"橢圓 (O)\" aria-label=\"橢圓\" class=\"tool-btn\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"><ellipse cx=\"12\" cy=\"12\" rx=\"8\" ry=\"6\"/><\/svg><\/button>\n        <button data-tool=\"diamond\" type=\"button\" title=\"菱形 (D)\" aria-label=\"菱形\" class=\"tool-btn\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linejoin=\"round\"><path d=\"M12 3.5L20.5 12 12 20.5 3.5 12 12 3.5z\"/><\/svg><\/button>\n        <button data-tool=\"arrow\" type=\"button\" title=\"箭頭 (A)\" aria-label=\"箭頭\" class=\"tool-btn\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 12h12\"/><path d=\"M13 7l5 5-5 5\"/><\/svg><\/button>\n        <button data-tool=\"line\" type=\"button\" title=\"直線 (L)\" aria-label=\"直線\" class=\"tool-btn\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\"><path d=\"M5 19L19 5\"/><\/svg><\/button>\n        <button data-tool=\"text\" type=\"button\" title=\"文字 (T)\" aria-label=\"文字\" class=\"tool-btn\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\"><path d=\"M5 6h14\"/><path d=\"M12 6v13\"/><path d=\"M9 19h6\"/><\/svg><\/button>\n        <button data-tool=\"eraser\" type=\"button\" title=\"橡皮擦 (E)\" aria-label=\"橡皮擦\" class=\"tool-btn\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M15.5 5.5l3 3a2 2 0 0 1 0 2.8l-7.2 7.2H6.2L4 16.4a2 2 0 0 1 0-2.8L12.7 5.5a2 2 0 0 1 2.8 0z\"/><path d=\"M8 20h12\"/><\/svg><\/button>\n      <\/div>\n\n      <aside id=\"offline-style-panel\" class=\"absolute top-16 left-3 w-44 p-2.5 space-y-2 text-[11px]\">\n        <div class=\"font-semibold\">畫筆樣式<\/div>\n        <div class=\"flex flex-wrap items-center gap-1.5\" id=\"color-swatches\"><\/div>\n        <div class=\"grid grid-cols-2 gap-1.5\">\n          <select id=\"st-width\" class=\"px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--card)]\">\n            <option value=\"1.8\">細線<\/option>\n            <option value=\"2.8\" selected>中等線寬<\/option>\n            <option value=\"4.5\">粗線<\/option>\n          <\/select>\n          <select id=\"st-dash\" class=\"px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--card)]\">\n            <option value=\"solid\" selected>實線<\/option>\n            <option value=\"dashed\">虛線<\/option>\n          <\/select>\n        <\/div>\n        <div class=\"grid grid-cols-2 gap-1.5\">\n          <select id=\"st-fill\" class=\"px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--card)]\">\n            <option value=\"none\" selected>無填色<\/option>\n            <option value=\"tint\">淡彩填色<\/option>\n          <\/select>\n          <select id=\"st-rough\" class=\"px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--card)]\">\n            <option value=\"1\" selected>手繪<\/option>\n            <option value=\"0\">幾何<\/option>\n          <\/select>\n        <\/div>\n        <div class=\"flex items-center justify-between pt-0.5\">\n          <label class=\"inline-flex items-center gap-1 cursor-pointer\"><input id=\"chk-grid\" type=\"checkbox\" checked class=\"accent-[var(--primary)]\" /><span>格線<\/span><\/label>\n          <button id=\"btn-clear-board\" type=\"button\" class=\"text-[var(--destructive)] hover:underline\">清空<\/button>\n        <\/div>\n      <\/aside>\n\n      <\!-- Floating Text Input Overlay --\>\n      <textarea id=\"text-overlay\" rows=\"1\" placeholder=\"輸入文字後按 Enter 或點擊空白處…\" class=\"hidden absolute z-20 px-2 py-1 rounded border border-[var(--primary)] bg-[var(--card)] text-[var(--foreground)] shadow-lg resize-none text-sm leading-snug\"><\/textarea>\n\n      <\!-- Floating Selected Object Action Bar (Only visible when 1+ elements are selected) --\>\n      <div id=\"sel-action-bar\" class=\"hidden absolute top-16 z-20 flex flex-col gap-1.5 px-2.5 py-1.5 rounded-xl bg-[var(--card)]/95 border border-[var(--primary)]/50 shadow-lg text-xs\">\n        <div class=\"flex flex-wrap items-center justify-center gap-1\">\n          <span id=\"sel-meta\" class=\"px-1.5 text-[11px] font-semibold text-[var(--muted-foreground)] mono-num\">已選取<\/span>\n          <span class=\"text-[var(--border)]\">|<\/span>\n          <button id=\"btn-el-shrink\" type=\"button\" title=\"縮小選取物件 (-15%，快捷鍵 -)\" class=\"px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] font-medium\">− 縮小<\/button>\n          <button id=\"btn-el-grow\" type=\"button\" title=\"放大選取物件 (+15%，快捷鍵 +)\" class=\"px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] font-medium\">＋ 放大<\/button>\n          <button id=\"btn-el-edit-text\" type=\"button\" title=\"編輯文字（或雙擊文字）\" class=\"hidden px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">✎ 改字<\/button>\n          <button id=\"btn-el-group\" type=\"button\" title=\"組合選取的組件，支援無限層級嵌套 (Ctrl/Cmd + G)\" class=\"hidden px-2 py-1 rounded-lg border border-[var(--primary)] bg-[var(--primary)]/15 text-[var(--primary)] hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)] font-semibold\">⊕ 組合<\/button>\n          <button id=\"btn-el-ungroup\" type=\"button\" title=\"解除最外層組合 (Ctrl/Cmd + Shift + G)\" class=\"hidden px-2 py-1 rounded-lg border border-[var(--chart-4)]/60 bg-[var(--content)] text-[var(--chart-4)] hover:border-[var(--chart-4)] font-semibold\">⊘ 解除組合<\/button>\n          <button id=\"btn-el-dup\" type=\"button\" title=\"複製選取物件 (Ctrl/Cmd + D)\" class=\"px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">⧉ 複製<\/button>\n          <button id=\"btn-el-front\" type=\"button\" title=\"移到最上層\" class=\"px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">⬆ 置頂<\/button>\n          <button id=\"btn-el-back\" type=\"button\" title=\"移到最底層\" class=\"px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">⬇ 置底<\/button>\n          <button id=\"btn-el-del\" type=\"button\" title=\"刪除 (Delete)\" class=\"px-2 py-1 rounded-lg border border-[var(--destructive)]/40 text-[var(--destructive)] hover:bg-[var(--content)]\">🗑 刪除<\/button>\n        <\/div>\n        <\!-- Alignment, Distribution & Match Size Row (Shown when >= 2 logical units selected) --\>\n        <div id=\"sel-align-row\" class=\"hidden pt-1 border-t border-[var(--border)] flex flex-wrap items-center justify-center gap-1 text-[11px]\">\n          <span class=\"text-[var(--muted-foreground)] font-semibold px-1\">對齊：<\/span>\n          <button data-align=\"left\" type=\"button\" title=\"靠左對齊\" class=\"px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">⫤ 靠左<\/button>\n          <button data-align=\"centerX\" type=\"button\" title=\"水平置中對齊\" class=\"px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">⫯ 水平置中<\/button>\n          <button data-align=\"right\" type=\"button\" title=\"靠右對齊\" class=\"px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">⫥ 靠右<\/button>\n          <span class=\"text-[var(--border)]\">|<\/span>\n          <button data-align=\"top\" type=\"button\" title=\"靠上對齊\" class=\"px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">⫠ 靠上<\/button>\n          <button data-align=\"centerY\" type=\"button\" title=\"垂直置中對齊\" class=\"px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">⫰ 垂直置中<\/button>\n          <button data-align=\"bottom\" type=\"button\" title=\"靠下對齊\" class=\"px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">⫟ 靠下<\/button>\n          <span class=\"text-[var(--border)]\">|<\/span>\n          <button data-align=\"distH\" id=\"btn-dist-h\" type=\"button\" title=\"水平等距分佈（需選取 3 個以上組件）\" class=\"px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">⫴ 水平等距<\/button>\n          <button data-align=\"distV\" id=\"btn-dist-v\" type=\"button\" title=\"垂直等距分佈（需選取 3 個以上組件）\" class=\"px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">⫵ 垂直等距<\/button>\n          <span class=\"text-[var(--border)]\">|<\/span>\n          <button data-align=\"matchW\" type=\"button\" title=\"統一為最大寬度\" class=\"px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">↔ 等寬<\/button>\n          <button data-align=\"matchH\" type=\"button\" title=\"統一為最大高度\" class=\"px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">↕ 等高<\/button>\n        <\/div>\n      <\/div>\n\n      <\!-- Bottom-Right Zoom & Help Pill --\>\n      <div class=\"absolute bottom-3 right-3 z-20 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[var(--card)]/95 border border-[var(--border)] shadow text-xs\">\n        <button id=\"btn-zoom-out\" title=\"畫布縮小\" class=\"px-1.5 hover:text-[var(--primary)]\">−<\/button>\n        <button id=\"btn-zoom-reset\" title=\"重設為 100%\" class=\"mono-num min-w-[42px] text-center hover:text-[var(--primary)]\">100%<\/button>\n        <button id=\"btn-zoom-in\" title=\"畫布放大\" class=\"px-1.5 hover:text-[var(--primary)]\">+<\/button>\n        <button id=\"btn-zoom-fit\" title=\"適應所有圖形並置中\" class=\"px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] text-[11px]\">⊞ 適應<\/button>\n        <span class=\"text-[var(--border)]\">|<\/span>\n        <span id=\"el-count\" class=\"text-[var(--muted-foreground)] mono-num\">0 物件<\/span>\n      <\/div>\n\n      <\!-- Bottom-Left Quick Tip --\>\n      <div class=\"hidden lg:flex absolute bottom-3 left-3 z-20 items-center gap-2 px-3 py-1.5 rounded-xl bg-[var(--card)]/90 border border-[var(--border)] text-[11px] text-[var(--muted-foreground)]\">\n        <span>先點選或空白處框選物件再拖曳移動 · <code>Shift<\/code>加選 · <code>Ctrl+G<\/code>組合 · <code>H<\/code>或<code>Space<\/code>平移<\/span>\n      <\/div>\n    <\/div>\n  <\/div>\n  <\/div>\n\n  <div id=\"excal-save-modal\" class=\"hidden fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/40\">\n    <div class=\"w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--card)] shadow-xl p-4 space-y-3 text-xs\">\n      <div class=\"flex items-center justify-between gap-2\">\n        <div class=\"font-bold text-sm\" id=\"excal-save-title\">保存目前畫布<\/div>\n        <button id=\"excal-save-close\" type=\"button\" class=\"px-2 py-1 rounded-lg border border-[var(--border)] hover:border-[var(--primary)]\">關閉<\/button>\n      <\/div>\n      <label class=\"block space-y-1\">\n        <span class=\"font-semibold\">畫布名稱<\/span>\n        <input id=\"excal-save-name\" type=\"text\" maxlength=\"80\" placeholder=\"例：方法架構草圖\" class=\"w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]\" />\n      <\/label>\n      <label class=\"block space-y-1\">\n        <span class=\"font-semibold\">標籤<\/span>\n        <input id=\"excal-save-tags\" type=\"text\" placeholder=\"以逗號分隔，例：方法, 架構, 組會\" class=\"w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]\" />\n      <\/label>\n      <label class=\"block space-y-1\">\n        <span class=\"font-semibold\">對應研究專案<\/span>\n        <select id=\"excal-save-project\" class=\"w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]\">\n          <option value=\"\">不綁定特定專案<\/option>\n        <\/select>\n      <\/label>\n      <p id=\"excal-save-hint\" class=\"text-[11px] text-[var(--muted-foreground)]\">保存後會出現在左側以往畫布紀錄。官方 Excalidraw 與離線畫布放在同一欄，之後可再開啟同一張畫布。<\/p>\n      <div class=\"flex items-center justify-end gap-2 pt-1\">\n        <button id=\"excal-save-cancel\" type=\"button\" class=\"px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]\">取消<\/button>\n        <button id=\"excal-save-confirm\" type=\"button\" class=\"px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium\">保存<\/button>\n      <\/div>\n    <\/div>\n  <\/div>\n\n  <div id=\"toast-root\" class=\"fixed bottom-12 right-4 z-[60] flex flex-col gap-2 pointer-events-none\"><\/div>",
     mount: function(window, document, localStorage, self, globalThis) {
 
   (function () {
@@ -10781,6 +10781,24 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
     }
 
     let state = loadState();
+    function keepReachableOfflineBoard() {
+      if (!Array.isArray(state.boards) || !state.boards.length) {
+        state.boards = [createStarterBoard()];
+      }
+      if (state.boards.length === 1) return state.boards[0];
+      // The board list is gone. Keep the canvas the page would already show,
+      // and if that one is empty, keep the newest drawing so it stays reachable.
+      const current = state.boards[0];
+      const newestDrawing = state.boards
+        .filter(b => (b.elements || []).length)
+        .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+      const keep = ((current.elements || []).length ? current : newestDrawing) || current;
+      state.boards = [keep];
+      return keep;
+    }
+    const boardsBeforePrune = state.boards.length;
+    keepReachableOfflineBoard();
+    if (state.boards.length !== boardsBeforePrune) saveState();
     let ui = {
       activeBoardId: state.boards[0].id,
       tool: 'select',
@@ -10797,8 +10815,14 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       sbCollapsed: (() => { try { return localStorage.getItem(SB_KEY) === '1'; } catch { return false; } })(),
       excalHistoryCollapsed: (() => { try { return localStorage.getItem('scholarflow_excal_history_collapsed') === '1'; } catch { return false; } })(),
       activeExcalRecordId: '',
+      offlineActiveRecordId: '',
+      officialActiveRecordId: '',
       excalSavedFingerprint: '',
-      excalHostReady: false
+      excalHostReady: false,
+      excalHostLoadFailed: false,
+      boardMode: 'official',
+      historyTagFilter: '',
+      offlineSavedFingerprint: null
     };
 
     const history = { undo: [], redo: [] };
@@ -12227,7 +12251,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
     function syncToolbar() {
       document.querySelectorAll('[data-tool]').forEach(b => {
         const active = b.getAttribute('data-tool') === ui.tool;
-        b.className = `tool-btn px-2.5 py-1.5 rounded-lg font-medium shrink-0 ${active ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--foreground)] hover:bg-[var(--card)]'}`;
+        b.className = `tool-btn w-9 h-9 inline-flex items-center justify-center rounded-md shrink-0 ${active ? 'bg-[color-mix(in_srgb,var(--primary)_16%,var(--card))] text-[var(--primary)]' : 'text-[var(--foreground)] hover:bg-[var(--content)]'}`;
       });
       canvas.style.cursor = ui.tool === 'hand' ? 'grab' : ui.tool === 'select' ? 'default' : ui.tool === 'text' ? 'text' : 'crosshair';
     }
@@ -12235,6 +12259,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
 
     function renderSwatches() {
       const el = document.getElementById('color-swatches');
+      if (!el) return;
       el.innerHTML = PALETTE.map(c => {
         const active = ui.stroke === c.hex;
         const bg = c.hex === 'auto' ? 'var(--foreground)' : c.hex;
@@ -12276,6 +12301,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
 
     function renderBoards() {
       const list = document.getElementById('board-list');
+      if (!list) return;
       list.innerHTML = state.boards.map(b => {
         const active = b.id === ui.activeBoardId;
         return `
@@ -12291,22 +12317,26 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       list.querySelectorAll('[data-open-b]').forEach(b => b.addEventListener('click', () => {
         ui.activeBoardId = b.getAttribute('data-open-b');
         clearSelection(); history.undo = []; history.redo = [];
-        renderBoards(); drawAll();
+        detachOfflineHistoryRecord();
+        renderBoards(); drawAll(); renderExcalHistory();
       }));
       list.querySelectorAll('[data-del-b]').forEach(b => b.addEventListener('click', () => {
         const bid = b.getAttribute('data-del-b');
+        const deletingActive = ui.activeBoardId === bid;
         state.boards = state.boards.filter(x => x.id !== bid);
-        if (ui.activeBoardId === bid) ui.activeBoardId = state.boards[0].id;
+        if (deletingActive) ui.activeBoardId = state.boards[0].id;
         clearSelection();
-        saveState(); renderBoards(); drawAll();
+        if (deletingActive) detachOfflineHistoryRecord();
+        saveState(); renderBoards(); drawAll(); renderExcalHistory();
       }));
     }
 
-    document.getElementById('btn-new-board').addEventListener('click', () => {
-      const nb = { id: uid('brd'), name: `自由草圖畫布 ${state.boards.length + 1}`, updatedAt: Date.now(), elements: [] };
-      state.boards.unshift(nb);
+    document.getElementById('btn-new-board')?.addEventListener('click', () => {
+      const nb = { id: uid('brd'), name: '自由草圖畫布', updatedAt: Date.now(), elements: [] };
+      state.boards = [nb];
       ui.activeBoardId = nb.id; clearSelection();
-      saveState(); renderBoards(); drawAll(); toast('已建立空白畫布', 'success');
+      setOfflineBaseline(boardFingerprint(nb), '');
+      saveState(); renderBoards(); drawAll(); renderExcalHistory(); toast('已建立空白畫布', 'success');
     });
 
     document.getElementById('btn-clear-board').addEventListener('click', () => {
@@ -12390,10 +12420,19 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
             const t = x.type === 'rectangle' ? 'rect' : (x.type === 'ellipse' || x.type === 'diamond' ? x.type : 'rect');
             return { id: x.id || uid('el'), type: t, x: x.x, y: x.y, w: x.width || 100, h: x.height || 60, stroke: x.strokeColor || 'auto', fill: (x.backgroundColor && x.backgroundColor !== 'transparent') ? 'tint' : 'none', strokeWidth: x.strokeWidth || 2.5, dash: x.strokeStyle || 'solid', rough: x.roughness ? 1 : 0, seed: x.seed || 1, groupIds: gids };
           });
-          const nb = { id: uid('brd'), name: f.name.replace(/\.(excalidraw|json)$/i, ''), updatedAt: Date.now(), elements: imported };
-          state.boards.unshift(nb); ui.activeBoardId = nb.id; clearSelection();
-          saveState(); renderBoards(); drawAll();
-          toast(`已匯入 ${imported.length} 個 Excalidraw 物件`, 'success');
+          const applyImport = () => {
+            const nb = { id: uid('brd'), name: f.name.replace(/\.(excalidraw|json)$/i, ''), updatedAt: Date.now(), elements: imported };
+            state.boards = [nb];
+            ui.activeBoardId = nb.id;
+            clearSelection();
+            setOfflineBaseline('', '');
+            saveState(); renderBoards(); drawAll(); renderExcalHistory();
+            toast(`已匯入 ${imported.length} 個 Excalidraw 物件`, 'success');
+          };
+          if (offlineLooksDirty()) {
+            if (!window.confirm('目前畫布尚未保存，仍要離開這張畫布嗎？')) return;
+          }
+          applyImport();
         } catch { toast('無法解析 .excalidraw 檔案', 'error'); }
       };
       r.readAsText(f);
@@ -12401,10 +12440,11 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
 
     function applySidebar() {
       const sb = document.getElementById('sb-sidebar');
+      if (!sb) return;
       sb.classList.toggle('sf-collapsed', ui.sbCollapsed);
       setTimeout(resizeCanvas, 200);
     }
-    document.getElementById('btn-toggle-sb').addEventListener('click', () => {
+    document.getElementById('btn-toggle-sb')?.addEventListener('click', () => {
       ui.sbCollapsed = !ui.sbCollapsed;
       try { localStorage.setItem(SB_KEY, ui.sbCollapsed ? '1' : '0'); } catch {}
       applySidebar();
@@ -12615,6 +12655,173 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       if (side) side.classList.toggle('sf-collapsed', !!ui.excalHistoryCollapsed);
     }
 
+    function recordKind(rec) {
+      return rec && rec.kind === 'offline' ? 'offline' : 'official';
+    }
+
+    function recordKindLabel(rec) {
+      return recordKind(rec) === 'offline' ? '離線' : 'Excalidraw';
+    }
+
+    function recordObjectCount(rec) {
+      if (recordKind(rec) === 'offline') {
+        return ((rec && rec.board && rec.board.elements) || []).length;
+      }
+      return ((rec && rec.scene && rec.scene.elements) || []).filter(el => !el.isDeleted).length;
+    }
+
+    function cloneBoardSnapshot(board) {
+      return {
+        id: board && board.id ? board.id : uid('brd'),
+        name: (board && board.name) || '',
+        updatedAt: Date.now(),
+        elements: JSON.parse(JSON.stringify((board && board.elements) || []))
+      };
+    }
+
+    function boardFingerprint(board) {
+      try {
+        return JSON.stringify(((board && board.elements) || []).map(el => [
+          el.id, el.type, el.x, el.y, el.w, el.h, el.x2, el.y2, el.text || '',
+          el.stroke, el.fill, el.strokeWidth, el.dash, el.rough, el.fontSize || 0,
+          el.points || [],
+          (el.groupIds || []).join(',')
+        ]));
+      } catch {
+        return '';
+      }
+    }
+
+    const OFFLINE_BASELINE_KEY = 'scholarflow_offline_canvas_baseline_v1';
+
+    function persistOfflineBaseline() {
+      try {
+        localStorage.setItem(OFFLINE_BASELINE_KEY, JSON.stringify({
+          fingerprint: ui.offlineSavedFingerprint,
+          recordId: ui.offlineActiveRecordId || ''
+        }));
+      } catch {}
+    }
+
+    function rememberCanvasRecord(kind, recordId) {
+      const id = recordId || '';
+      if (kind === 'offline') ui.offlineActiveRecordId = id;
+      else ui.officialActiveRecordId = id;
+      if ((kind === 'offline') === (ui.boardMode === 'offline')) ui.activeExcalRecordId = id;
+    }
+
+    function canvasRecordId(kind) {
+      const id = kind === 'offline' ? ui.offlineActiveRecordId : ui.officialActiveRecordId;
+      const rec = id ? (state.excalidrawRecords || []).find(r => r.id === id) : null;
+      return rec && recordKind(rec) === kind ? rec.id : '';
+    }
+
+    function setOfflineBaseline(fingerprint, recordId) {
+      ui.offlineSavedFingerprint = fingerprint;
+      if (recordId !== undefined) rememberCanvasRecord('offline', recordId || '');
+      persistOfflineBaseline();
+    }
+
+    function restoreOfflineBaseline() {
+      let saved = null;
+      try { saved = JSON.parse(localStorage.getItem(OFFLINE_BASELINE_KEY) || 'null'); } catch {}
+      if (saved && typeof saved.fingerprint === 'string') {
+        const recordId = saved.recordId || '';
+        const rec = recordId ? (state.excalidrawRecords || []).find(r => r.id === recordId) : null;
+        if (recordId && (!rec || recordKind(rec) !== 'offline')) {
+          rememberCanvasRecord('offline', '');
+          ui.offlineSavedFingerprint = (getBoard().elements || []).length ? '' : currentOfflineFingerprint();
+        } else {
+          rememberCanvasRecord('offline', rec ? rec.id : '');
+          ui.offlineSavedFingerprint = saved.fingerprint;
+        }
+        persistOfflineBaseline();
+        return;
+      }
+      // No saved baseline yet. A drawing that does not match a history record
+      // is unsaved, including after reload, so leaving it still asks first.
+      const print = currentOfflineFingerprint();
+      const match = (state.excalidrawRecords || []).find(rec => recordKind(rec) === 'offline' && boardFingerprint(rec.board || {}) === print);
+      if (match) setOfflineBaseline(print, match.id);
+      else if ((getBoard().elements || []).length) setOfflineBaseline('', '');
+      else setOfflineBaseline(print, '');
+    }
+
+    function detachOfflineHistoryRecord() {
+      const rec = (state.excalidrawRecords || []).find(r => r.id === canvasRecordId('offline'));
+      if (!rec) rememberCanvasRecord('offline', '');
+      setOfflineBaseline(currentOfflineFingerprint());
+    }
+
+    function currentOfflineFingerprint() {
+      return boardFingerprint(getBoard());
+    }
+
+    function offlineLooksDirty() {
+      // null means the baseline has not been restored yet. '' means the drawing
+      // is not backed by a saved history record, including after reload.
+      if (ui.offlineSavedFingerprint == null) restoreOfflineBaseline();
+      if (ui.offlineSavedFingerprint === '') {
+        return (getBoard().elements || []).length > 0;
+      }
+      return currentOfflineFingerprint() !== ui.offlineSavedFingerprint;
+    }
+
+    function collectHistoryTags(records) {
+      const seen = new Set();
+      const tags = [];
+      (records || []).forEach(rec => {
+        (rec.tags || []).forEach(tag => {
+          const name = String(tag || '').trim();
+          if (!name || seen.has(name)) return;
+          seen.add(name);
+          tags.push(name);
+        });
+      });
+      return tags;
+    }
+
+    function tagChipClass(active) {
+      return active
+        ? 'px-2 py-0.5 rounded-full border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]'
+        : 'px-2 py-0.5 rounded-full border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]';
+    }
+
+    function setHistoryTagFilter(tag) {
+      const next = String(tag || '');
+      ui.historyTagFilter = ui.historyTagFilter === next ? '' : next;
+      const select = document.getElementById('excal-history-tag');
+      if (select) select.value = ui.historyTagFilter;
+      renderExcalHistory();
+    }
+
+    function renderHistoryTagFilters(records) {
+      const wrap = document.getElementById('excal-history-tags');
+      const select = document.getElementById('excal-history-tag');
+      const tags = collectHistoryTags(records);
+      if (ui.historyTagFilter && !tags.includes(ui.historyTagFilter)) ui.historyTagFilter = '';
+      if (select) {
+        const current = ui.historyTagFilter;
+        select.innerHTML = `<option value="">全部標籤</option>` + tags.map(tag => `<option value="${esc(tag)}">#${esc(tag)}</option>`).join('');
+        select.value = current;
+      }
+      if (!wrap) return;
+      if (!tags.length) {
+        wrap.innerHTML = `<span class="text-[11px] text-[var(--muted-foreground)]">尚無標籤</span>`;
+        return;
+      }
+      wrap.innerHTML = `<button type="button" data-hist-tag="" class="${tagChipClass(!ui.historyTagFilter)}">全部</button>` +
+        tags.map(tag => `<button type="button" data-hist-tag="${esc(tag)}" class="${tagChipClass(ui.historyTagFilter === tag)}">#${esc(tag)}</button>`).join('');
+      wrap.querySelectorAll('[data-hist-tag]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const tag = btn.getAttribute('data-hist-tag') || '';
+          ui.historyTagFilter = tag;
+          if (select) select.value = ui.historyTagFilter;
+          renderExcalHistory();
+        });
+      });
+    }
+
     function renderExcalHistory() {
       const list = document.getElementById('excal-history-list');
       const empty = document.getElementById('excal-history-empty');
@@ -12623,17 +12830,20 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       const projectFilter = document.getElementById('excal-history-project')?.value || '';
       fillProjectSelect(document.getElementById('excal-history-project'), true);
       const records = (state.excalidrawRecords || []).slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      renderHistoryTagFilters(records);
+      const tagFilter = ui.historyTagFilter || document.getElementById('excal-history-tag')?.value || '';
       if (count) count.textContent = String(records.length);
       const shown = records.filter(rec => {
         if (projectFilter === '__unlinked__' && rec.topicId) return false;
         if (projectFilter && projectFilter !== '__unlinked__' && rec.topicId !== projectFilter) return false;
+        if (tagFilter && !(rec.tags || []).includes(tagFilter)) return false;
         if (!search) return true;
-        const hay = [rec.name, topicName(rec.topicId), ...(rec.tags || [])].join(' ').toLowerCase();
+        const hay = [rec.name, topicName(rec.topicId), recordKindLabel(rec), ...(rec.tags || [])].join(' ').toLowerCase();
         return hay.includes(search);
       });
       if (!list || !empty) return;
       if (!records.length) {
-        list.innerHTML = `<div id="excal-history-empty-msg" class="p-2 text-[11px] leading-relaxed text-[var(--muted-foreground)]">尚無已保存的畫布紀錄。畫好後按「保存目前畫布」，可自訂名稱、標籤，並對應到研究專案。</div>`;
+        list.innerHTML = `<div id="excal-history-empty-msg" class="p-2 text-[11px] leading-relaxed text-[var(--muted-foreground)]">尚無已保存的畫布紀錄。畫好後按「保存目前畫布」，可自訂名稱、標籤，並對應到研究專案。官方與離線畫布都會出現在這一欄。</div>`;
         empty.classList.add('hidden');
         return;
       }
@@ -12644,13 +12854,16 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       }
       list.innerHTML = shown.map(rec => {
         const active = rec.id === ui.activeExcalRecordId;
-        const tags = (rec.tags || []).map(t => `<span class="px-1.5 py-0.5 rounded bg-[var(--content)] border border-[var(--border)]">${esc(t)}</span>`).join('');
+        const tags = (rec.tags || []).map(t => `<button type="button" data-filter-tag="${esc(t)}" class="${tagChipClass(ui.historyTagFilter === t)}">#${esc(t)}</button>`).join('');
         const proj = topicName(rec.topicId);
-        const n = ((rec.scene && rec.scene.elements) || []).filter(el => !el.isDeleted).length;
+        const n = recordObjectCount(rec);
         return `
           <div class="p-2 rounded-lg border space-y-1.5 ${active ? 'border-[var(--primary)] bg-[var(--content)]' : 'border-[var(--border)] bg-[var(--card)]'}">
             <button type="button" data-open-excal="${esc(rec.id)}" class="w-full text-left min-w-0">
-              <div class="font-semibold truncate">${esc(rec.name || '未命名畫布')}</div>
+              <div class="flex items-center gap-1.5 min-w-0">
+                <div class="font-semibold truncate">${esc(rec.name || '未命名畫布')}</div>
+                <span class="shrink-0 px-1.5 py-0.5 rounded-full border border-[var(--border)] bg-[var(--content)] text-[10px]">${esc(recordKindLabel(rec))}</span>
+              </div>
               <div class="text-[11px] text-[var(--muted-foreground)]">${proj ? esc(proj) : '未對應專案'} · <span class="mono-num">${n}</span> 物件</div>
               <div class="text-[10px] text-[var(--muted-foreground)] mono-num">${esc(formatRecordTime(rec.updatedAt))}</div>
             </button>
@@ -12662,9 +12875,14 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
           </div>
         `;
       }).join('');
-      list.querySelectorAll('[data-open-excal]').forEach(btn => btn.addEventListener('click', () => openExcalRecord(btn.getAttribute('data-open-excal'))));
+      list.querySelectorAll('[data-open-excal]').forEach(btn => btn.addEventListener('click', () => openCanvasRecord(btn.getAttribute('data-open-excal'))));
       list.querySelectorAll('[data-edit-excal]').forEach(btn => btn.addEventListener('click', () => openExcalSaveModal(btn.getAttribute('data-edit-excal'), true)));
       list.querySelectorAll('[data-del-excal]').forEach(btn => btn.addEventListener('click', () => deleteExcalRecord(btn.getAttribute('data-del-excal'))));
+      list.querySelectorAll('[data-filter-tag]').forEach(btn => btn.addEventListener('click', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        setHistoryTagFilter(btn.getAttribute('data-filter-tag'));
+      }));
     }
 
     function ensureExcalHost(forceReload) {
@@ -12673,19 +12891,47 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       const next = excalHostSrc();
       if (forceReload || !fr.getAttribute('src')) {
         ui.excalHostReady = false;
+        ui.excalHostLoadFailed = false;
         fr.dataset.awaitingLoad = '1';
         setExcalStatus('正在載入可保存的 Excalidraw 畫布…');
         fr.src = next;
       }
     }
 
+    function waitForOfficialCanvas(timeoutMs) {
+      return new Promise(resolve => {
+        const start = Date.now();
+        const tick = () => {
+          const frame = document.getElementById('excalidraw-frame');
+          let canvas = null;
+          try { canvas = frame && frame.contentDocument && frame.contentDocument.querySelector('canvas.excalidraw__canvas.interactive'); } catch {}
+          if (frame && frame.clientWidth > 80 && frame.clientHeight > 80 && canvas && canvas.clientWidth > 80 && canvas.clientHeight > 80) {
+            resolve(true);
+            return;
+          }
+          if (Date.now() - start > (timeoutMs || 4000)) {
+            resolve(false);
+            return;
+          }
+          setTimeout(tick, 40);
+        };
+        tick();
+      });
+    }
+
     function waitForExcalHost(timeoutMs, options) {
       const allowRestoring = !!(options && options.allowRestoring);
+      // A short wait only means the host is not ready yet. Only the full load
+      // wait may mark the host failed and offer the offline fallback.
+      const markFailure = !(options && options.markFailure === false);
       return new Promise(resolve => {
         const start = Date.now();
         const tick = () => {
           const api = allowRestoring ? readExcalHostApi() : getExcalHost();
           if (api) {
+            // A restore wait can succeed after an earlier load timeout. The
+            // host is usable again, so mode switching must save the live canvas.
+            ui.excalHostLoadFailed = false;
             if (!allowRestoring) {
               ui.excalHostReady = true;
               setExcalStatus('');
@@ -12697,7 +12943,10 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
           const elapsed = Date.now() - start;
           const limit = timeoutMs || 60000;
           if (elapsed > limit) {
-            setExcalStatus('無法載入 Excalidraw。請確認網路後按「重新載入」，或改用離線手繪備援。', true);
+            if (markFailure) {
+              ui.excalHostLoadFailed = true;
+              setExcalStatus('無法載入 Excalidraw。請確認網路後按「重新載入」，或改用離線手繪備援。', true);
+            }
             resolve(null);
             return;
           }
@@ -12705,6 +12954,26 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         };
         tick();
       });
+    }
+
+    async function settleOfficialCanvas() {
+      // Reload keeps unsaved official edits in pendingExcalRestore until the
+      // host is ready again. Finish that restore before treating the canvas
+      // as missing. A busy host with no pending scene is only still loading.
+      // Starting an empty restore would own the shared promise, and a reload
+      // that begins afterward could join it without applying the captured scene.
+      if (excalReloadPromise) {
+        try { await excalReloadPromise; } catch {}
+      }
+      if (pendingExcalRestore || excalRestorePromise) {
+        try { await applyPendingExcalRestore(); } catch {}
+      } else if (excalHostBusy() && !ui.excalHostLoadFailed) {
+        try { await waitForExcalHost(); } catch {}
+      }
+    }
+
+    function pendingOfficialScene() {
+      return pendingExcalRestore || null;
     }
 
     async function currentExcalScene() {
@@ -12723,10 +12992,166 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       return sceneFingerprint(scene) !== ui.excalSavedFingerprint;
     }
 
-    async function confirmDiscardIfDirty() {
+    async function confirmDiscardIfDirty(kind) {
+      // Opening a record replaces that record's canvas, even when the page
+      // reloaded into the other mode. Check the drawing that will be replaced.
+      const checkOffline = kind ? kind === 'offline' : ui.boardMode === 'offline';
+      if (checkOffline) {
+        if (!offlineLooksDirty()) return true;
+        return window.confirm('目前畫布尚未保存，仍要離開這張畫布嗎？');
+      }
+      // Hub offline mode does not load the Excalidraw host. Waiting for it here
+      // stalls opening an official record for up to a minute. If the host was
+      // never started, there is no live official drawing to discard.
+      await settleOfficialCanvas();
+      const pending = pendingOfficialScene();
+      if (pending) {
+        if (!canvasLooksDirty(pending)) return true;
+        return window.confirm('目前畫布尚未保存，仍要離開這張畫布嗎？');
+      }
+      const frame = document.getElementById('excalidraw-frame');
+      if (!readExcalHostApi() && (!frame || !frame.getAttribute('src'))) return true;
+      // A failed load can leave the frame marked busy if the iframe never
+      // finishes. There is no live official drawing to protect in that case.
+      if (ui.excalHostLoadFailed && !pendingOfficialScene() && !readExcalHostApi()) return true;
       const scene = await currentExcalScene();
-      if (!scene || !canvasLooksDirty(scene)) return true;
+      if (!scene) {
+        if (ui.excalHostLoadFailed && !pendingOfficialScene() && !readExcalHostApi()) return true;
+        return window.confirm('目前畫布尚未保存，仍要離開這張畫布嗎？');
+      }
+      if (!canvasLooksDirty(scene)) return true;
       return window.confirm('目前畫布尚未保存，仍要離開這張畫布嗎？');
+    }
+
+    function applyOfflineRecord(rec) {
+      const snapshot = (rec && rec.board) || {};
+      const elements = JSON.parse(JSON.stringify(snapshot.elements || []));
+      // Shared history is the way back to a saved canvas. Keep one working
+      // board so leaving the current drawing does not stash an unreachable copy.
+      const board = {
+        id: snapshot.id || uid('brd'),
+        name: (rec && rec.name) || snapshot.name || '未命名畫布',
+        updatedAt: Date.now(),
+        elements
+      };
+      state.boards = [board];
+      if (rec) {
+        if (!rec.board || typeof rec.board !== 'object') rec.board = cloneBoardSnapshot(board);
+        else rec.board.id = board.id;
+      }
+      ui.activeBoardId = board.id;
+      clearSelection();
+      history.undo = [];
+      history.redo = [];
+      saveState();
+      renderBoards();
+      drawAll();
+      setOfflineBaseline(currentOfflineFingerprint(), rec ? rec.id : '');
+    }
+
+    function defaultCanvasRecordName(kind) {
+      if (kind === 'offline') {
+        const name = String((getBoard() && getBoard().name) || '').trim();
+        return name || '離線畫布';
+      }
+      return 'Excalidraw 畫布';
+    }
+
+    function officialSceneIsEmpty(scene) {
+      const els = ((scene && scene.elements) || []).filter(el => !el.isDeleted);
+      const bg = (scene && scene.appState && scene.appState.viewBackgroundColor) || '#ffffff';
+      const files = referencedSceneFileIds(scene);
+      return els.length === 0 && files.length === 0 && (!bg || bg === '#ffffff');
+    }
+
+    async function saveLeavingCanvas() {
+      const kind = ui.boardMode === 'offline' ? 'offline' : 'official';
+      if (!Array.isArray(state.excalidrawRecords)) state.excalidrawRecords = [];
+      const existingId = canvasRecordId(kind);
+      const existing = existingId ? state.excalidrawRecords.find(r => r.id === existingId) : null;
+      let scene = null;
+      let board = null;
+      if (kind === 'offline') {
+        const current = getBoard();
+        const empty = !((current && current.elements) || []).length;
+        if (empty && !existing) return true;
+        if (existing && !offlineLooksDirty()) return true;
+        board = cloneBoardSnapshot(current);
+        board.name = existing ? (existing.name || defaultCanvasRecordName('offline')) : defaultCanvasRecordName('offline');
+      } else {
+        await settleOfficialCanvas();
+        const pending = pendingOfficialScene();
+        const frame = document.getElementById('excalidraw-frame');
+        const hostStarted = !!(frame && frame.getAttribute('src'));
+        if (pending) {
+          scene = pending;
+        } else if (!hostStarted) {
+          return true;
+        } else if (ui.excalHostLoadFailed && !readExcalHostApi()) {
+          // The load error already tells the user to switch to offline drawing.
+          // A hung iframe can stay marked busy after that failure, so this
+          // must not wait for the frame to become idle. A later successful
+          // restore makes the host readable again, and that live canvas still
+          // has to be saved.
+          return true;
+        } else {
+          const api = getExcalHost() || readExcalHostApi() || await waitForExcalHost();
+          if (!api) {
+            if (pendingOfficialScene()) scene = pendingOfficialScene();
+            else return true;
+          } else {
+            try { scene = api.getScene(); } catch { scene = null; }
+            if (!scene) {
+              toast('畫布尚未載入完成，請稍後再切換', 'error');
+              return false;
+            }
+          }
+        }
+        if (officialSceneIsEmpty(scene) && !existing) return true;
+        if (existing && !canvasLooksDirty(scene)) return true;
+      }
+      const previousRecords = JSON.parse(JSON.stringify(state.excalidrawRecords));
+      const now = Date.now();
+      let rec = existing;
+      if (!rec) {
+        rec = {
+          id: uid('exr'),
+          kind,
+          name: kind === 'offline' ? board.name : defaultCanvasRecordName('official'),
+          tags: [],
+          topicId: '',
+          createdAt: now,
+          updatedAt: now
+        };
+        if (kind === 'offline') rec.board = board;
+        else rec.scene = scene;
+        state.excalidrawRecords.unshift(rec);
+      } else {
+        rec.kind = kind;
+        rec.updatedAt = now;
+        if (kind === 'offline') rec.board = board;
+        else rec.scene = scene;
+      }
+      if (!saveState()) {
+        state.excalidrawRecords = previousRecords;
+        toast('保存失敗，可能是瀏覽器儲存空間不足', 'error');
+        return false;
+      }
+      if (kind === 'offline') {
+        const current = getBoard();
+        current.name = rec.name;
+        current.updatedAt = Date.now();
+        saveState();
+        setOfflineBaseline(currentOfflineFingerprint(), rec.id);
+        renderBoards();
+      } else {
+        rememberCanvasRecord('official', rec.id);
+        const api = getExcalHost();
+        ui.excalSavedFingerprint = fingerprintLiveExcalScene(api, rec.scene);
+      }
+      renderExcalHistory();
+      toast('已保存畫布紀錄', 'success');
+      return true;
     }
 
     function closeExcalSaveModal() {
@@ -12739,8 +13164,10 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       const rec = recordId ? (state.excalidrawRecords || []).find(r => r.id === recordId) : null;
       modal.dataset.recordId = rec ? rec.id : '';
       modal.dataset.metadataOnly = metadataOnly ? '1' : '';
+      modal.dataset.kind = rec ? recordKind(rec) : (ui.boardMode === 'offline' ? 'offline' : 'official');
       document.getElementById('excal-save-title').textContent = metadataOnly ? '編輯畫布資料' : (rec ? '更新這筆畫布紀錄' : '保存目前畫布');
-      document.getElementById('excal-save-name').value = rec ? (rec.name || '') : '';
+      const defaultName = rec ? (rec.name || '') : (ui.boardMode === 'offline' ? (getBoard().name || '') : '');
+      document.getElementById('excal-save-name').value = defaultName;
       document.getElementById('excal-save-tags').value = rec ? (rec.tags || []).join(', ') : '';
       fillProjectSelect(document.getElementById('excal-save-project'), false);
       document.getElementById('excal-save-project').value = rec && rec.topicId ? rec.topicId : '';
@@ -12763,34 +13190,59 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       excalSaveInFlight = true;
       if (confirmBtn) confirmBtn.disabled = true;
       try {
+        const kind = modal?.dataset.kind || (ui.boardMode === 'offline' ? 'offline' : 'official');
         let scene = null;
+        let board = null;
         if (!metadataOnly) {
-          scene = await currentExcalScene();
-          if (!scene) { toast('畫布尚未載入完成，請稍後再保存', 'error'); return; }
+          if (kind === 'offline') {
+            const current = getBoard();
+            board = cloneBoardSnapshot(current);
+            board.name = name;
+          } else {
+            scene = await currentExcalScene();
+            if (!scene) { toast('畫布尚未載入完成，請稍後再保存', 'error'); return; }
+          }
         }
         if (!Array.isArray(state.excalidrawRecords)) state.excalidrawRecords = [];
         const previousRecords = JSON.parse(JSON.stringify(state.excalidrawRecords));
         let rec = recordId ? state.excalidrawRecords.find(r => r.id === recordId) : null;
         const now = Date.now();
         if (!rec) {
-          rec = { id: uid('exr'), name, tags, topicId, scene, createdAt: now, updatedAt: now };
+          rec = { id: uid('exr'), kind, name, tags, topicId, createdAt: now, updatedAt: now };
+          if (kind === 'offline') rec.board = board;
+          else rec.scene = scene;
           state.excalidrawRecords.unshift(rec);
         } else {
+          rec.kind = recordKind(rec);
           rec.name = name;
           rec.tags = tags;
           rec.topicId = topicId;
           rec.updatedAt = now;
-          if (!metadataOnly) rec.scene = scene;
+          if (!metadataOnly) {
+            if (recordKind(rec) === 'offline') rec.board = board;
+            else rec.scene = scene;
+          }
         }
         if (!saveState()) {
           state.excalidrawRecords = previousRecords;
           toast('保存失敗，可能是瀏覽器儲存空間不足', 'error');
           return;
         }
+        if (!metadataOnly && recordKind(rec) === 'offline') {
+          const current = getBoard();
+          current.name = name;
+          current.updatedAt = Date.now();
+          saveState();
+        }
         if (!metadataOnly) {
-          ui.activeExcalRecordId = rec.id;
-          const api = getExcalHost();
-          ui.excalSavedFingerprint = fingerprintLiveExcalScene(api, rec.scene);
+          rememberCanvasRecord(recordKind(rec), rec.id);
+          if (recordKind(rec) === 'offline') {
+            setOfflineBaseline(currentOfflineFingerprint(), rec.id);
+            renderBoards();
+          } else {
+            const api = getExcalHost();
+            ui.excalSavedFingerprint = fingerprintLiveExcalScene(api, rec.scene);
+          }
         }
         closeExcalSaveModal();
         renderExcalHistory();
@@ -12801,76 +13253,161 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       }
     }
 
-    async function openExcalRecord(id) {
+    async function openCanvasRecord(id) {
+      await waitForModeSwitch();
       const rec = (state.excalidrawRecords || []).find(r => r.id === id);
       if (!rec) return;
-      if (!(await confirmDiscardIfDirty())) return;
+      const kind = recordKind(rec);
+      // After reload the saved record is marked active again, but the canvas may
+      // still hold edits made after that save. Confirm against the canvas this
+      // record will replace, including when the page reopened in the other mode.
+      if (!(await confirmDiscardIfDirty(kind))) return;
+      if (kind === 'offline') {
+        if (ui.boardMode !== 'offline') setBoardMode('offline', true);
+        applyOfflineRecord(rec);
+        renderExcalHistory();
+        toast(`已開啟「${rec.name}」`, 'success');
+        return;
+      }
+      if (ui.boardMode !== 'official') setBoardMode('official', true);
       const api = await waitForExcalHost();
       if (!api) { toast('畫布尚未載入完成', 'error'); return; }
+      await waitForOfficialCanvas();
       api.loadScene(rec.scene || { elements: [] });
-      ui.activeExcalRecordId = rec.id;
+      rememberCanvasRecord('official', rec.id);
       ui.excalSavedFingerprint = fingerprintLiveExcalScene(api, rec.scene || { elements: [] });
       renderExcalHistory();
       toast(`已開啟「${rec.name}」`, 'success');
     }
 
+    async function openExcalRecord(id) {
+      return openCanvasRecord(id);
+    }
+
     async function startBlankExcalCanvas() {
-      if (!(await confirmDiscardIfDirty())) return;
+      await waitForModeSwitch();
+      if (!(await confirmDiscardIfDirty('official'))) return;
       const api = await waitForExcalHost();
       if (!api) { toast('畫布尚未載入完成', 'error'); return; }
       api.loadScene({ elements: [], appState: { viewBackgroundColor: '#ffffff' }, files: {} });
-      ui.activeExcalRecordId = '';
+      rememberCanvasRecord('official', '');
       ui.excalSavedFingerprint = fingerprintLiveExcalScene(api, { elements: [], appState: { viewBackgroundColor: '#ffffff' }, files: {} });
       renderExcalHistory();
       toast('已開啟空白畫布');
     }
 
-    function deleteExcalRecord(id) {
+    async function startBlankOfflineCanvas() {
+      await waitForModeSwitch();
+      if (!(await confirmDiscardIfDirty('offline'))) return;
+      const nb = { id: uid('brd'), name: '自由草圖畫布', updatedAt: Date.now(), elements: [] };
+      state.boards = [nb];
+      ui.activeBoardId = nb.id;
+      clearSelection();
+      history.undo = [];
+      history.redo = [];
+      setOfflineBaseline(boardFingerprint(nb), '');
+      saveState();
+      renderBoards();
+      drawAll();
+      renderExcalHistory();
+      toast('已開啟空白畫布');
+    }
+
+    async function deleteExcalRecord(id) {
+      await waitForModeSwitch();
       const rec = (state.excalidrawRecords || []).find(r => r.id === id);
       if (!rec) return;
       if (!window.confirm(`刪除畫布紀錄「${rec.name}」？`)) return;
+      const kind = recordKind(rec);
+      // Capture the backing record before removal. canvasRecordId looks the
+      // record up in history, so after the filter it always returns empty and
+      // would leave a hidden canvas marked clean.
+      const activeForKind = kind === 'offline' ? ui.offlineActiveRecordId : ui.officialActiveRecordId;
+      const backsCanvas = activeForKind === id || ui.activeExcalRecordId === id;
       state.excalidrawRecords = state.excalidrawRecords.filter(r => r.id !== id);
-      if (ui.activeExcalRecordId === id) {
-        ui.activeExcalRecordId = '';
-        ui.excalSavedFingerprint = '';
+      if (backsCanvas) {
+        rememberCanvasRecord(kind, '');
+        // The drawing stays on the canvas, but no saved record backs it anymore.
+        // Clear only this canvas kind's baseline so later edits are not marked saved.
+        if (kind === 'offline') setOfflineBaseline('', '');
+        else ui.excalSavedFingerprint = '';
       }
       saveState();
       renderExcalHistory();
       toast('已刪除畫布紀錄');
     }
 
-    function setBoardMode(mode) {
-      const isOff = mode === 'offline';
-      document.getElementById('official-stage').classList.toggle('hidden', isOff);
-      document.getElementById('official-actions').classList.toggle('hidden', isOff);
-      document.getElementById('official-hint').classList.toggle('hidden', isOff);
-      document.getElementById('offline-stage').classList.toggle('hidden', !isOff);
-      document.getElementById('offline-controls').classList.toggle('hidden', !isOff);
-      const bOff = document.getElementById('mode-official');
-      const bLoc = document.getElementById('mode-offline');
-      bOff.className = `px-3 py-1 rounded-lg ${!isOff ? 'font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]' : 'font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}`;
-      bLoc.className = `px-3 py-1 rounded-lg ${isOff ? 'font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]' : 'font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}`;
-      if (isOff) setTimeout(resizeCanvas, 30);
-      else {
-        ensureExcalHost(false);
-        waitForExcalHost();
+    let modeSwitchInFlight = false;
+    let modeSwitchPromise = null;
+
+    function waitForModeSwitch() {
+      return modeSwitchPromise || Promise.resolve();
+    }
+
+    function setBoardMode(mode, skipDirty) {
+      const next = mode === 'offline' ? 'offline' : 'official';
+      const apply = () => {
+        const isOff = next === 'offline';
+        ui.boardMode = next;
+        ui.activeExcalRecordId = canvasRecordId(next);
+        document.getElementById('official-stage').classList.toggle('hidden', isOff);
+        document.getElementById('official-actions').classList.toggle('hidden', isOff);
+        document.getElementById('official-hint').classList.toggle('hidden', isOff);
+        document.getElementById('offline-hint')?.classList.toggle('hidden', !isOff);
+        document.getElementById('offline-stage').classList.toggle('hidden', !isOff);
+        document.getElementById('offline-controls').classList.toggle('hidden', !isOff);
+        const bOff = document.getElementById('mode-official');
+        const bLoc = document.getElementById('mode-offline');
+        bOff.className = `px-3 py-1 rounded-lg ${!isOff ? 'font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]' : 'font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}`;
+        bLoc.className = `px-3 py-1 rounded-lg ${isOff ? 'font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]' : 'font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}`;
+        if (isOff) {
+          if (ui.offlineSavedFingerprint == null) restoreOfflineBaseline();
+          setTimeout(resizeCanvas, 30);
+        } else {
+          ensureExcalHost(false);
+          waitForExcalHost();
+        }
         renderExcalHistory();
+      };
+      if (!skipDirty && ui.boardMode && ui.boardMode !== next) {
+        if (modeSwitchInFlight) return;
+        modeSwitchInFlight = true;
+        // The canvas being left is written to shared history first, so this
+        // switch does not ask to discard unsaved work. History opens wait for
+        // this save so a later mode apply cannot hide the record just opened.
+        modeSwitchPromise = saveLeavingCanvas().then(ok => { if (ok) apply(); }).finally(() => {
+          modeSwitchInFlight = false;
+          modeSwitchPromise = null;
+        });
+        return;
       }
+      apply();
     }
 
     document.getElementById('mode-official').addEventListener('click', () => setBoardMode('official'));
     document.getElementById('mode-offline').addEventListener('click', () => setBoardMode('offline'));
-    document.getElementById('btn-toggle-excal-history').addEventListener('click', () => {
+    function toggleCanvasHistory() {
       ui.excalHistoryCollapsed = !ui.excalHistoryCollapsed;
       try { localStorage.setItem(EXCAL_HISTORY_KEY, ui.excalHistoryCollapsed ? '1' : '0'); } catch {}
       applyExcalHistorySidebar();
-    });
+      if (ui.boardMode === 'offline') setTimeout(resizeCanvas, 200);
+    }
+    document.getElementById('btn-toggle-excal-history').addEventListener('click', toggleCanvasHistory);
+    document.getElementById('btn-toggle-excal-history-offline').addEventListener('click', toggleCanvasHistory);
     document.getElementById('btn-excal-save').addEventListener('click', () => {
-      openExcalSaveModal(ui.activeExcalRecordId || '', false);
+      openExcalSaveModal(canvasRecordId('official'), false);
+    });
+    document.getElementById('btn-offline-save').addEventListener('click', () => {
+      openExcalSaveModal(canvasRecordId('offline'), false);
     });
     document.getElementById('btn-excal-new').addEventListener('click', () => { startBlankExcalCanvas(); });
+    document.getElementById('btn-offline-new').addEventListener('click', () => { startBlankOfflineCanvas(); });
     document.getElementById('excal-history-search').addEventListener('input', renderExcalHistory);
     document.getElementById('excal-history-project').addEventListener('change', renderExcalHistory);
+    document.getElementById('excal-history-tag').addEventListener('change', e => {
+      ui.historyTagFilter = e.target.value || '';
+      renderExcalHistory();
+    });
     document.getElementById('excal-save-close').addEventListener('click', closeExcalSaveModal);
     document.getElementById('excal-save-cancel').addEventListener('click', closeExcalSaveModal);
     document.getElementById('excal-save-confirm').addEventListener('click', () => { commitExcalSave(); });
@@ -12883,27 +13420,35 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
     let excalReloadPromise = null;
 
     async function applyPendingExcalRestore() {
-      if (excalRestorePromise) return excalRestorePromise;
+      if (excalRestorePromise) {
+        try { await excalRestorePromise; } catch {}
+        // An earlier wait may have started before this scene was captured.
+        // Apply the scene that is pending now instead of treating that wait
+        // as the finished restore.
+        if (!pendingExcalRestore) return;
+      }
+      if (!pendingExcalRestore) return;
+      if (excalRestorePromise) return applyPendingExcalRestore();
       excalRestorePromise = (async () => {
         const token = pendingExcalRestoreToken;
         const scene = pendingExcalRestore;
         if (!scene) {
           setExcalRestoring(false);
-          await waitForExcalHost();
           return;
         }
         setExcalRestoring(true);
         const api = await waitForExcalHost(60000, { allowRestoring: true });
         if (token !== pendingExcalRestoreToken || pendingExcalRestore !== scene) return;
         if (!api) {
-          pendingExcalRestore = null;
+          // Keep the captured scene so leaving the canvas can still save it.
           setExcalRestoring(false);
+          ui.excalHostLoadFailed = true;
+          setExcalStatus('無法載入 Excalidraw。請確認網路後按「重新載入」，或改用離線手繪備援。', true);
           return;
         }
         try {
           api.loadScene(scene);
         } catch (err) {
-          pendingExcalRestore = null;
           setExcalRestoring(false);
           setExcalStatus('重新載入後無法還原畫布，請再試一次。', true);
           return;
@@ -12911,6 +13456,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         pendingExcalRestore = null;
         setExcalRestoring(false);
         ui.excalHostReady = true;
+        ui.excalHostLoadFailed = false;
         setExcalStatus('');
         try { api.setTheme(currentThemeName()); } catch {}
         toast('已重新載入 Excalidraw');
@@ -12928,15 +13474,21 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         return;
       }
       excalReloadPromise = (async () => {
-        if (pendingExcalRestore || excalHostBusy()) await applyPendingExcalRestore();
-        let liveScene = null;
-        try {
-          const api = getExcalHost();
-          if (api) liveScene = api.getScene();
-        } catch {}
-        const rec = (state.excalidrawRecords || []).find(r => r.id === ui.activeExcalRecordId);
-        pendingExcalRestore = liveScene || (rec && rec.scene) || { elements: [], appState: { viewBackgroundColor: '#ffffff' }, files: {} };
-        pendingExcalRestoreToken += 1;
+        if (pendingExcalRestore || excalRestorePromise) await applyPendingExcalRestore();
+        // A failed restore keeps the captured scene so it can still be saved.
+        // Retry that scene. Replacing it with the live canvas or the last saved
+        // record would drop unsaved edits the failed restore never applied.
+        if (!pendingExcalRestore) {
+          let liveScene = null;
+          try {
+            const api = getExcalHost();
+            if (api) liveScene = api.getScene();
+          } catch {}
+          const rec = (state.excalidrawRecords || []).find(r => r.id === canvasRecordId('official'));
+          const savedScene = rec && recordKind(rec) === 'official' ? rec.scene : null;
+          pendingExcalRestore = liveScene || savedScene || { elements: [], appState: { viewBackgroundColor: '#ffffff' }, files: {} };
+          pendingExcalRestoreToken += 1;
+        }
         setExcalRestoring(true);
         ensureExcalHost(true);
         await applyPendingExcalRestore();
@@ -12950,7 +13502,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
 
     document.getElementById('btn-excal-reload').addEventListener('click', () => { reloadExcalHost(); });
     document.getElementById('btn-excal-full').addEventListener('click', () => {
-      const st = document.getElementById('official-stage');
+      const st = document.getElementById('board-workspace') || document.getElementById('official-stage');
       if (!st) return;
       if (document.fullscreenElement) document.exitFullscreen?.();
       else st.requestFullscreen?.().catch(() => toast('此瀏覽器視窗不支援全螢幕，可點右側新分頁開啟'));
@@ -12978,6 +13530,8 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
     window.addEventListener('storage', e => {
       if (e.key === STORAGE_KEY) {
         state = loadState();
+        keepReachableOfflineBoard();
+        ui.activeBoardId = state.boards[0].id;
         renderBoards();
         renderExcalHistory();
         drawAll();
@@ -12989,7 +13543,8 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
     syncToolbar();
     renderSwatches();
     renderBoards();
-    setBoardMode(window.__SF_DIRECT_MOUNT__ ? 'offline' : 'official');
+    setBoardMode(window.__SF_DIRECT_MOUNT__ ? 'offline' : 'official', true);
+    if (ui.offlineSavedFingerprint == null) restoreOfflineBaseline();
   })();
   
     }
@@ -20461,8 +21016,8 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
 
     // Default synchronized registry mirroring platform_registry.json
     const DEFAULT_REGISTRY = {
-      schemaVersion: '1.9.6',
-      updatedAt: '2026-12-30T04:45:00Z',
+      schemaVersion: '1.9.7',
+      updatedAt: '2026-12-30T15:10:00Z',
       platforms: [
         {
           id: 'project_manager',
@@ -20509,15 +21064,15 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         {
           id: 'sketch_board',
           name: 'ScholarFlow 自由白板（Excalidraw 風格）',
-          subtitle: '官方 Excalidraw 畫布紀錄、名稱標籤與專案對應，以及離線手繪備援',
+          subtitle: '官方與離線畫布共用以往紀錄、名稱標籤與專案對應',
           category: '資料與工具',
           status: 'live',
-          version: 'v1.2',
+          version: 'v1.3',
           file: 'sketch_board.html',
           stage: 'sketch',
           colorVar: '--chart-6',
-          description: '類 Excalidraw 風格的自由手繪白板：官方 Excalidraw 模式可保存目前畫布，自訂名稱、標籤並對應研究專案，左側可查看以往畫布紀錄並重新開啟；離線畫布提供選取框 8 向縮放控點與端點拖曳放大縮小圖形（Shift 等比例）、浮動縮放／複製／圖層列、雙擊編輯文字與適應畫面，並支援匯出／匯入 .excalidraw 與 PNG / SVG。',
-          features: ['官方 Excalidraw 保存畫布與以往紀錄', '8 向控點與端點拖曳放大／縮小圖形', '匯出 PNG / SVG 與 .excalidraw 互通'],
+          description: '類 Excalidraw 風格的自由手繪白板：官方 Excalidraw 與離線手繪都可保存目前畫布，自訂名稱、標籤並對應研究專案；兩種畫布的以往紀錄放在同一欄，可用搜尋或點選標籤篩選，並依紀錄類型回到對應畫布。離線畫布提供選取框 8 向縮放控點與端點拖曳放大縮小圖形（Shift 等比例）、浮動縮放／複製／圖層列、雙擊編輯文字與適應畫面，並支援匯出／匯入 .excalidraw 與 PNG / SVG。',
+          features: ['官方與離線畫布共用以往紀錄', '標籤樣式篩選、搜尋與點選', '匯出 PNG / SVG 與 .excalidraw 互通'],
           metricKey: 'boards'
         },
         {
@@ -20578,6 +21133,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         }
       ],
       changelog: [
+        { date: '2026-12-30', version: 'v2.19', summary: '自由白板的離線手繪畫布也可保存名稱、標籤與對應專案；官方與離線以往紀錄放在同一欄，標籤以標籤樣式顯示，可搜尋或點選篩選，開啟紀錄時會回到對應畫布。' },
         { date: '2026-12-30', version: 'v2.18', summary: '自由白板的官方 Excalidraw 模式新增以往畫布紀錄欄：可保存目前畫布，自訂名稱、標籤並對應研究專案，之後可從紀錄重新開啟同一張畫布。' },
         { date: '2026-12-30', version: 'v2.17', summary: '三大升級：① 自由白板離線畫布支援點選圖形 8 向縮放控點與端點拖曳放大／縮小（Shift 等比）、浮動縮放／複製／圖層列與雙擊改字；② 新增「研究數據與能力統計台（analytics_studio.html）」，以六維能力雷達圖、84 天習慣熱力圖、研究 vs 寫作次數趨勢、24 小時黃金時段與跨專案健康度直觀檢視個人習慣與能力；③ ⚡ 全域快速收件匣保留原本輕量秒收彈窗，並新增「⛶ 進入大視窗管理」三欄式管理中心，支援篩選、批次操作、詳細編輯與一鍵分流落地。' },
         { date: '2026-12-30', version: 'v2.16', summary: '博士研究工作流管線擴充為 7 大階段，新增「論文初稿架構台（draft_architect.html）」：支援 5 種學術結構範本（IMRaD、PRISMA/SLR、方法論/模擬、博士論文五章、自訂）、章節樹與字數配額、MEAL 學術段落骨架與 AI/離線展開、全文連續排版預覽、多格式參考文獻（APA 7th / IEEE / Chicago / MLA 9th / GB/T 7714 / BibTeX）與引用一致性健檢、圖表總管與投稿檢核表，並可從研究專案／AI 寫作台一鍵匯入與雙向同步。' },

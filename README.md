@@ -84,7 +84,7 @@ ScholarFlow/
 | `frontend/platforms/project_manager.html` | **研究專案與路線圖** | 5 階段路線圖里程碑、可無限縮放與自由連線的研究方法流程圖畫布、自訂實驗紀錄、研究資料知識庫、目標期刊與口試 Q&A |
 | `frontend/platforms/scholar_workbench.html` | **文獻研究工作台** | 卡片／列表切換、自訂標籤、DOI 查補、Zotero 同步、關係圖譜與 Related Work 合成矩陣 |
 | `frontend/platforms/pdf_reader.html` | **AI PDF 精讀整理器 (v2.0)** | PDF 先經 Python PyMuPDF + AI 清洗精讀、預設輸出「✨ AI 整理版」（含萃出表格與公式）、自動填表並跨 4 大平台同步寫入 |
-| `frontend/platforms/sketch_board.html` | **自由白板（Excalidraw 風格）** | 官方 Excalidraw 可保存畫布並以名稱、標籤、研究專案查看以往紀錄；離線手繪支援先選取再拖動、空白處框選、8 向控點縮放、無限層級群組組合／解組、6 向對齊／等距分佈／智慧吸附線 |
+| `frontend/platforms/sketch_board.html` | **自由白板（Excalidraw 風格）** | 官方 Excalidraw 與離線手繪都可保存畫布名稱、標籤與研究專案，以往紀錄放在同一欄並可用標籤篩選；離線手繪支援先選取再拖動、空白處框選、8 向控點縮放、無限層級群組組合／解組、6 向對齊／等距分佈／智慧吸附線 |
 | `frontend/platforms/draft_architect.html` | **論文初稿架構台** | 5 種論文結構＋8 大期刊格式範本＋自訂範本庫、MEAL 段落骨架、參考文獻健檢與 Word / LaTeX / BibTeX 匯出 |
 | `frontend/platforms/ai_writing_studio.html` | **AI 段落寫作平台** | 單段專注寫作、寫作卡關救援、語法檢查、AI 味偵測與 APA 7th / Word 匯出 |
 | `frontend/platforms/rebuttal_studio.html` | **期刊審稿回覆工作台** | 審稿信自動切條、語氣檢查、逐詞 Diff 與 LaTeX / Markdown 回覆信匯出 |

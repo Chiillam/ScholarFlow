@@ -70,8 +70,20 @@
       };
     }
 
+    let fitGeneration = 0;
+    let fitTimer = 0;
+
+    function cancelFitRetries() {
+      fitGeneration += 1;
+      if (fitTimer) {
+        clearTimeout(fitTimer);
+        fitTimer = 0;
+      }
+    }
+
     function applyScene(scene) {
       if (!api) return false;
+      cancelFitRetries();
       const data = scene && typeof scene === "object" ? scene : {};
       const elements = Array.isArray(data.elements) ? data.elements : [];
       const appState = compactAppState(data.appState);
@@ -85,10 +97,32 @@
       if (files.length && typeof api.addFiles === "function") api.addFiles(files);
       if (api.history && typeof api.history.clear === "function") api.history.clear();
       const visible = elements.filter((el) => el && !el.isDeleted);
-      if (visible.length && typeof api.scrollToContent === "function") {
-        try { api.scrollToContent(visible, { fitToContent: true, animate: false }); } catch (err) {}
-      }
+      fitSceneContent(visible);
       return true;
+    }
+
+    function canvasViewportSize() {
+      const canvas = document.querySelector("canvas.excalidraw__canvas.interactive");
+      return {
+        width: canvas ? canvas.clientWidth : 0,
+        height: canvas ? canvas.clientHeight : 0
+      };
+    }
+
+    function fitSceneContent(visible, attempt, generation) {
+      const token = generation == null ? fitGeneration : generation;
+      if (token !== fitGeneration) return;
+      if (!visible.length || !api || typeof api.scrollToContent !== "function") return;
+      const size = canvasViewportSize();
+      const tries = attempt || 0;
+      // Retry only while the canvas is still too small to measure. A large
+      // drawing can legitimately fit below 25%, so that zoom is left alone.
+      if ((size.width < 80 || size.height < 80) && tries < 12) {
+        fitTimer = setTimeout(() => fitSceneContent(visible, tries + 1, token), 50);
+        return;
+      }
+      if (token !== fitGeneration) return;
+      try { api.scrollToContent(visible, { fitToContent: true, animate: false }); } catch (err) {}
     }
 
     function renderEditor() {
