@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ScholarFlow 研究筆記台</title>
-  <meta name="description" content="管理全部研究筆記：標籤、對應研究專案、筆記類型，以及搜尋與篩選。與研究專案路線圖讀寫同一份筆記。" />
+  <meta name="description" content="管理全部研究筆記：標籤、對應研究專案、筆記類型，以及搜尋與篩選。與研究專案的專案筆記管理讀寫同一份筆記。" />
   <script src="../sf_i18n_catalog.js"></script>
   <script src="../sf_i18n.js"></script>
   <script src="../sf_notes_md.js"></script>
@@ -78,7 +78,7 @@
   <header class="shrink-0 z-30 bg-[var(--card)] border-b border-[var(--border)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
     <div class="min-w-0">
       <h1 class="font-bold text-sm">研究筆記台</h1>
-      <p class="text-[11px] text-[var(--muted-foreground)]">管理全部筆記。標籤、對應專案與筆記類型會同步到研究專案路線圖。</p>
+      <p class="text-[11px] text-[var(--muted-foreground)]">管理全部筆記。標籤、對應專案與筆記類型會同步到研究專案的專案筆記管理。</p>
     </div>
     <button id="btn-new-note" type="button" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">+ 新增筆記</button>
   </header>
@@ -348,7 +348,11 @@
       refreshNoteMarkdown();
       document.getElementById('note-tags').value = (note.tags || []).join(', ');
       document.getElementById('note-type').value = noteTypeOf(note);
-      document.getElementById('note-project').value = note.topicId || '';
+      const projectEl = document.getElementById('note-project');
+      if (note.topicId && !Array.from(projectEl.options).some(opt => opt.value === note.topicId)) {
+        projectEl.insertAdjacentHTML('beforeend', `<option value="${esc(note.topicId)}" data-sf-user>${esc(topicName(note.topicId))}</option>`);
+      }
+      projectEl.value = note.topicId || '';
       renderTagPreview();
       renderList();
       rememberEditorBaseline();

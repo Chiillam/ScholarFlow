@@ -112,11 +112,11 @@ ScholarFlow/
 | 檔案路徑 | 平台名稱 | 核心功能 |
 | :--- | :--- | :--- |
 | `frontend/index.html`<br>`frontend/scholar_hub.html` | **ScholarFlow 整合首頁** | 統一單頁入口、今日焦點 Top 3、7 階段研究管線、研究行程日曆（含 `.ics` 匯出）、統一筆記／待辦／收件匣（雙向連結）、跨平台可讀寫 AI 對話框（`Ctrl/Cmd+J` 整合全文 PDF RAG）、全域搜尋（`Ctrl/Cmd+K`）與番茄鐘 |
-| `frontend/platforms/project_manager.html` | **研究專案與路線圖** | 5 階段路線圖里程碑、可無限縮放與自由連線的研究方法流程圖畫布、自訂實驗紀錄、研究資料知識庫、目標期刊與口試 Q&A |
+| `frontend/platforms/project_manager.html` | **研究專案與路線圖** | 5 階段路線圖里程碑、可無限縮放與自由連線的研究方法流程圖畫布、專案筆記管理、自訂實驗紀錄、研究資料知識庫、目標期刊與口試 Q&A |
 | `frontend/platforms/scholar_workbench.html` | **文獻研究工作台** | 卡片／列表切換、自訂標籤、DOI 查補、Zotero 同步、關係圖譜與 Related Work 合成矩陣 |
 | `frontend/platforms/pdf_reader.html` | **AI PDF 精讀整理器 (v2.0)** | PDF 先經 Python PyMuPDF + AI 清洗精讀、預設輸出「✨ AI 整理版」（含萃出表格與公式）、自動填表並跨 4 大平台同步寫入 |
 | `frontend/platforms/sketch_board.html` | **自由白板（Excalidraw 風格）** | 官方 Excalidraw 與離線手繪都可保存畫布名稱、標籤與研究專案，以往紀錄放在同一欄並可用標籤篩選；離線手繪支援先選取再拖動、空白處框選、8 向控點縮放、無限層級群組組合／解組、6 向對齊／等距分佈／智慧吸附線 |
-| `frontend/platforms/notes_studio.html` | **研究筆記台** | 管理全部筆記，可設定標籤、對應研究專案與筆記類型，並搜尋或篩選；與研究專案路線圖的專案筆記讀寫同一份資料 |
+| `frontend/platforms/notes_studio.html` | **研究筆記台** | 管理全部筆記，可設定標籤、對應研究專案與筆記類型，並搜尋或篩選；與研究專案的專案筆記管理讀寫同一份資料 |
 | `frontend/platforms/draft_architect.html` | **論文初稿架構台** | 5 種論文結構＋8 大期刊格式範本＋自訂範本庫、MEAL 段落骨架、參考文獻健檢與 Word / LaTeX / BibTeX 匯出 |
 | `frontend/platforms/ai_writing_studio.html` | **AI 段落寫作平台** | 單段專注寫作、寫作卡關救援、語法檢查、AI 味偵測與 APA 7th / Word 匯出 |
 | `frontend/platforms/rebuttal_studio.html` | **期刊審稿回覆工作台** | 審稿信自動切條、語氣檢查、逐詞 Diff 與 LaTeX / Markdown 回覆信匯出 |
