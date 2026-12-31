@@ -32,10 +32,51 @@
     }
     #offline-style-panel {
       z-index: 40;
+      display: flex;
+      flex-direction: column;
+      max-width: calc(100% - 1rem);
+      max-height: calc(100% - 1rem);
       background: color-mix(in srgb, var(--card) 96%, transparent);
       border: 1px solid var(--border);
       border-radius: 8px;
       box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 8px 24px rgba(15, 23, 42, 0.08);
+    }
+    #offline-style-panel.sf-style-panel-active {
+      user-select: none;
+    }
+    #offline-style-panel-drag {
+      cursor: grab;
+      touch-action: none;
+      user-select: none;
+    }
+    #offline-style-panel.sf-style-panel-active #offline-style-panel-drag {
+      cursor: grabbing;
+    }
+    #offline-style-panel-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow: auto;
+    }
+    .sf-style-resize {
+      position: absolute;
+      z-index: 2;
+      touch-action: none;
+      background: transparent;
+    }
+    .sf-style-resize[data-dir="e"] { top: 12px; right: -3px; width: 8px; bottom: 12px; cursor: ew-resize; }
+    .sf-style-resize[data-dir="s"] { left: 12px; right: 12px; bottom: -3px; height: 8px; cursor: ns-resize; }
+    .sf-style-resize[data-dir="se"] { right: -2px; bottom: -2px; width: 16px; height: 16px; cursor: nwse-resize; }
+    #offline-style-panel-resize-grip {
+      position: absolute;
+      right: 4px;
+      bottom: 4px;
+      width: 10px;
+      height: 10px;
+      pointer-events: none;
+      opacity: 0.72;
+      background:
+        linear-gradient(135deg, transparent 42%, var(--muted-foreground) 42%, var(--muted-foreground) 50%, transparent 50%),
+        linear-gradient(135deg, transparent 68%, var(--muted-foreground) 68%, var(--muted-foreground) 76%, transparent 76%);
     }
     #sel-action-bar {
       left: 12.75rem;
@@ -199,34 +240,43 @@
         <button data-tool="eraser" type="button" title="橡皮擦 (E)" aria-label="橡皮擦" class="tool-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 5.5l3 3a2 2 0 0 1 0 2.8l-7.2 7.2H6.2L4 16.4a2 2 0 0 1 0-2.8L12.7 5.5a2 2 0 0 1 2.8 0z"/><path d="M8 20h12"/></svg></button>
       </div>
 
-      <aside id="offline-style-panel" class="absolute top-16 left-3 w-44 p-2.5 space-y-2 text-[11px]">
-        <div class="font-semibold">畫筆樣式</div>
-        <div class="flex flex-wrap items-center gap-1.5" id="color-swatches"></div>
-        <div class="grid grid-cols-2 gap-1.5">
-          <select id="st-width" class="px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--card)]">
-            <option value="1.8">細線</option>
-            <option value="2.8" selected>中等線寬</option>
-            <option value="4.5">粗線</option>
-          </select>
-          <select id="st-dash" class="px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--card)]">
-            <option value="solid" selected>實線</option>
-            <option value="dashed">虛線</option>
-          </select>
+      <aside id="offline-style-panel" class="absolute top-16 left-3 w-44 p-2.5 pb-4 pr-4 text-[11px]" aria-label="畫筆樣式">
+        <div id="offline-style-panel-drag" class="flex items-center justify-between gap-2 mb-2" title="拖曳移動畫筆樣式">
+          <div class="font-semibold">畫筆樣式</div>
+          <span class="text-[var(--muted-foreground)] tracking-widest" aria-hidden="true">⋮⋮</span>
         </div>
-        <div class="grid grid-cols-2 gap-1.5">
-          <select id="st-fill" class="px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--card)]">
-            <option value="none" selected>無填色</option>
-            <option value="tint">淡彩填色</option>
-          </select>
-          <select id="st-rough" class="px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--card)]">
-            <option value="1" selected>手繪</option>
-            <option value="0">幾何</option>
-          </select>
+        <div id="offline-style-panel-body" class="space-y-2 scrollbar-thin">
+          <div class="flex flex-wrap items-center gap-1.5" id="color-swatches"></div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <select id="st-width" class="px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--card)]">
+              <option value="1.8">細線</option>
+              <option value="2.8" selected>中等線寬</option>
+              <option value="4.5">粗線</option>
+            </select>
+            <select id="st-dash" class="px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--card)]">
+              <option value="solid" selected>實線</option>
+              <option value="dashed">虛線</option>
+            </select>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <select id="st-fill" class="px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--card)]">
+              <option value="none" selected>無填色</option>
+              <option value="tint">淡彩填色</option>
+            </select>
+            <select id="st-rough" class="px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--card)]">
+              <option value="1" selected>手繪</option>
+              <option value="0">幾何</option>
+            </select>
+          </div>
+          <div class="flex items-center justify-between pt-0.5">
+            <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chk-grid" type="checkbox" checked class="accent-[var(--primary)]" /><span>格線</span></label>
+            <button id="btn-clear-board" type="button" class="text-[var(--destructive)] hover:underline">清空</button>
+          </div>
         </div>
-        <div class="flex items-center justify-between pt-0.5">
-          <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chk-grid" type="checkbox" checked class="accent-[var(--primary)]" /><span>格線</span></label>
-          <button id="btn-clear-board" type="button" class="text-[var(--destructive)] hover:underline">清空</button>
-        </div>
+        <span class="sf-style-resize" data-dir="e" title="拖曳調整畫筆樣式面板大小"></span>
+        <span class="sf-style-resize" data-dir="s" title="拖曳調整畫筆樣式面板大小"></span>
+        <span class="sf-style-resize" data-dir="se" title="拖曳調整畫筆樣式面板大小" aria-label="拖曳調整畫筆樣式面板大小"></span>
+        <span id="offline-style-panel-resize-grip" aria-hidden="true"></span>
       </aside>
 
       <!-- Floating Text Input Overlay -->
@@ -991,6 +1041,155 @@
     const ctx = canvas.getContext('2d');
     const wrap = document.getElementById('canvas-wrap');
 
+    const STYLE_PANEL_KEY = 'scholarflow_offline_style_panel_v1';
+    const stylePanel = document.getElementById('offline-style-panel');
+    const STYLE_PANEL_MIN_W = 148;
+    const STYLE_PANEL_MIN_H = 156;
+    const STYLE_PANEL_PAD = 8;
+    let stylePanelReady = false;
+
+    function stylePanelWrapSize() {
+      return wrap.getBoundingClientRect();
+    }
+
+    function stylePanelBox() {
+      const wr = stylePanelWrapSize();
+      const pr = stylePanel.getBoundingClientRect();
+      return { x: pr.left - wr.left, y: pr.top - wr.top, w: pr.width, h: pr.height };
+    }
+
+    function applyStylePanelBox(box, persist) {
+      if (!stylePanel) return;
+      const wr = stylePanelWrapSize();
+      if (wr.width < 40 || wr.height < 40) return;
+      const maxW = Math.max(STYLE_PANEL_MIN_W, wr.width - STYLE_PANEL_PAD * 2);
+      const maxH = Math.max(STYLE_PANEL_MIN_H, wr.height - STYLE_PANEL_PAD * 2);
+      const w = Math.min(maxW, Math.max(STYLE_PANEL_MIN_W, box.w));
+      const sizedH = box.h == null ? null : Math.min(maxH, Math.max(STYLE_PANEL_MIN_H, box.h));
+      const usedH = sizedH == null ? Math.max(STYLE_PANEL_MIN_H, stylePanel.getBoundingClientRect().height || STYLE_PANEL_MIN_H) : sizedH;
+      const x = Math.min(Math.max(STYLE_PANEL_PAD, box.x), Math.max(STYLE_PANEL_PAD, wr.width - w - STYLE_PANEL_PAD));
+      const y = Math.min(Math.max(STYLE_PANEL_PAD, box.y), Math.max(STYLE_PANEL_PAD, wr.height - usedH - STYLE_PANEL_PAD));
+      stylePanel.classList.remove('top-16', 'left-3', 'w-44');
+      stylePanel.style.left = Math.round(x) + 'px';
+      stylePanel.style.top = Math.round(y) + 'px';
+      stylePanel.style.width = Math.round(w) + 'px';
+      if (sizedH == null) stylePanel.style.height = '';
+      else stylePanel.style.height = Math.round(sizedH) + 'px';
+      if (persist) {
+        try {
+          localStorage.setItem(STYLE_PANEL_KEY, JSON.stringify({
+            x: Math.round(x),
+            y: Math.round(y),
+            w: Math.round(w),
+            h: sizedH == null ? null : Math.round(sizedH)
+          }));
+        } catch {}
+      }
+    }
+
+    function clampStylePanel() {
+      if (!stylePanel) return;
+      const wr = stylePanelWrapSize();
+      if (wr.width < 40 || wr.height < 40) return;
+      const moved = !!(stylePanel.style.left || stylePanel.style.top || stylePanel.style.width || stylePanel.style.height);
+      const box = stylePanelBox();
+      const overflow = box.x < STYLE_PANEL_PAD || box.y < STYLE_PANEL_PAD
+        || box.x + box.w > wr.width - STYLE_PANEL_PAD
+        || box.y + box.h > wr.height - STYLE_PANEL_PAD;
+      if (!moved && !overflow) return;
+      applyStylePanelBox({
+        x: box.x,
+        y: box.y,
+        w: box.w,
+        h: stylePanel.style.height ? box.h : null
+      }, false);
+    }
+
+    function restoreStylePanel() {
+      if (!stylePanel) return;
+      const wr = stylePanelWrapSize();
+      if (wr.width < 40 || wr.height < 40) return;
+      let saved = null;
+      try { saved = JSON.parse(localStorage.getItem(STYLE_PANEL_KEY) || 'null'); } catch {}
+      if (saved && typeof saved.x === 'number' && typeof saved.y === 'number') {
+        applyStylePanelBox({
+          x: saved.x,
+          y: saved.y,
+          w: Number(saved.w) || stylePanelBox().w,
+          h: saved.h == null ? null : Number(saved.h)
+        }, false);
+      } else {
+        clampStylePanel();
+      }
+      stylePanelReady = true;
+    }
+
+    function ensureStylePanelLayout() {
+      if (!stylePanelReady) restoreStylePanel();
+      else clampStylePanel();
+    }
+
+    function bindStylePanelGestures() {
+      if (!stylePanel) return;
+      const dragHandle = document.getElementById('offline-style-panel-drag');
+      const startGesture = (e, mode, dir) => {
+        if (e.button != null && e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const handle = e.currentTarget;
+        const startBox = stylePanelBox();
+        const origin = { x: e.clientX, y: e.clientY };
+        const hadHeight = !!stylePanel.style.height;
+        handle.setPointerCapture(e.pointerId);
+        stylePanel.classList.add('sf-style-panel-active');
+        const onMove = ev => {
+          const dx = ev.clientX - origin.x;
+          const dy = ev.clientY - origin.y;
+          if (mode === 'drag') {
+            applyStylePanelBox({
+              x: startBox.x + dx,
+              y: startBox.y + dy,
+              w: startBox.w,
+              h: hadHeight ? startBox.h : null
+            }, false);
+            return;
+          }
+          let x = startBox.x;
+          let y = startBox.y;
+          let w = startBox.w;
+          let h = startBox.h;
+          if (dir.indexOf('e') !== -1) w = startBox.w + dx;
+          if (dir.indexOf('s') !== -1) h = startBox.h + dy;
+          applyStylePanelBox({ x, y, w, h }, false);
+        };
+        const onUp = ev => {
+          try { handle.releasePointerCapture(ev.pointerId); } catch {}
+          handle.removeEventListener('pointermove', onMove);
+          handle.removeEventListener('pointerup', onUp);
+          handle.removeEventListener('pointercancel', onUp);
+          stylePanel.classList.remove('sf-style-panel-active');
+          const box = stylePanelBox();
+          applyStylePanelBox({
+            x: box.x,
+            y: box.y,
+            w: box.w,
+            h: (mode === 'resize' || hadHeight) ? box.h : null
+          }, true);
+        };
+        handle.addEventListener('pointermove', onMove);
+        handle.addEventListener('pointerup', onUp);
+        handle.addEventListener('pointercancel', onUp);
+      };
+      if (dragHandle) dragHandle.addEventListener('pointerdown', e => startGesture(e, 'drag'));
+      stylePanel.querySelectorAll('.sf-style-resize').forEach(handle => {
+        handle.addEventListener('pointerdown', e => startGesture(e, 'resize', handle.getAttribute('data-dir') || 'se'));
+      });
+      if (typeof ResizeObserver === 'function') {
+        const ro = new ResizeObserver(() => { if (ui.boardMode === 'offline') clampStylePanel(); });
+        ro.observe(wrap);
+      }
+    }
+
     function resizeCanvas() {
       const dpr = window.devicePixelRatio || 1;
       const r = wrap.getBoundingClientRect();
@@ -998,6 +1197,7 @@
       canvas.height = Math.max(1, Math.floor(r.height * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       drawAll();
+      ensureStylePanelLayout();
     }
 
     let draftEl = null;
@@ -3280,6 +3480,7 @@
     syncToolbar();
     renderSwatches();
     renderBoards();
+    bindStylePanelGestures();
     setBoardMode(window.__SF_DIRECT_MOUNT__ ? 'offline' : 'official', true);
     if (ui.offlineSavedFingerprint == null) restoreOfflineBaseline();
   })();

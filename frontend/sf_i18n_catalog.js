@@ -498,6 +498,8 @@ window.SF_I18N_EN = {
   "投稿修訂": "Submission revision",
   "拖曳空白": "drag blank",
   "拖曳節點": "Drag node",
+  "拖曳移動畫筆樣式": "Drag to move the brush style panel",
+  "拖曳調整畫筆樣式面板大小": "Drag to resize the brush style panel",
   "排序方式": "Sort by",
   "排版欄數": "Number of typesetting columns",
   "提醒中心": "Reminders",
