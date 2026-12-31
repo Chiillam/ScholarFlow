@@ -46,6 +46,8 @@
     let lastGoodScene = null;
     let apiSerial = 0;
     let languageSettling = false;
+    let sceneEpoch = 0;
+    let applyingRestore = false;
 
     function compactAppState(appState) {
       const src = appState || {};
@@ -137,6 +139,19 @@
       if (api.history && typeof api.history.clear === "function") api.history.clear();
       const visible = elements.filter((el) => el && !el.isDeleted);
       fitSceneContent(visible);
+      // A parent load, including a smaller record or a blank canvas, is the
+      // scene to keep. Language restore must not look like that load.
+      if (!applyingRestore) {
+        sceneEpoch += 1;
+        rememberScene({
+          type: "excalidraw",
+          version: 2,
+          source: "ScholarFlow",
+          elements,
+          appState,
+          files: referencedFiles(elements, data.files || {})
+        });
+      }
       return true;
     }
 
@@ -182,8 +197,25 @@
           api = next;
           apiSerial += 1;
           if (boot) boot.remove();
+          // A remount can attach an empty API after the first settle read.
+          if (languageSettling && visibleCount(lastGoodScene) > 0) {
+            let liveCount = 0;
+            try { liveCount = visibleCount({ elements: next.getSceneElements() }); } catch (err) { liveCount = 0; }
+            if (liveCount === 0) restoreLanguageScene(lastGoodScene);
+          }
         }
       }));
+    }
+
+    function restoreLanguageScene(scene) {
+      if (!scene || !api) return;
+      applyingRestore = true;
+      try {
+        applyScene(scene);
+        rememberScene(scene);
+      } finally {
+        applyingRestore = false;
+      }
     }
 
     function rerenderForLanguage() {
@@ -193,40 +225,55 @@
       const captured = readScene() || lastGoodScene;
       if (captured) lastGoodScene = captured;
       const serialBefore = apiSerial;
+      const epochBefore = sceneEpoch;
       const gen = ++langRenderGen;
       languageSettling = true;
       renderEditor();
       const settle = (attempt) => {
         if (gen !== langRenderGen) return;
         const tries = attempt || 0;
-        const apiReplaced = api && apiSerial !== serialBefore;
-        // React may keep the same API when only langCode changes. Wait briefly
-        // for a replacement, then judge the live scene either way.
-        if ((!api || !apiReplaced) && tries < 8) {
-          setTimeout(() => settle(tries + 1), 40);
-          return;
-        }
-        if (!api) {
-          if (tries < 40) setTimeout(() => settle(tries + 1), 40);
-          else languageSettling = false;
-          return;
-        }
-        let live = null;
+        const finish = () => { languageSettling = false; };
         try {
-          live = { elements: api.getSceneElements() };
+          // Opening another record during the switch replaces the scene on purpose.
+          if (sceneEpoch !== epochBefore) {
+            finish();
+            return;
+          }
+          const apiReplaced = api && apiSerial !== serialBefore;
+          // React may keep the same API when only langCode changes. Wait briefly
+          // for a replacement, then keep watching in case a later remount clears it.
+          if ((!api || !apiReplaced) && tries < 8) {
+            setTimeout(() => settle(tries + 1), 40);
+            return;
+          }
+          if (!api) {
+            if (tries < 40) setTimeout(() => settle(tries + 1), 40);
+            else finish();
+            return;
+          }
+          let live = null;
+          try {
+            live = { elements: api.getSceneElements() };
+          } catch (err) {
+            live = null;
+          }
+          const keep = lastGoodScene || captured;
+          const keepCount = visibleCount(keep);
+          const liveCount = visibleCount(live);
+          // Restore only an emptied remount. A smaller record still has its own elements.
+          if (keepCount > 0 && liveCount === 0 && keep) {
+            restoreLanguageScene(keep);
+          } else if (live && liveCount > 0) {
+            try { rememberScene(readSceneFromApi()); } catch (err) {}
+          }
+          if (tries < 18) {
+            setTimeout(() => settle(tries + 1), 40);
+            return;
+          }
+          finish();
         } catch (err) {
-          live = null;
+          finish();
         }
-        const capturedCount = visibleCount(captured);
-        const liveCount = visibleCount(live);
-        // Keep the live drawing. Restore only when the remount dropped it.
-        if (capturedCount > 0 && liveCount < capturedCount && captured) {
-          applyScene(captured);
-          rememberScene(captured);
-        } else if (live) {
-          try { rememberScene(readSceneFromApi()); } catch (err) {}
-        }
-        languageSettling = false;
       };
       setTimeout(() => settle(0), 40);
     }

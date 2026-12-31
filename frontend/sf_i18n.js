@@ -21,6 +21,11 @@
   let applying = false;
   let observer = null;
   let scheduled = 0;
+  let userStringCache = null;
+
+  function invalidateUserStrings() {
+    userStringCache = null;
+  }
 
   function readLang() {
     try {
@@ -49,6 +54,7 @@
   }
 
   function collectUserStrings() {
+    if (userStringCache) return userStringCache;
     const out = new Set();
     const add = (value) => {
       const s = String(value || '').trim();
@@ -56,8 +62,12 @@
     };
     const readJson = (key) => {
       try {
-        const mem = window.__SF_MEM__ && window.__SF_MEM__[key];
-        const raw = mem != null ? mem : localStorage.getItem(key);
+        // Match the hub: current localStorage wins over a stale memory copy.
+        let raw = null;
+        try { raw = localStorage.getItem(key); } catch (_) {}
+        if (raw == null && window.__SF_MEM__ && window.__SF_MEM__[key] != null) {
+          raw = window.__SF_MEM__[key];
+        }
         return raw ? JSON.parse(raw) : null;
       } catch (_) {
         return null;
@@ -94,44 +104,55 @@
     addItems(readJson('scholarflow_inbox_v1'));
     addItems(readJson('scholarflow_quick_inbox_v1'));
     try {
-      const boards = JSON.parse(localStorage.getItem('scholarflow_sketch_v1') || '{}');
+      const boards = readJson('scholarflow_sketch_v1') || {};
       const records = boards.excalidrawRecords || boards.records || [];
       (Array.isArray(records) ? records : []).forEach((rec) => {
         add(rec && rec.name);
         (rec && rec.tags ? rec.tags : []).forEach(add);
       });
     } catch (_) {}
+    userStringCache = out;
     return out;
   }
 
   function protectUser(text, userStrings) {
     const slots = [];
     let next = text;
+    const stash = (value) => {
+      const token = '\u0000' + slots.length + '\u0000';
+      slots.push(value);
+      return token;
+    };
+    const protectQuoted = (pattern) => {
+      next = next.replace(pattern, (full, inner) => {
+        if (/^\u0000\d+\u0000$/.test(inner)) return full;
+        return full.charAt(0) + stash(inner) + full.charAt(full.length - 1);
+      });
+    };
+    // Quote the stored name before replacing bare copies, so the quote pass
+    // cannot stash a placeholder and leave it unrestored.
+    protectQuoted(/「([^」]+)」/g);
+    protectQuoted(/“([^”]+)”/g);
     const names = Array.from(userStrings).sort((a, b) => b.length - a.length);
     names.forEach((name) => {
       if (!name || name.length < 1 || !next.includes(name)) return;
       // Keep very short UI words translatable when they are the whole node.
       if (name.length <= 2 && lookup(name) && next.trim() === name) return;
-      const token = '\u0000' + slots.length + '\u0000';
-      slots.push(name);
-      next = next.split(name).join(token);
-    });
-    // Quoted names are stored user text. Keep them even when they match a UI phrase.
-    next = next.replace(/「([^」]+)」/g, (full, inner) => {
-      const token = '\u0000' + slots.length + '\u0000';
-      slots.push(inner);
-      return '「' + token + '」';
-    });
-    next = next.replace(/“([^”]+)”/g, (full, inner) => {
-      const token = '\u0000' + slots.length + '\u0000';
-      slots.push(inner);
-      return '“' + token + '”';
+      next = next.split(name).join(stash(name));
     });
     return { text: next, slots: slots };
   }
 
   function restoreUser(text, slots) {
-    return text.replace(/\u0000(\d+)\u0000/g, (_, idx) => slots[Number(idx)] || '');
+    let next = text;
+    for (let i = 0; i < 4; i++) {
+      const restored = next.replace(/\u0000(\d+)\u0000/g, (_, idx) => (
+        Object.prototype.hasOwnProperty.call(slots, idx) ? slots[Number(idx)] : ''
+      ));
+      if (restored === next) break;
+      next = restored;
+    }
+    return next;
   }
 
   function translatePatterns(text) {
@@ -254,7 +275,9 @@
       if (el.closest('button, a, label') && !el.closest('[data-open-note], [data-open-excal], [data-filter-tag], [data-hist-tag], [data-open-paper], [data-sel-node], [data-sel-proj]')) return;
       const text = (el.textContent || '').trim();
       const bare = text.replace(/^#/, '');
-      if (userStrings.has(text) || userStrings.has(bare)) mark(el);
+      const shortCatalog = bare.length <= 2 && !!lookup(bare);
+      const userSurface = el.closest('[data-open-note], [data-open-excal], [data-filter-tag], [data-hist-tag], [data-rm-note-tag], [data-open-paper], [data-sel-node], [data-sel-proj]');
+      if ((userStrings.has(text) || userStrings.has(bare)) && (!shortCatalog || userSurface)) mark(el);
     };
     scope.querySelectorAll('h1, h2, h3, h4, h5, p, span, div, li, td, strong').forEach((el) => {
       if (el.children.length > 3) return;
@@ -319,7 +342,10 @@
       const bare = trimmed.replace(/^#/, '');
       const userStrings = collectUserStrings();
       const userHit = userStrings.has(trimmed) || userStrings.has(bare);
-      if (userHit && (!isUiChrome(parent) || parent.closest('[data-open-note], [data-open-excal], [data-filter-tag], [data-hist-tag], [data-rm-note-tag], [data-open-paper], [data-sel-node], [data-sel-proj]'))) {
+      const userSurface = parent.closest('[data-open-note], [data-open-excal], [data-filter-tag], [data-hist-tag], [data-rm-note-tag], [data-open-paper], [data-sel-node], [data-sel-proj], [data-sf-user]');
+      const shortCatalog = bare.length <= 2 && !!lookup(bare);
+      // A one- or two-character stored tag must not freeze the same UI label.
+      if (userHit && !(shortCatalog && !userSurface) && (!isUiChrome(parent) || userSurface)) {
         return;
       }
       if (!origText.has(node)) origText.set(node, current);
@@ -350,6 +376,7 @@
   function applyDocument(doc) {
     if (!doc || !doc.documentElement) return;
     applying = true;
+    invalidateUserStrings();
     try {
       doc.documentElement.lang = isEnglish() ? 'en' : 'zh-Hant';
       if (doc.title && (isEnglish() ? hasHan(doc.title) : true)) {
@@ -418,17 +445,23 @@
       const rect = bar.getBoundingClientRect();
       const hidden = !rect.width || !rect.height || hostDoc.defaultView.getComputedStyle(bar).display === 'none';
       wrap.style.position = 'fixed';
-      wrap.style.zIndex = '45';
+      // Stay with the top bar, and below the platform-picker backdrop (z-40).
+      const barZ = parseInt(hostDoc.defaultView.getComputedStyle(bar).zIndex, 10);
+      wrap.style.zIndex = String(Number.isFinite(barZ) ? Math.min(barZ, 30) : 30);
       wrap.style.margin = '0';
       if (hidden) {
         wrap.style.display = 'none';
+        bar.style.marginRight = '';
       } else {
         wrap.style.display = 'inline-flex';
         const height = wrap.offsetHeight || 26;
+        const width = wrap.offsetWidth || 132;
         wrap.style.top = Math.round(rect.top + Math.max(0, (rect.height - height) / 2)) + 'px';
         wrap.style.right = '12px';
         wrap.style.left = 'auto';
-        bar.style.paddingRight = '148px';
+        // Shrink the bar itself so scrolling switcher links end before the control.
+        bar.style.paddingRight = '';
+        bar.style.marginRight = (width + 16) + 'px';
       }
       if (!wrap.dataset.sfPlaced) {
         wrap.dataset.sfPlaced = '1';
@@ -542,6 +575,11 @@
     if (event.key === STORAGE_KEY) {
       lang = readLang();
       applyDocument(document);
+      return;
+    }
+    if (event.key === 'scholarflow_state_v2' || event.key === 'scholarflow_unified_items_v1' || event.key === 'scholarflow_inbox_v1' || event.key === 'scholarflow_quick_inbox_v1' || event.key === 'scholarflow_sketch_v1') {
+      invalidateUserStrings();
+      scheduleApply();
     }
   });
   window.addEventListener('sf-lang-change', () => {
