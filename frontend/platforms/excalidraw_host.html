@@ -132,15 +132,31 @@
       return scene;
     }
 
-    function sceneKey(scene) {
+    function sceneStamp(scene) {
       const elements = scene && Array.isArray(scene.elements) ? scene.elements : [];
-      return elements.filter((el) => el && !el.isDeleted).map((el) => el.id).sort().join("|");
+      return elements.filter((el) => el && !el.isDeleted).map((el) => {
+        return [el.id, el.version || 0, el.versionNonce || 0].join(":");
+      }).sort().join("|");
+    }
+
+    function loadedSceneWasCleared() {
+      if (!api || !lastGoodScene || typeof api.getSceneElementsIncludingDeleted !== "function") return false;
+      const kept = new Set((lastGoodScene.elements || []).filter((el) => el && !el.isDeleted).map((el) => el.id));
+      if (!kept.size) return false;
+      try {
+        return api.getSceneElementsIncludingDeleted().some((el) => el && el.isDeleted && kept.has(el.id));
+      } catch (err) {
+        return false;
+      }
     }
 
     function staleMountOverwrite(elements) {
-      if (!languageSettling || sceneEpoch === mountEpoch || !mountScene) return false;
-      const liveKey = sceneKey({ elements: elements });
-      return liveKey === sceneKey(mountScene) && sceneKey(lastGoodScene) !== sceneKey(mountScene);
+      if (!languageSettling || sceneEpoch === mountEpoch || !mountScene || !lastGoodScene) return false;
+      // Matching ids alone is not a remount. A deletion or clear can return to
+      // an earlier id set. Only the exact mount snapshot, with its versions, counts.
+      if (loadedSceneWasCleared()) return false;
+      const liveStamp = sceneStamp({ elements: elements });
+      return liveStamp === sceneStamp(mountScene) && sceneStamp(lastGoodScene) !== sceneStamp(mountScene);
     }
 
     function reapplyLoadedScene() {
@@ -335,7 +351,9 @@
             try { live = { elements: next.getSceneElements() }; } catch (err) { live = null; }
             // A parent load that landed before this callback is the scene to keep.
             if (sceneEpoch !== mountEpoch && lastGoodScene) {
-              if (!live || sceneKey(live) !== sceneKey(lastGoodScene)) restoreLanguageScene(lastGoodScene);
+              // Put the loaded record back only when the mount snapshot returned.
+              // A stroke, deletion, paste, or clear made after the load stays.
+              if (!live || staleMountOverwrite(live.elements)) restoreLanguageScene(lastGoodScene);
               else confirmLiveScene();
               return;
             }
@@ -386,12 +404,18 @@
           // lastGoodScene already holds that load. Keep watching so a remount
           // still receives the loaded scene instead of dropping it.
           if (sceneEpoch !== epochBefore) {
-            // A loaded record can be replaced later by the mount scene. Put the
-            // loaded record back whenever the live canvas no longer matches it.
+            // Put the loaded record back only when the mount snapshot returned.
+            // New strokes, deletions, pastes, and clears change the live scene
+            // and must stay, even before the next onChange updates lastGoodScene.
             if (api && lastGoodScene) {
               let live = null;
-              try { live = { elements: api.getSceneElements() }; } catch (err) { live = null; }
-              if (!live || sceneKey(live) !== sceneKey(lastGoodScene)) restoreLanguageScene(lastGoodScene);
+              try { live = api.getSceneElements(); } catch (err) { live = null; }
+              if (live && staleMountOverwrite(live)) restoreLanguageScene(lastGoodScene);
+              else if (live && visibleCount({ elements: live }) === 0 && visibleCount(lastGoodScene) > 0 && remountPending() && !loadedSceneWasCleared()) {
+                restoreLanguageScene(lastGoodScene);
+              } else if (live) {
+                try { confirmLiveScene(readSceneFromApi()); } catch (err) {}
+              }
             }
             if (tries < 18) {
               setTimeout(() => settle(tries + 1), 40);
