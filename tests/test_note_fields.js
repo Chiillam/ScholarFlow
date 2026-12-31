@@ -83,6 +83,26 @@ assert(labeled.ok && labeled.topicId === 'top_later', 'disambiguated label resol
 const firstBare = dupFields.resolveProjectInput('共同名稱');
 assert(firstBare.ok && firstBare.topicId === 'top_first', 'bare duplicate name without current id uses the first match');
 
+const caseStorage = makeStorage({
+  scholarflow_state_v2: JSON.stringify({
+    topics: [
+      { id: 'top_upper', name: 'Research', colorVar: '--chart-1', keywords: [], description: '' },
+      { id: 'top_lower', name: 'research', colorVar: '--chart-2', keywords: [], description: '' }
+    ],
+    projects: {
+      top_upper: { topicId: 'top_upper', milestones: [] },
+      top_lower: { topicId: 'top_lower', milestones: [] }
+    }
+  })
+});
+const caseFields = loadFields(caseStorage);
+const exactOther = caseFields.resolveProjectInput('research', { currentTopicId: 'top_upper' });
+assert(exactOther.ok && exactOther.topicId === 'top_lower' && !exactOther.created, 'exact name of another project wins over a case-only match');
+const keepExact = caseFields.resolveProjectInput('Research', { currentTopicId: 'top_upper' });
+assert(keepExact.ok && keepExact.topicId === 'top_upper', 'unchanged exact name keeps the current project');
+const caseOnly = caseFields.resolveProjectInput('RESEARCH', { currentTopicId: 'top_upper' });
+assert(caseOnly.ok && caseOnly.topicId === 'top_upper' && !caseOnly.created, 'case-only text still keeps current when no exact name matches');
+
 const implicitStorage = makeStorage({
   scholarflow_state_v2: JSON.stringify({
     topics: [{ id: 'top_edu', name: '教育測量', colorVar: '--chart-1', keywords: [], description: '' }],

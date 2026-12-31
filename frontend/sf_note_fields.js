@@ -231,8 +231,7 @@
     if (String(text || '').trim() === topic.id) return true;
     const entry = projectFieldLabels(topics).find((item) => item.id === topic.id);
     if (entry && namesEqual(entry.label, text)) return true;
-    if (namesEqual(topic.name, text)) return true;
-    return String(topic.name || '').trim().toLowerCase() === String(text || '').trim().toLowerCase();
+    return namesEqual(topic.name, text);
   }
 
   function persistState(state, store) {
