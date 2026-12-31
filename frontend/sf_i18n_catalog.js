@@ -1148,7 +1148,7 @@ window.SF_I18N_EN = {
   "m 專注分鐘數": "m concentration minutes",
   "· 跨主題共用": "· Sharing across topics",
   "» 展開專案欄": "» Expand project column",
-  "» 展開左側欄": "» Expand left column",
+  "展開左側欄": "Expand left column",
   "— 新論文初稿": "—First draft of a new paper",
   "— 研究資料庫": "— Research database",
   "← 返回上一筆": "← Return to previous item",
