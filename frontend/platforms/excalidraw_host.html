@@ -104,7 +104,7 @@
       const next = scene || (api ? readSceneFromApi(api) : lastGoodScene);
       // A blank replacement must not become the kept scene. A parent load of an
       // empty canvas is explicit and must stick.
-      if (!explicit && languageSettling && visibleCount(next) === 0 && visibleCount(lastGoodScene) > 0 && remountPending()) {
+      if (!explicit && visibleCount(next) === 0 && visibleCount(lastGoodScene) > 0 && remountPending() && !loadedSceneWasCleared()) {
         return lastGoodScene;
       }
       confirmedApi = api;
@@ -128,7 +128,17 @@
       const scene = outgoingScene(editor);
       // A remount can empty the outgoing API before this read. Keep the drawing
       // unless the live editor already recorded an empty scene.
-      if (scene && visibleCount(scene) > 0) lastGoodScene = scene;
+      if (scene && visibleCount(scene) > 0) {
+        // After a parent load, the outgoing editor can still show the scene
+        // from before that load. That snapshot must not replace the kept load.
+        const outgoingStamp = sceneStamp(scene);
+        if (sceneEpoch !== mountEpoch && mountScene && lastGoodScene
+          && outgoingStamp === sceneStamp(mountScene)
+          && outgoingStamp !== sceneStamp(lastGoodScene)) {
+          return scene;
+        }
+        lastGoodScene = scene;
+      }
       return scene;
     }
 
@@ -151,12 +161,24 @@
     }
 
     function staleMountOverwrite(elements) {
-      if (!languageSettling || sceneEpoch === mountEpoch || !mountScene || !lastGoodScene) return false;
+      // A late remount can arrive after the short settle watch. The kept scene
+      // follows the latest intentional load, not the settle timer. The same
+      // editor can also reapply the mount snapshot after that load.
+      if (sceneEpoch === mountEpoch || !mountScene || !lastGoodScene) return false;
       // Matching ids alone is not a remount. A deletion or clear can return to
       // an earlier id set. Only the exact mount snapshot, with its versions, counts.
       if (loadedSceneWasCleared()) return false;
       const liveStamp = sceneStamp({ elements: elements });
       return liveStamp === sceneStamp(mountScene) && sceneStamp(lastGoodScene) !== sceneStamp(mountScene);
+    }
+
+    function remountLostKeptScene(elements) {
+      if (!remountPending() || !lastGoodScene) return false;
+      if (loadedSceneWasCleared()) return false;
+      const liveStamp = sceneStamp({ elements: elements || [] });
+      if (liveStamp === sceneStamp(lastGoodScene)) return false;
+      if (!liveStamp && sceneStamp(lastGoodScene)) return true;
+      return staleMountOverwrite(elements);
     }
 
     function reapplyLoadedScene() {
@@ -183,11 +205,11 @@
       const liveCount = live.filter((el) => el && !el.isDeleted).length;
       // A new API can report an empty scene before the drawing is restored.
       // The same API reporting empty is the live scene, including a user clear.
-      if (languageSettling && liveCount === 0 && visibleCount(lastGoodScene) > 0 && remountPending()) {
+      if (liveCount === 0 && visibleCount(lastGoodScene) > 0 && remountPending() && !loadedSceneWasCleared()) {
         return;
       }
       // A remount can apply the pre-load scene after the parent opened another record.
-      if (staleMountOverwrite(live)) {
+      if (remountLostKeptScene(live) || staleMountOverwrite(live)) {
         reapplyLoadedScene();
         return;
       }
@@ -209,10 +231,10 @@
           files: referencedFiles(elements, api.getFiles ? api.getFiles() : {})
         };
         // Hide only a remount that has not been restored yet. The current API's empty scene sticks.
-        if (languageSettling && visibleCount(scene) === 0 && visibleCount(lastGoodScene) > 0 && remountPending()) {
+        if (visibleCount(scene) === 0 && visibleCount(lastGoodScene) > 0 && remountPending() && !loadedSceneWasCleared()) {
           return lastGoodScene;
         }
-        if (staleMountOverwrite(scene.elements)) {
+        if (remountLostKeptScene(scene.elements) || staleMountOverwrite(scene.elements)) {
           reapplyLoadedScene();
           return lastGoodScene;
         }
@@ -341,7 +363,7 @@
           if (boot) boot.remove();
           // langCode updates in place and keeps this API. A new API is a remount,
           // including when the previous callback was cleared to null.
-          const replaced = !!(previous && next !== previous) || !!(languageSettling && confirmedApi && next !== confirmedApi);
+          const replaced = !!(previous && next !== previous) || !!(confirmedApi && next !== confirmedApi);
           if (replaced) {
             // The outgoing API may already read empty because it is unmounting.
             // A clear is kept only when lastGoodScene was already emptied by the
@@ -349,16 +371,16 @@
             if (previous && previous !== next) snapshotOutgoing(previous);
             let live = null;
             try { live = { elements: next.getSceneElements() }; } catch (err) { live = null; }
-            // A parent load that landed before this callback is the scene to keep.
-            if (sceneEpoch !== mountEpoch && lastGoodScene) {
-              // Put the loaded record back only when the mount snapshot returned.
-              // A stroke, deletion, paste, or clear made after the load stays.
-              if (!live || staleMountOverwrite(live.elements)) restoreLanguageScene(lastGoodScene);
-              else confirmLiveScene();
-              return;
+            // lastGoodScene follows the latest intentional load or edit. A remount
+            // that arrives after the settle watch still restores that scene.
+            if (!live || remountLostKeptScene(live.elements) || staleMountOverwrite(live.elements)) {
+              if (lastGoodScene && (visibleCount(lastGoodScene) > 0 || sceneEpoch !== mountEpoch)) {
+                restoreLanguageScene(lastGoodScene);
+                return;
+              }
             }
             const liveCount = visibleCount(live);
-            if (liveCount === 0 && visibleCount(lastGoodScene) > 0) restoreLanguageScene(lastGoodScene);
+            if (liveCount === 0 && visibleCount(lastGoodScene) > 0 && !loadedSceneWasCleared()) restoreLanguageScene(lastGoodScene);
             else if (liveCount > 0) confirmLiveScene();
             else confirmedApi = next;
             return;
@@ -410,10 +432,8 @@
             if (api && lastGoodScene) {
               let live = null;
               try { live = api.getSceneElements(); } catch (err) { live = null; }
-              if (live && staleMountOverwrite(live)) restoreLanguageScene(lastGoodScene);
-              else if (live && visibleCount({ elements: live }) === 0 && visibleCount(lastGoodScene) > 0 && remountPending() && !loadedSceneWasCleared()) {
-                restoreLanguageScene(lastGoodScene);
-              } else if (live) {
+              if (live && (remountLostKeptScene(live) || staleMountOverwrite(live))) restoreLanguageScene(lastGoodScene);
+              else if (live) {
                 try { confirmLiveScene(readSceneFromApi()); } catch (err) {}
               }
             }
