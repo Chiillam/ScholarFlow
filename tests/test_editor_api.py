@@ -126,3 +126,79 @@ def test_sync_status_omits_secret_values(client: TestClient):
     assert "scholarflow_ai_config_v1" not in body["keys"]
     assert "scholarflow_gist_sync_v1" not in body["keys"]
     assert "scholarflow_state_v2" in body["keys"]
+
+
+def test_item_write_keeps_records_that_fail_normalize(client: TestClient):
+    seed_state(client)
+    leftover = {"id": "raw_keep", "itemType": "note", "extra": "keep-me"}
+    client.put(
+        "/api/store/scholarflow_unified_items_v1",
+        json={"value": [leftover, {"id": "nte_old", "itemType": "note", "title": "舊筆記", "content": "原文"}]},
+    )
+    edited = client.patch(
+        "/api/editor/items/nte_old",
+        headers=auth(client),
+        json={"content": "改過"},
+    )
+    assert edited.status_code == 200
+    stored = client.get("/api/store/scholarflow_unified_items_v1").json()["value"]
+    assert any(item.get("id") == "raw_keep" and item.get("extra") == "keep-me" for item in stored)
+    assert any(item.get("id") == "nte_old" and item.get("content") == "改過" for item in stored)
+
+
+def test_board_canvas_can_receive_tags(client: TestClient):
+    seed_state(client)
+    tagged = client.put(
+        "/api/editor/tags/canvas/brd_keep",
+        headers=auth(client),
+        json={"tags": ["草圖"]},
+    )
+    assert tagged.status_code == 200
+    state = client.get("/api/store/scholarflow_state_v2").json()["value"]
+    assert state["boards"][0]["tags"] == ["草圖"]
+    assert state["boards"][0]["elements"][0]["text"] == "潛在構念 θ"
+
+
+def test_store_put_uses_server_timestamp(client: TestClient):
+    future = 9_999_999_999_999
+    put = client.put(
+        "/api/store/scholarflow_lang_v1",
+        json={"value": "zh-Hant", "updated_at": future},
+    )
+    assert put.status_code == 200
+    assert put.json()["updated_at"] < future
+    changed = client.put("/api/editor/language", headers=auth(client), json={"lang": "en"})
+    assert changed.status_code == 200
+    assert changed.json()["updated_at"] >= put.json()["updated_at"]
+
+
+def test_overlapping_project_writes_keep_both_fields(client: TestClient):
+    import threading
+
+    seed_state(client)
+    errors = []
+
+    def write(field, value):
+        try:
+            res = client.patch(
+                "/api/editor/projects/top_edu",
+                headers=auth(client),
+                json={field: value},
+            )
+            if res.status_code != 200:
+                errors.append(res.text)
+        except Exception as exc:  # noqa: BLE001
+            errors.append(str(exc))
+
+    threads = [
+        threading.Thread(target=write, args=("notes", "並行備註")),
+        threading.Thread(target=write, args=("targetVenue", "並行期刊")),
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert errors == []
+    state = client.get("/api/store/scholarflow_state_v2").json()["value"]
+    assert state["projects"]["top_edu"]["notes"] == "並行備註"
+    assert state["projects"]["top_edu"]["targetVenue"] == "並行期刊"

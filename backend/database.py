@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
 import time
 import uuid
 from contextlib import contextmanager
@@ -10,6 +11,10 @@ from pathlib import Path
 from typing import Any, Dict, Generator, List, Optional
 
 from .config import get_data_dir
+
+# Serializes blob reads and writes so an editor load-modify-save cannot be
+# overwritten by a concurrent store PUT, and the reverse.
+kv_write_lock = threading.RLock()
 
 
 def get_db_path() -> Path:
@@ -181,35 +186,39 @@ def kv_get(key: str) -> Optional[Dict[str, Any]]:
 
 
 def kv_put(key: str, value: Any, updated_at: Optional[int] = None) -> int:
-    ts = updated_at or now_ms()
-    serialized = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
-    with get_conn() as conn:
-        conn.execute(
-            """
-            INSERT INTO kv_store(key, value_json, updated_at)
-            VALUES (?, ?, ?)
-            ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at
-            """,
-            (key, serialized, ts),
-        )
-    return ts
-
-
-def kv_bulk_put(items: Dict[str, Any]) -> int:
+    # Store a server timestamp. A client clock that runs ahead would otherwise
+    # make a later editor write look older, and the open hub would skip it.
     ts = now_ms()
-    with get_conn() as conn:
-        for k, v in items.items():
-            if not isinstance(k, str) or not k.startswith("scholarflow_"):
-                continue
-            serialized = v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)
+    serialized = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+    with kv_write_lock:
+        with get_conn() as conn:
             conn.execute(
                 """
                 INSERT INTO kv_store(key, value_json, updated_at)
                 VALUES (?, ?, ?)
                 ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at
                 """,
-                (k, serialized, ts),
+                (key, serialized, ts),
             )
+    return ts
+
+
+def kv_bulk_put(items: Dict[str, Any]) -> int:
+    ts = now_ms()
+    with kv_write_lock:
+        with get_conn() as conn:
+            for k, v in items.items():
+                if not isinstance(k, str) or not k.startswith("scholarflow_"):
+                    continue
+                serialized = v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)
+                conn.execute(
+                    """
+                    INSERT INTO kv_store(key, value_json, updated_at)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at
+                    """,
+                    (k, serialized, ts),
+                )
     return ts
 
 
@@ -296,17 +305,18 @@ def restore_snapshot(snap_id: str) -> Optional[Dict[str, Any]]:
     store = data.get("store", {})
     if not isinstance(store, dict):
         return None
-    # Create safety snapshot before restoring
-    create_snapshot(label=f"還原前自動備份（即將還原：{r['label']}）", source="pre_restore", write_file=False)
-    ts = now_ms()
-    with get_conn() as conn:
-        conn.execute("DELETE FROM kv_store")
-        for k, v in store.items():
-            serialized = v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)
-            conn.execute(
-                "INSERT INTO kv_store(key, value_json, updated_at) VALUES (?, ?, ?)",
-                (k, serialized, ts),
-            )
+    with kv_write_lock:
+        # Create safety snapshot before restoring
+        create_snapshot(label=f"還原前自動備份（即將還原：{r['label']}）", source="pre_restore", write_file=False)
+        ts = now_ms()
+        with get_conn() as conn:
+            conn.execute("DELETE FROM kv_store")
+            for k, v in store.items():
+                serialized = v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)
+                conn.execute(
+                    "INSERT INTO kv_store(key, value_json, updated_at) VALUES (?, ?, ?)",
+                    (k, serialized, ts),
+                )
     return {"restored_id": snap_id, "label": r["label"], "key_count": len(store), "restored_at": ts}
 
 

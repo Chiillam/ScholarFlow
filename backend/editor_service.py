@@ -12,7 +12,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from fastapi import HTTPException
 
-from .database import create_snapshot, kv_get, kv_put
+from .database import create_snapshot, kv_get, kv_put, kv_write_lock
 
 STATE_KEY = "scholarflow_state_v2"
 ITEMS_KEY = "scholarflow_unified_items_v1"
@@ -109,16 +109,26 @@ def save_state(state: Dict[str, Any], label: str) -> Dict[str, Any]:
     return {"snapshot_id": snap["id"], "updated_at": ts}
 
 
-def load_items() -> List[Dict[str, Any]]:
+def load_items_raw() -> List[Any]:
     raw = _row_value(ITEMS_KEY)
-    items = copy.deepcopy(raw) if isinstance(raw, list) else []
-    return [normalize_item(item) for item in items if isinstance(item, dict) and normalize_item(item)]
+    return copy.deepcopy(raw) if isinstance(raw, list) else []
 
 
-def save_items(items: List[Dict[str, Any]], label: str) -> Dict[str, Any]:
+def load_items() -> List[Dict[str, Any]]:
+    out: List[Dict[str, Any]] = []
+    for item in load_items_raw():
+        if not isinstance(item, dict):
+            continue
+        norm = normalize_item(item)
+        if norm:
+            out.append(norm)
+    return out
+
+
+def save_items(items: List[Any], label: str) -> Dict[str, Any]:
     snap = create_snapshot(label=label, source="editor", write_file=True)
     ts = kv_put(ITEMS_KEY, items)
-    inbox = [item for item in items if item.get("itemType") == "inbox"]
+    inbox = [item for item in items if isinstance(item, dict) and item.get("itemType") == "inbox"]
     kv_put(INBOX_KEY, inbox)
     return {"snapshot_id": snap["id"], "updated_at": ts}
 
@@ -231,17 +241,19 @@ def apply_patch(target: Dict[str, Any], patch: Dict[str, Any], allowed: Tuple[st
 
 
 def mutate_state(label: str, mutator: Callable[[Dict[str, Any]], Any]) -> Tuple[Any, Dict[str, Any]]:
-    state = load_state()
-    result = mutator(state)
-    meta = save_state(state, label)
-    return result, meta
+    with kv_write_lock:
+        state = load_state()
+        result = mutator(state)
+        meta = save_state(state, label)
+        return result, meta
 
 
-def mutate_items(label: str, mutator: Callable[[List[Dict[str, Any]]], Any]) -> Tuple[Any, Dict[str, Any]]:
-    items = load_items()
-    result = mutator(items)
-    meta = save_items(items, label)
-    return result, meta
+def mutate_items(label: str, mutator: Callable[[List[Any]], Any]) -> Tuple[Any, Dict[str, Any]]:
+    with kv_write_lock:
+        items = load_items_raw()
+        result = mutator(items)
+        meta = save_items(items, label)
+        return result, meta
 
 
 def get_language() -> str:
@@ -253,8 +265,9 @@ def get_language() -> str:
 
 def set_language(lang: str) -> Dict[str, Any]:
     value = LANG_EN if str(lang).strip() in {LANG_EN, "en-US"} else LANG_ZH
-    snap = create_snapshot(label=f"AI editor language → {value}", source="editor", write_file=True)
-    ts = kv_put(LANG_KEY, value)
+    with kv_write_lock:
+        snap = create_snapshot(label=f"AI editor language → {value}", source="editor", write_file=True)
+        ts = kv_put(LANG_KEY, value)
     return {"lang": value, "snapshot_id": snap["id"], "updated_at": ts}
 
 
@@ -275,6 +288,8 @@ def list_tags() -> List[Dict[str, Any]]:
             add(para.get("tags"))
     for rec in state["excalidrawRecords"]:
         add(rec.get("tags"))
+    for board in state["boards"]:
+        add(board.get("tags"))
     for event in state["calendarEvents"]:
         add(event.get("tags"))
     for item in load_items():
@@ -324,6 +339,8 @@ def set_record_tags(kind: str, record_id: str, tags: List[str]) -> Dict[str, Any
     if kind in {"note", "todo", "inbox", "item"}:
         def edit(items: List[Dict[str, Any]]) -> Dict[str, Any]:
             for item in items:
+                if not isinstance(item, dict):
+                    continue
                 if item.get("id") == record_id and (kind == "item" or item.get("itemType") == kind):
                     item["tags"] = clean
                     item["updatedAt"] = now_ms()
@@ -355,6 +372,11 @@ def set_record_tags(kind: str, record_id: str, tags: List[str]) -> Dict[str, Any
                     rec["tags"] = clean
                     rec["updatedAt"] = now_ms()
                     return rec
+            for board in state["boards"]:
+                if board.get("id") == record_id:
+                    board["tags"] = clean
+                    board["updatedAt"] = now_ms()
+                    return board
         if kind == "calendar":
             for event in state["calendarEvents"]:
                 if event.get("id") == record_id:

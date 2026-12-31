@@ -453,7 +453,7 @@ def editor_patch_item(item_id: str, payload: ItemPayload) -> Dict[str, Any]:
 
     def edit(items: List[Dict[str, Any]]) -> Dict[str, Any]:
         for idx, item in enumerate(items):
-            if item.get("id") != item_id:
+            if not isinstance(item, dict) or item.get("id") != item_id:
                 continue
             merged = {**item, **patch, "id": item_id, "updatedAt": now_ms()}
             if "tags" in patch:
@@ -472,7 +472,7 @@ def editor_patch_item(item_id: str, payload: ItemPayload) -> Dict[str, Any]:
 @router.delete("/items/{item_id}")
 def editor_delete_item(item_id: str) -> Dict[str, Any]:
     def edit(items: List[Dict[str, Any]]) -> Dict[str, Any]:
-        kept = [item for item in items if item.get("id") != item_id]
+        kept = [item for item in items if not (isinstance(item, dict) and item.get("id") == item_id)]
         if len(kept) == len(items):
             raise HTTPException(status_code=404, detail="找不到項目")
         items[:] = kept

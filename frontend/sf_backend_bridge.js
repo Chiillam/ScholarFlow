@@ -124,7 +124,7 @@
         await apiJson(`/api/store/${encodeURIComponent(key)}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ value: parsed, updated_at: Date.now() }),
+          body: JSON.stringify({ value: parsed }),
           timeoutMs: 10000,
         });
       } catch (_) {}
@@ -793,11 +793,9 @@
     }
   }
 
-  function applyRemoteStore(store, remoteKeys) {
+  function applyRemoteStore(store) {
     const changedKeys = [];
     WATCH_KEYS.forEach((k) => {
-      const remoteTs = Number((remoteKeys && remoteKeys[k]) || 0);
-      if (!remoteTs || remoteTs <= Number(lastAppliedTs[k] || 0)) return;
       if (syncingKeys.has(k)) return;
       if (Date.now() - Number(lastLocalWrite[k] || 0) < 1200) return;
       const row = store[k];
@@ -808,7 +806,7 @@
       try {
         prev = localStorage.getItem(k);
       } catch (_) {}
-      lastAppliedTs[k] = remoteTs;
+      if (row.updated_at) lastAppliedTs[k] = row.updated_at;
       if (prev === str) return;
       if (window.__SF_MEM__) window.__SF_MEM__[k] = str;
       try {
@@ -824,12 +822,11 @@
   async function pollRemoteChanges() {
     if (!connected) return;
     try {
-      const status = await apiJson('/api/sync/status', { timeoutMs: 2500 });
-      const remoteKeys = status.keys || {};
-      const stale = WATCH_KEYS.some((k) => Number(remoteKeys[k] || 0) > Number(lastAppliedTs[k] || 0));
-      if (!stale) return;
+      // Compare stored values. A browser clock that ran ahead can leave an
+      // older server timestamp on a newer editor write, so timestamps alone
+      // cannot decide whether the open hub should pull.
       const res = await apiJson('/api/store', { timeoutMs: 8000 });
-      applyRemoteStore(res.store || {}, remoteKeys);
+      applyRemoteStore(res.store || {});
     } catch (_) {}
   }
 
