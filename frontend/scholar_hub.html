@@ -11682,13 +11682,14 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         const onMove = ev => {
           const dx = ev.clientX - origin.x;
           const dy = ev.clientY - origin.y;
+          const remember = Math.abs(dx) > 1 || Math.abs(dy) > 1;
           if (mode === 'drag') {
             applyStylePanelBox({
               x: startBox.x + dx,
               y: startBox.y + dy,
               w: startBox.w,
               h: hadHeight ? startBox.h : null
-            }, false, true);
+            }, false, remember);
             return;
           }
           let x = startBox.x;
@@ -11697,7 +11698,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
           let h = startBox.h;
           if (dir.indexOf('e') !== -1) w = startBox.w + dx;
           if (dir.indexOf('s') !== -1) h = startBox.h + dy;
-          applyStylePanelBox({ x, y, w, h: lockHeight ? h : null }, false, true);
+          applyStylePanelBox({ x, y, w, h: lockHeight ? h : null }, false, remember);
         };
         const onUp = ev => {
           try { handle.releasePointerCapture(ev.pointerId); } catch {}
@@ -11709,7 +11710,14 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
           const moved = Math.abs(box.x - startBox.x) > 1 || Math.abs(box.y - startBox.y) > 1
             || Math.abs(box.w - startBox.w) > 1 || Math.abs(box.h - startBox.h) > 1;
           if (!moved) {
+            stylePanelPreferred = startPreferred ? { ...startPreferred } : null;
             if (startPreferred) applyStylePanelBox(startPreferred, false, false);
+            else applyStylePanelBox({
+              x: startBox.x,
+              y: startBox.y,
+              w: startBox.w,
+              h: hadHeight ? startBox.h : null
+            }, false, false);
             return;
           }
           applyStylePanelBox({
