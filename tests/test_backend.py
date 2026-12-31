@@ -259,6 +259,7 @@ def test_static_frontend_serving_and_security(client: TestClient):
     assert client.get("/sf_backend_bridge.js").status_code == 200
     assert client.get("/sf_i18n.js").status_code == 200
     assert client.get("/sf_i18n_catalog.js").status_code == 200
+    assert client.get("/sf_notes_md.js").status_code == 200
     assert client.get("/pdf_reader.html").status_code == 200
     assert client.get("/frontend/index.html").status_code == 200
     assert client.get("/frontend/sf_backend_bridge.js").status_code == 200

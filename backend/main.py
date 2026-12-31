@@ -555,6 +555,7 @@ FRONTEND_ROOT_FILES = {
     "sf_backend_bridge.js",
     "sf_i18n.js",
     "sf_i18n_catalog.js",
+    "sf_notes_md.js",
 }
 
 PLATFORM_FILES = {

@@ -55,6 +55,7 @@ ScholarFlow/
 │   ├── index.html              # 統一整合入口（等同 scholar_hub.html）
 │   ├── scholar_hub.html        # 統一主殼（已打包全部 8 大研究平台）
 │   ├── sf_backend_bridge.js    # 前端 ↔ FastAPI 後端橋接與控制中心 UI
+│   ├── sf_notes_md.js          # 筆記 Markdown 編譯、插入圖片／連結與消毒預覽
 │   ├── platform_registry.json  # 平台註冊表設定
 │   └── platforms/              # 8 大獨立研究平台原始碼
 │       ├── project_manager.html
@@ -101,6 +102,9 @@ node scripts/bundle_hub.js
 
 # 執行完整後端測試套件
 pytest -v tests/test_backend.py
+
+# 檢查筆記 Markdown 編譯與消毒
+node tests/test_notes_md.js
 ```
 
 ## 資料安全與隱私
