@@ -7961,10 +7961,13 @@ window.__SF_APPS__ = {
     function oaExtractDoi(value) {
       let text = String(value || '').trim();
       if (!text) return '';
-      text = text.replace(/^doi:\s*/i, '').replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '').replace(/^(?:dx\.)?doi\.org\//i, '').trim();
-      text = text.replace(/[).;]+$/, '');
-      if (text.endsWith(',')) text = text.slice(0, -1);
-      return /^10\.\d{4,9}\/\S+$/i.test(text) ? text : '';
+      text = text.replace(/^(?:doi\s*:?\s+|(?:https?:\/\/)?(?:www\.)?(?:dx\.)?doi\.org\/)/i, '').trim();
+      text = text.replace(/^doi:\s*/i, '').trim();
+      const match = text.match(/^(10\.\d{4,9}\/\S+)/i);
+      if (!match) return '';
+      let candidate = match[1].replace(/[).;]+$/, '');
+      if (candidate.endsWith(',')) candidate = candidate.slice(0, -1);
+      return candidate;
     }
 
     function oaDoiLookupMissing(err) {

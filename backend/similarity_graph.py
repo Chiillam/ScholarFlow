@@ -202,16 +202,22 @@ def parse_doi(value: str) -> str:
     text = (value or "").strip()
     if not text:
         return ""
+    text = re.sub(
+        r"^(?:doi\s*:?\s+|(?:https?://)?(?:www\.)?(?:dx\.)?doi\.org/)",
+        "",
+        text,
+        flags=re.I,
+    ).strip()
+    # Also accept doi:10.… with no space after the colon.
     text = re.sub(r"^doi:\s*", "", text, flags=re.I).strip()
-    text = re.sub(r"^https?://(dx\.)?doi\.org/", "", text, flags=re.I).strip()
-    text = re.sub(r"^(dx\.)?doi\.org/", "", text, flags=re.I).strip()
-    # A title that merely mentions a DOI is not itself a DOI query.
-    candidate = text.rstrip(").;")
+    match = re.match(r"(10\.\d{4,9}/\S+)", text, flags=re.I)
+    if not match:
+        return ""
+    # A title that merely mentions a DOI does not start with the identifier.
+    candidate = match.group(1).rstrip(").;")
     if candidate.endswith(","):
         candidate = candidate[:-1]
-    if re.fullmatch(r"10\.\d{4,9}/\S+", candidate, flags=re.I):
-        return candidate
-    return ""
+    return candidate
 
 
 def _doi_lookup_missing(exc: BaseException) -> bool:

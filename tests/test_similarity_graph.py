@@ -96,8 +96,11 @@ def test_title_search_helpers_match_graphpapers():
     assert parse_arxiv_id("arXiv:1706.03762") == "1706.03762"
     assert parse_arxiv_id("https://arxiv.org/abs/1706.03762") == "1706.03762"
     assert parse_doi("doi:10.48550/arXiv.1706.03762") == "10.48550/arXiv.1706.03762"
+    assert parse_doi("DOI 10.48550/arXiv.1706.03762") == "10.48550/arXiv.1706.03762"
     assert parse_doi("doi.org/10.48550/arXiv.1706.03762") == "10.48550/arXiv.1706.03762"
     assert parse_doi("https://doi.org/10.48550/arXiv.1706.03762") == "10.48550/arXiv.1706.03762"
+    assert parse_doi("https://www.doi.org/10.48550/arXiv.1706.03762") == "10.48550/arXiv.1706.03762"
+    assert parse_doi("10.48550/arXiv.1706.03762 preprint") == "10.48550/arXiv.1706.03762"
     assert parse_doi("10.5675/hywa_2012,4_3") == "10.5675/hywa_2012,4_3"
     assert parse_doi("A note on 10.1038/nature12373 and later work") == ""
 
@@ -162,7 +165,7 @@ def test_prefixed_doi_is_extracted_before_openalex_lookup(monkeypatch):
 
     monkeypatch.setattr("backend.similarity_graph._fetch_json", fake_fetch)
     work_id, _matches = asyncio.run(
-        resolve_seed_id(None, query="doi:10.48550/arXiv.1706.03762", doi="doi:10.48550/arXiv.1706.03762")
+        resolve_seed_id(None, query="DOI 10.48550/arXiv.1706.03762", doi="https://www.doi.org/10.48550/arXiv.1706.03762")
     )
     assert work_id == "W2626778328"
     assert calls == ["https://api.openalex.org/works/https://doi.org/10.48550/arXiv.1706.03762"]
