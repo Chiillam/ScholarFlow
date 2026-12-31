@@ -30821,7 +30821,7 @@ ${ctxBlock}`;
       });
       if (keys.includes('scholarflow_lang_v1') && window.SF_I18N && typeof window.SF_I18N.setLang === 'function') {
         const nextLang = safeGet('scholarflow_lang_v1');
-        window.SF_I18N.setLang(nextLang === 'en' || nextLang === 'en-US' ? 'en' : 'zh-Hant');
+        window.SF_I18N.setLang(nextLang === 'en' || nextLang === 'en-US' ? 'en' : 'zh-Hant', { persist: false });
       }
       try { render(); } catch (_) {}
       if (aiDrawerOpen) {
