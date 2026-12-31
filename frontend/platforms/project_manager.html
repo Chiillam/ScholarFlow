@@ -7,6 +7,7 @@
   <meta name="description" content="專為博士生設計的研究專案管理平台：管理不同研究主題的視覺化路線圖、里程碑進度、對應文獻與寫作段落，並與 ScholarFlow 各平台即時雙向同步。" />
   <script src="../sf_i18n_catalog.js"></script>
   <script src="../sf_i18n.js"></script>
+  <script src="../sf_notes_md.js"></script>
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
   <style>
     * { box-sizing: border-box; }
@@ -526,7 +527,7 @@
             </label>
             <label class="block space-y-1 md:col-span-2">
               <span class="font-semibold">內容</span>
-              <textarea id="pm-note-content" rows="8" class="w-full min-h-[10rem] px-3.5 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-base leading-relaxed">${esc(contentValue)}</textarea>
+              <textarea id="pm-note-content" data-sf-note-editor rows="8" class="w-full min-h-[10rem] px-3.5 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-base leading-relaxed" placeholder="可用 Markdown 撰寫，並插入圖片或連結">${esc(contentValue)}</textarea>
             </label>
             <label class="block space-y-1">
               <span class="font-semibold">筆記類型</span>
@@ -553,8 +554,16 @@
         </section>
       `;
     }
+    function noteMarkdownView(src, emptyText) {
+      if (window.SFNotesMd) return window.SFNotesMd.viewHtml(src, emptyText);
+      return `<div class="whitespace-pre-wrap">${esc(src || emptyText || '（無內容）')}</div>`;
+    }
+    function bindNoteMarkdownEditors(rootEl) {
+      if (window.SFNotesMd) window.SFNotesMd.bindAll(rootEl || document);
+    }
     function bindProjectNotes(topic) {
       restorePmNoteDraft(topic.id);
+      bindNoteMarkdownEditors(document.getElementById('pm-notes-field') || document);
       document.querySelectorAll('[data-pm-note]').forEach(btn => btn.addEventListener('click', () => {
         capturePmNoteDraft();
         ui.pmNoteEditId = btn.getAttribute('data-pm-note');
@@ -4866,7 +4875,7 @@
             <span class="text-[11px] text-[var(--muted-foreground)] mono-num">${item.updatedAt ? `更新於 ${new Date(item.updatedAt).toISOString().slice(0, 10)}` : ''}</span>
           </div>
 
-          <div class="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)] leading-relaxed whitespace-pre-wrap text-[var(--foreground)]">${esc(item.summary || '（無詳細說明）')}</div>
+          <div class="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)] leading-relaxed text-[var(--foreground)]">${noteMarkdownView(item.summary, '（無詳細說明）')}</div>
 
           ${extras.length ? `
             <div class="space-y-1.5">
@@ -4965,7 +4974,7 @@
           </div>
           <div>
             <label class="block font-medium mb-1">詳細內容／說明／關鍵發現</label>
-            <textarea name="summary" rows="4" placeholder="記錄概念定義、操作步驟、套件重點、實驗發現或研究反思…" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] leading-relaxed">${esc(editItem?.summary || '')}</textarea>
+            <textarea name="summary" data-sf-note-editor rows="6" placeholder="可用 Markdown 記錄概念定義、操作步驟、套件重點、實驗發現或研究反思，並插入圖片或連結…" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] leading-relaxed">${esc(editItem?.summary || '')}</textarea>
           </div>
           <div>
             <label class="block font-medium mb-1">來源文獻／網址／備註</label>
@@ -4989,6 +4998,7 @@
       `);
 
       renderExtraRows();
+      bindNoteMarkdownEditors(document.getElementById('kn-item-form') || document);
       document.getElementById('kn-add-extra')?.addEventListener('click', () => {
         draftExtras.push({ key: '', val: '' });
         renderExtraRows();

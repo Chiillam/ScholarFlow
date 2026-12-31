@@ -7,6 +7,7 @@
   <meta name="description" content="管理全部研究筆記：標籤、對應研究專案、筆記類型，以及搜尋與篩選。與研究專案路線圖讀寫同一份筆記。" />
   <script src="../sf_i18n_catalog.js"></script>
   <script src="../sf_i18n.js"></script>
+  <script src="../sf_notes_md.js"></script>
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
   <style>
     * { box-sizing: border-box; }
@@ -109,7 +110,7 @@
         </label>
         <label class="block space-y-1.5">
           <span class="font-semibold">內容</span>
-          <textarea id="note-content" rows="14" class="w-full min-h-[16rem] px-4 py-3.5 rounded-2xl border border-[var(--border)] bg-[var(--background)] text-base leading-relaxed resize-y"></textarea>
+          <textarea id="note-content" data-sf-note-editor rows="14" class="w-full min-h-[16rem] px-4 py-3.5 rounded-2xl border border-[var(--border)] bg-[var(--background)] text-base leading-relaxed resize-y" placeholder="可用 Markdown 撰寫筆記，並插入圖片或連結"></textarea>
         </label>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
           <label class="block space-y-1.5">
@@ -309,12 +310,21 @@
         renderTagPreview();
       }));
     }
+    function bindNoteMarkdown() {
+      const ta = document.getElementById('note-content');
+      if (window.SFNotesMd && ta) window.SFNotesMd.bind(ta);
+    }
+    function refreshNoteMarkdown() {
+      const ta = document.getElementById('note-content');
+      if (window.SFNotesMd && ta) window.SFNotesMd.refresh(ta);
+    }
     function blankForm() {
       ui.activeId = '';
       document.getElementById('note-form-title').textContent = '新增筆記';
       document.getElementById('btn-delete-note').classList.add('hidden');
       document.getElementById('note-title').value = '';
       document.getElementById('note-content').value = '';
+      refreshNoteMarkdown();
       document.getElementById('note-tags').value = '';
       document.getElementById('note-type').value = '研究筆記';
       document.getElementById('note-project').value = ui.project && ui.project !== '__none__' ? ui.project : '';
@@ -330,6 +340,7 @@
       document.getElementById('btn-delete-note').classList.remove('hidden');
       document.getElementById('note-title').value = note.title || '';
       document.getElementById('note-content').value = note.content || note.notes || '';
+      refreshNoteMarkdown();
       document.getElementById('note-tags').value = (note.tags || []).join(', ');
       document.getElementById('note-type').value = noteTypeOf(note);
       document.getElementById('note-project').value = note.topicId || '';
@@ -394,6 +405,7 @@
 
     fillTypeSelects();
     fillProjectSelects();
+    bindNoteMarkdown();
     blankForm();
 
     document.getElementById('btn-new-note').addEventListener('click', blankForm);

@@ -7,6 +7,7 @@
   <meta name="description" content="統一管理與連結所有 ScholarFlow 學術研究、文獻整理、關係圖譜、段落寫作與 AI 味偵測平台，支援平台註冊表動態同步與跨平台資料備份。" />
   <script src="./sf_i18n_catalog.js"></script>
   <script src="./sf_i18n.js"></script>
+  <script src="./sf_notes_md.js"></script>
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
   <style>
     * { box-sizing: border-box; }
@@ -656,7 +657,7 @@ window.__SF_APPS__ = {
             </label>
             <label class="block space-y-1 md:col-span-2">
               <span class="font-semibold">內容</span>
-              <textarea id="pm-note-content" rows="8" class="w-full min-h-[10rem] px-3.5 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-base leading-relaxed">${esc(contentValue)}</textarea>
+              <textarea id="pm-note-content" data-sf-note-editor rows="8" class="w-full min-h-[10rem] px-3.5 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-base leading-relaxed" placeholder="可用 Markdown 撰寫，並插入圖片或連結">${esc(contentValue)}</textarea>
             </label>
             <label class="block space-y-1">
               <span class="font-semibold">筆記類型</span>
@@ -683,8 +684,16 @@ window.__SF_APPS__ = {
         </section>
       `;
     }
+    function noteMarkdownView(src, emptyText) {
+      if (window.SFNotesMd) return window.SFNotesMd.viewHtml(src, emptyText);
+      return `<div class="whitespace-pre-wrap">${esc(src || emptyText || '（無內容）')}</div>`;
+    }
+    function bindNoteMarkdownEditors(rootEl) {
+      if (window.SFNotesMd) window.SFNotesMd.bindAll(rootEl || document);
+    }
     function bindProjectNotes(topic) {
       restorePmNoteDraft(topic.id);
+      bindNoteMarkdownEditors(document.getElementById('pm-notes-field') || document);
       document.querySelectorAll('[data-pm-note]').forEach(btn => btn.addEventListener('click', () => {
         capturePmNoteDraft();
         ui.pmNoteEditId = btn.getAttribute('data-pm-note');
@@ -4996,7 +5005,7 @@ window.__SF_APPS__ = {
             <span class="text-[11px] text-[var(--muted-foreground)] mono-num">${item.updatedAt ? `更新於 ${new Date(item.updatedAt).toISOString().slice(0, 10)}` : ''}</span>
           </div>
 
-          <div class="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)] leading-relaxed whitespace-pre-wrap text-[var(--foreground)]">${esc(item.summary || '（無詳細說明）')}</div>
+          <div class="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)] leading-relaxed text-[var(--foreground)]">${noteMarkdownView(item.summary, '（無詳細說明）')}</div>
 
           ${extras.length ? `
             <div class="space-y-1.5">
@@ -5095,7 +5104,7 @@ window.__SF_APPS__ = {
           </div>
           <div>
             <label class="block font-medium mb-1">詳細內容／說明／關鍵發現</label>
-            <textarea name="summary" rows="4" placeholder="記錄概念定義、操作步驟、套件重點、實驗發現或研究反思…" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] leading-relaxed">${esc(editItem?.summary || '')}</textarea>
+            <textarea name="summary" data-sf-note-editor rows="6" placeholder="可用 Markdown 記錄概念定義、操作步驟、套件重點、實驗發現或研究反思，並插入圖片或連結…" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] leading-relaxed">${esc(editItem?.summary || '')}</textarea>
           </div>
           <div>
             <label class="block font-medium mb-1">來源文獻／網址／備註</label>
@@ -5119,6 +5128,7 @@ window.__SF_APPS__ = {
       `);
 
       renderExtraRows();
+      bindNoteMarkdownEditors(document.getElementById('kn-item-form') || document);
       document.getElementById('kn-add-extra')?.addEventListener('click', () => {
         draftExtras.push({ key: '', val: '' });
         renderExtraRows();
@@ -13844,7 +13854,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
   "notes_studio.html": {
     bodyClass: "bg-[var(--background)] text-[var(--foreground)] h-screen flex flex-col overflow-hidden",
     styles: "\n    * { box-sizing: border-box; }\n    html, body { margin: 0; padding: 0; height: 100%; }\n    body {\n      font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang TC\", \"Noto Sans TC\", \"Microsoft JhengHei\", sans-serif;\n      font-size: 14px;\n      line-height: 1.55;\n      -webkit-font-smoothing: antialiased;\n    }\n    .mono-num { font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }\n    .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }\n    .scrollbar-thin::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }\n    textarea:focus, input:focus, select:focus { outline: none; border-color: var(--primary); }\n  ",
-    bodyHtml: "<header class=\"shrink-0 z-30 bg-[var(--card)] border-b border-[var(--border)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs\">\n    <div class=\"min-w-0\">\n      <h1 class=\"font-bold text-sm\">研究筆記台<\/h1>\n      <p class=\"text-[11px] text-[var(--muted-foreground)]\">管理全部筆記。標籤、對應專案與筆記類型會同步到研究專案路線圖。<\/p>\n    <\/div>\n    <button id=\"btn-new-note\" type=\"button\" class=\"px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium\">+ 新增筆記<\/button>\n  <\/header>\n\n  <div class=\"flex-1 min-h-0 flex\">\n    <aside class=\"w-72 shrink-0 border-r border-[var(--border)] bg-[var(--sidebar)] flex flex-col\">\n      <div class=\"p-3 space-y-2 border-b border-[var(--border)] text-xs\">\n        <input id=\"note-search\" type=\"search\" placeholder=\"搜尋標題、內容、標籤或專案\" class=\"w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]\" />\n        <select id=\"note-project-filter\" class=\"w-full px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]\">\n          <option value=\"\">全部專案<\/option>\n        <\/select>\n        <select id=\"note-type-filter\" class=\"w-full px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]\">\n          <option value=\"\">全部類型<\/option>\n        <\/select>\n        <div id=\"note-tag-filters\" class=\"flex flex-wrap gap-1\"><\/div>\n      <\/div>\n      <div id=\"note-list\" class=\"flex-1 overflow-y-auto scrollbar-thin p-2.5 space-y-1.5 text-xs\"><\/div>\n    <\/aside>\n\n    <main class=\"flex-1 min-w-0 overflow-y-auto scrollbar-thin p-4 md:p-6\">\n      <form id=\"note-form\" class=\"max-w-3xl mx-auto p-5 rounded-2xl border border-[var(--border)] bg-[var(--card)] space-y-4 text-sm\">\n        <div class=\"flex items-center justify-between gap-2\">\n          <h2 id=\"note-form-title\" class=\"font-bold text-base\">新增筆記<\/h2>\n          <button id=\"btn-delete-note\" type=\"button\" class=\"hidden px-2.5 py-1 rounded-lg border border-[var(--destructive)]/40 text-[var(--destructive)]\">刪除<\/button>\n        <\/div>\n        <label class=\"block space-y-1.5\">\n          <span class=\"font-semibold\">標題<\/span>\n          <input id=\"note-title\" type=\"text\" class=\"w-full px-3.5 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-base\" />\n        <\/label>\n        <label class=\"block space-y-1.5\">\n          <span class=\"font-semibold\">內容<\/span>\n          <textarea id=\"note-content\" rows=\"14\" class=\"w-full min-h-[16rem] px-4 py-3.5 rounded-2xl border border-[var(--border)] bg-[var(--background)] text-base leading-relaxed resize-y\"><\/textarea>\n        <\/label>\n        <div class=\"grid grid-cols-1 md:grid-cols-2 gap-3\">\n          <label class=\"block space-y-1.5\">\n            <span class=\"font-semibold\">筆記類型<\/span>\n            <select id=\"note-type\" class=\"w-full px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-sm\"><\/select>\n          <\/label>\n          <label class=\"block space-y-1.5\">\n            <span class=\"font-semibold\">對應研究專案<\/span>\n            <select id=\"note-project\" class=\"w-full px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-sm\"><\/select>\n          <\/label>\n        <\/div>\n        <label class=\"block space-y-1.5\">\n          <span class=\"font-semibold\">標籤<\/span>\n          <input id=\"note-tags\" type=\"text\" placeholder=\"以逗號分隔，例：方法, 組會\" class=\"w-full px-3.5 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-sm\" />\n        <\/label>\n        <div id=\"note-tag-preview\" class=\"flex flex-wrap gap-1.5\"><\/div>\n        <div class=\"flex justify-end gap-2 pt-1\">\n          <button id=\"btn-reset-note\" type=\"button\" class=\"px-3.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--content)]\">清空<\/button>\n          <button type=\"submit\" class=\"px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-medium\">保存筆記<\/button>\n        <\/div>\n      <\/form>\n    <\/main>\n  <\/div>\n\n  <div id=\"toast-root\" class=\"fixed bottom-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none\"><\/div>",
+    bodyHtml: "<header class=\"shrink-0 z-30 bg-[var(--card)] border-b border-[var(--border)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs\">\n    <div class=\"min-w-0\">\n      <h1 class=\"font-bold text-sm\">研究筆記台<\/h1>\n      <p class=\"text-[11px] text-[var(--muted-foreground)]\">管理全部筆記。標籤、對應專案與筆記類型會同步到研究專案路線圖。<\/p>\n    <\/div>\n    <button id=\"btn-new-note\" type=\"button\" class=\"px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium\">+ 新增筆記<\/button>\n  <\/header>\n\n  <div class=\"flex-1 min-h-0 flex\">\n    <aside class=\"w-72 shrink-0 border-r border-[var(--border)] bg-[var(--sidebar)] flex flex-col\">\n      <div class=\"p-3 space-y-2 border-b border-[var(--border)] text-xs\">\n        <input id=\"note-search\" type=\"search\" placeholder=\"搜尋標題、內容、標籤或專案\" class=\"w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]\" />\n        <select id=\"note-project-filter\" class=\"w-full px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]\">\n          <option value=\"\">全部專案<\/option>\n        <\/select>\n        <select id=\"note-type-filter\" class=\"w-full px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]\">\n          <option value=\"\">全部類型<\/option>\n        <\/select>\n        <div id=\"note-tag-filters\" class=\"flex flex-wrap gap-1\"><\/div>\n      <\/div>\n      <div id=\"note-list\" class=\"flex-1 overflow-y-auto scrollbar-thin p-2.5 space-y-1.5 text-xs\"><\/div>\n    <\/aside>\n\n    <main class=\"flex-1 min-w-0 overflow-y-auto scrollbar-thin p-4 md:p-6\">\n      <form id=\"note-form\" class=\"max-w-3xl mx-auto p-5 rounded-2xl border border-[var(--border)] bg-[var(--card)] space-y-4 text-sm\">\n        <div class=\"flex items-center justify-between gap-2\">\n          <h2 id=\"note-form-title\" class=\"font-bold text-base\">新增筆記<\/h2>\n          <button id=\"btn-delete-note\" type=\"button\" class=\"hidden px-2.5 py-1 rounded-lg border border-[var(--destructive)]/40 text-[var(--destructive)]\">刪除<\/button>\n        <\/div>\n        <label class=\"block space-y-1.5\">\n          <span class=\"font-semibold\">標題<\/span>\n          <input id=\"note-title\" type=\"text\" class=\"w-full px-3.5 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-base\" />\n        <\/label>\n        <label class=\"block space-y-1.5\">\n          <span class=\"font-semibold\">內容<\/span>\n          <textarea id=\"note-content\" data-sf-note-editor rows=\"14\" class=\"w-full min-h-[16rem] px-4 py-3.5 rounded-2xl border border-[var(--border)] bg-[var(--background)] text-base leading-relaxed resize-y\" placeholder=\"可用 Markdown 撰寫筆記，並插入圖片或連結\"><\/textarea>\n        <\/label>\n        <div class=\"grid grid-cols-1 md:grid-cols-2 gap-3\">\n          <label class=\"block space-y-1.5\">\n            <span class=\"font-semibold\">筆記類型<\/span>\n            <select id=\"note-type\" class=\"w-full px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-sm\"><\/select>\n          <\/label>\n          <label class=\"block space-y-1.5\">\n            <span class=\"font-semibold\">對應研究專案<\/span>\n            <select id=\"note-project\" class=\"w-full px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-sm\"><\/select>\n          <\/label>\n        <\/div>\n        <label class=\"block space-y-1.5\">\n          <span class=\"font-semibold\">標籤<\/span>\n          <input id=\"note-tags\" type=\"text\" placeholder=\"以逗號分隔，例：方法, 組會\" class=\"w-full px-3.5 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-sm\" />\n        <\/label>\n        <div id=\"note-tag-preview\" class=\"flex flex-wrap gap-1.5\"><\/div>\n        <div class=\"flex justify-end gap-2 pt-1\">\n          <button id=\"btn-reset-note\" type=\"button\" class=\"px-3.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--content)]\">清空<\/button>\n          <button type=\"submit\" class=\"px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-medium\">保存筆記<\/button>\n        <\/div>\n      <\/form>\n    <\/main>\n  <\/div>\n\n  <div id=\"toast-root\" class=\"fixed bottom-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none\"><\/div>",
     mount: function(window, document, localStorage, self, globalThis) {
 
   (function () {
@@ -13978,12 +13988,21 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         renderTagPreview();
       }));
     }
+    function bindNoteMarkdown() {
+      const ta = document.getElementById('note-content');
+      if (window.SFNotesMd && ta) window.SFNotesMd.bind(ta);
+    }
+    function refreshNoteMarkdown() {
+      const ta = document.getElementById('note-content');
+      if (window.SFNotesMd && ta) window.SFNotesMd.refresh(ta);
+    }
     function blankForm() {
       ui.activeId = '';
       document.getElementById('note-form-title').textContent = '新增筆記';
       document.getElementById('btn-delete-note').classList.add('hidden');
       document.getElementById('note-title').value = '';
       document.getElementById('note-content').value = '';
+      refreshNoteMarkdown();
       document.getElementById('note-tags').value = '';
       document.getElementById('note-type').value = '研究筆記';
       document.getElementById('note-project').value = ui.project && ui.project !== '__none__' ? ui.project : '';
@@ -13999,6 +14018,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       document.getElementById('btn-delete-note').classList.remove('hidden');
       document.getElementById('note-title').value = note.title || '';
       document.getElementById('note-content').value = note.content || note.notes || '';
+      refreshNoteMarkdown();
       document.getElementById('note-tags').value = (note.tags || []).join(', ');
       document.getElementById('note-type').value = noteTypeOf(note);
       document.getElementById('note-project').value = note.topicId || '';
@@ -14063,6 +14083,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
 
     fillTypeSelects();
     fillProjectSelects();
+    bindNoteMarkdown();
     blankForm();
 
     document.getElementById('btn-new-note').addEventListener('click', blankForm);
@@ -25007,7 +25028,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
                 </select>
                 <span class="text-[11px] text-[var(--muted-foreground)]">Enter 換行，Ctrl/Cmd + Enter 保存</span>
               </div>
-              <textarea id="qc-input" rows="9" required placeholder="輸入較長的靈感、DOI、待辦或筆記（支援 [[雙向連結]] 與日期如 2027-02-15）…" class="w-full min-h-[13rem] px-4 py-3.5 rounded-2xl border border-[var(--primary)] bg-[var(--content)] text-base leading-relaxed resize-y"></textarea>
+              <textarea id="qc-input" data-sf-note-editor rows="9" required placeholder="輸入較長的靈感、DOI、待辦或筆記（支援 Markdown、圖片、連結、[[雙向連結]] 與日期如 2027-02-15）…" class="w-full min-h-[13rem] px-4 py-3.5 rounded-2xl border border-[var(--primary)] bg-[var(--content)] text-base leading-relaxed resize-y"></textarea>
               <label class="block space-y-1.5">
                 <span class="font-semibold text-xs">標籤</span>
                 <input id="qc-tags" type="text" placeholder="以逗號分隔，例：方法, 組會" class="w-full px-4 py-3 rounded-xl border border-[var(--border)] bg-[var(--content)] text-sm" />
@@ -25081,6 +25102,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         };
         document.getElementById('qc-tags')?.addEventListener('input', renderQcTagPreview);
         renderQcTagPreview();
+        if (window.SFNotesMd) window.SFNotesMd.bind(document.getElementById('qc-input'));
         document.getElementById('qc-input')?.addEventListener('keydown', e => {
           if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
             e.preventDefault();
@@ -25512,7 +25534,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
                     </select>
                     <button type="submit" class="ml-auto px-3.5 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold shrink-0">新增</button>
                   </div>
-                  <textarea id="fi-add-input" rows="4" required placeholder="+ 快速新增多行筆記、待辦或收件匣…" class="w-full min-h-[6.5rem] px-3 py-2.5 rounded-xl border border-[var(--primary)]/50 bg-[var(--content)] text-sm leading-relaxed resize-y"></textarea>
+                  <textarea id="fi-add-input" data-sf-note-editor rows="4" required placeholder="+ 快速新增多行筆記、待辦或收件匣（可用 Markdown）…" class="w-full min-h-[6.5rem] px-3 py-2.5 rounded-xl border border-[var(--primary)]/50 bg-[var(--content)] text-sm leading-relaxed resize-y"></textarea>
                   <input id="fi-add-tags" type="text" placeholder="標籤，以逗號分隔" class="w-full px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--content)] text-sm" />
                 </form>
                 <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-[var(--muted-foreground)]">
@@ -25604,7 +25626,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
                         <span class="font-bold text-[11px] text-[var(--muted-foreground)]">詳細內容（支援 <code>[[項目名稱]]</code> 雙向連結）</span>
                         <span class="text-[10px] text-[var(--muted-foreground)] mono-num">更新 ${new Date(activeItem.updatedAt || activeItem.createdAt).toLocaleString('zh-TW', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
                       </div>
-                      <textarea id="fi-ed-notes" rows="10" placeholder="撰寫筆記內容、實驗假設、待辦細節或輸入 [[關聯項目名稱]] 建立雙向連結…" class="w-full min-h-[12rem] px-3.5 py-3 rounded-xl border border-[var(--border)] bg-[var(--content)] text-base leading-relaxed resize-y">${esc(activeItem.content || '')}</textarea>
+                      <textarea id="fi-ed-notes" data-sf-note-editor rows="10" placeholder="撰寫筆記內容、實驗假設、待辦細節或輸入 [[關聯項目名稱]] 建立雙向連結。可用 Markdown 並插入圖片或連結…" class="w-full min-h-[12rem] px-3.5 py-3 rounded-xl border border-[var(--border)] bg-[var(--content)] text-base leading-relaxed resize-y">${esc(activeItem.content || '')}</textarea>
                       ${wikiTokens.length ? `
                         <div class="flex flex-wrap items-center gap-1.5 pt-1 text-[11px]">
                           <span class="text-[var(--muted-foreground)]">內文 <code>[[連結]]</code>：</span>
@@ -25876,6 +25898,8 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
             selectItemWithHistory(row.getAttribute('data-fi-row'));
           });
         });
+
+        if (window.SFNotesMd) window.SFNotesMd.bindAll(panel);
 
         // Bind right editor & bidirectional linking
         if (activeItem) {
