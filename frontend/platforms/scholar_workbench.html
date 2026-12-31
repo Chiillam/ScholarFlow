@@ -2382,12 +2382,15 @@
       let seedId = oaBare(opts.openalexId || '');
       if (!/^W\d+$/i.test(seedId) && /^W\d+$/i.test(q)) seedId = q;
       if (!/^W\d+$/i.test(seedId)) {
-        const doiMatch = String(opts.doi || q).match(/(?:https?:\/\/(?:dx\.)?doi\.org\/)?(10\.\d{4,9}\/\S+)/i);
-        if (doiMatch) {
+        const doiId = oaExtractDoi(opts.doi) || oaExtractDoi(q);
+        if (doiId) {
           try {
-            const work = oaNormalizeWork(await oaFetchJson(`${OA_API}/works/https://doi.org/${doiMatch[1].replace(/[).,;]+$/, '')}?select=${OA_SELECT_SEED}`));
+            const work = oaNormalizeWork(await oaFetchJson(`${OA_API}/works/https://doi.org/${doiId}?select=${OA_SELECT_SEED}`));
             if (work.id) seedId = work.id;
-          } catch (_) {}
+          } catch (err) {
+            const msg = String(err && err.message || err);
+            if (!/OpenAlex HTTP 40[04]|OpenAlex HTTP 410/.test(msg)) throw err;
+          }
         }
       }
       if (!/^W\d+$/i.test(seedId)) {
@@ -2399,7 +2402,7 @@
         }
       }
       if (!/^W\d+$/i.test(seedId)) {
-        const searchQ = (opts.title && !oaLooksLikeDoi(opts.title) ? opts.title : '') || (!oaLooksLikeDoi(q) ? q : '') || opts.title || q;
+        const searchQ = (opts.title && !oaExtractDoi(opts.title) ? opts.title : '') || (!oaExtractDoi(q) ? q : '') || opts.title || q;
         const data = await oaFetchJson(`${OA_API}/works?filter=title_and_abstract.search:${encodeURIComponent(searchQ)}&per-page=25&select=id,display_name,publication_year,cited_by_count,authorships,doi`);
         const qWords = oaSearchWords(searchQ);
         const ranked = (data.results || []).map((w, i) => ({ w, i, cov: oaTitleCoverage(qWords, w.display_name) })).sort((a, b) => b.cov - a.cov || a.i - b.i);
@@ -2475,8 +2478,12 @@
       return buildSimilarityGraphInBrowser(payload);
     }
 
-    function oaLooksLikeDoi(value) {
-      return /(?:https?:\/\/(?:dx\.)?doi\.org\/)?10\.\d{4,9}\//i.test(String(value || '').trim());
+    function oaExtractDoi(value) {
+      let text = String(value || '').trim();
+      if (!text) return '';
+      text = text.replace(/^doi:\s*/i, '').replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '').replace(/^(?:dx\.)?doi\.org\//i, '');
+      const match = text.match(/(10\.\d{4,9}\/\S+)/i);
+      return match ? match[1].replace(/[).,;]+$/, '') : '';
     }
 
     function graphPapersLicenseHref() {
@@ -2493,7 +2500,7 @@
       graphUI.view = 'openalex';
       graphUI.oaPaperId = p.id;
       graphUI.oaOpenAlexId = '';
-      graphUI.oaDoi = doi;
+      graphUI.oaDoi = oaExtractDoi(doi) || doi;
       graphUI.oaTitle = title;
       graphUI.oaQuery = doi || title;
       graphUI.oaGraph = null;
@@ -2517,8 +2524,8 @@
       graphUI.oaStatus = 'loading';
       graphUI.oaError = '';
       if (activeTab === 'graph') renderGraph();
-      const doi = (graphUI.oaDoi || '').trim() || (oaLooksLikeDoi(q) ? q : '');
-      const title = (graphUI.oaTitle || '').trim() || (oaLooksLikeDoi(q) ? '' : q);
+      const doi = oaExtractDoi(graphUI.oaDoi) || oaExtractDoi(q);
+      const title = (graphUI.oaTitle || '').trim() || (doi ? '' : q);
       try {
         const data = await fetchSimilarityGraph({ q, openalexId, doi, title });
         if (seq !== graphUI.oaLoadSeq) return;
@@ -2765,8 +2772,8 @@
       document.getElementById('oa-build').addEventListener('click', () => {
         graphUI.oaQuery = document.getElementById('oa-q').value.trim();
         graphUI.oaOpenAlexId = /^W\d+$/i.test(graphUI.oaQuery) ? graphUI.oaQuery : '';
-        graphUI.oaDoi = oaLooksLikeDoi(graphUI.oaQuery) ? graphUI.oaQuery : '';
-        graphUI.oaTitle = oaLooksLikeDoi(graphUI.oaQuery) ? '' : graphUI.oaQuery;
+        graphUI.oaDoi = oaExtractDoi(graphUI.oaQuery);
+        graphUI.oaTitle = graphUI.oaDoi ? '' : graphUI.oaQuery;
         graphUI.oaPaperId = '';
         loadOpenAlexSimilarityGraph();
       });
@@ -4367,8 +4374,8 @@
         graphUI.view = 'openalex';
         if (seedQ) {
           graphUI.oaQuery = seedQ;
-          graphUI.oaDoi = oaLooksLikeDoi(seedQ) ? seedQ : '';
-          graphUI.oaTitle = oaLooksLikeDoi(seedQ) ? '' : seedQ;
+          graphUI.oaDoi = oaExtractDoi(seedQ);
+          graphUI.oaTitle = graphUI.oaDoi ? '' : seedQ;
         }
       }
       const knownTab = t && ['overview', 'library', 'graph', 'matrix', 'writing', 'search'].includes(t);

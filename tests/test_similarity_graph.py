@@ -15,7 +15,9 @@ from backend.similarity_graph import (
     co_citation,
     compute_graph,
     edge_evidence,
+    SELECT_SEED,
     parse_arxiv_id,
+    parse_doi,
     resolve_seed_id,
     sim_scorer,
     title_coverage,
@@ -93,6 +95,9 @@ def test_title_search_helpers_match_graphpapers():
     assert title_coverage(words, "Attention Is All You Need") == 1.0
     assert parse_arxiv_id("arXiv:1706.03762") == "1706.03762"
     assert parse_arxiv_id("https://arxiv.org/abs/1706.03762") == "1706.03762"
+    assert parse_doi("doi:10.48550/arXiv.1706.03762") == "10.48550/arXiv.1706.03762"
+    assert parse_doi("doi.org/10.48550/arXiv.1706.03762") == "10.48550/arXiv.1706.03762"
+    assert parse_doi("https://doi.org/10.48550/arXiv.1706.03762") == "10.48550/arXiv.1706.03762"
 
 
 def test_select_work_includes_abstract_for_neighbour_nodes():
@@ -138,3 +143,49 @@ def test_failed_doi_falls_back_to_title_search(monkeypatch):
         (params.get("filter") or "") == "title_and_abstract.search:Attention Is All You Need"
         for _, params in calls
     )
+
+
+def test_prefixed_doi_is_extracted_before_openalex_lookup(monkeypatch):
+    import asyncio
+
+    calls = []
+
+    async def fake_fetch(_client, url, params=None):
+        calls.append(url)
+        if url.endswith("/works/https://doi.org/10.48550/arXiv.1706.03762"):
+            return {"id": "https://openalex.org/W2626778328", "display_name": "Attention Is All You Need"}
+        raise AssertionError(url)
+
+    monkeypatch.setattr("backend.similarity_graph._fetch_json", fake_fetch)
+    work_id, _matches = asyncio.run(
+        resolve_seed_id(None, query="doi:10.48550/arXiv.1706.03762", doi="doi:10.48550/arXiv.1706.03762")
+    )
+    assert work_id == "W2626778328"
+    assert calls == ["https://api.openalex.org/works/https://doi.org/10.48550/arXiv.1706.03762"]
+
+
+def test_transient_doi_lookup_error_does_not_fall_back_to_title(monkeypatch):
+    import asyncio
+
+    calls = []
+
+    async def fake_fetch(_client, url, params=None):
+        calls.append((url, params or {}))
+        if "doi.org" in url:
+            raise RuntimeError("OpenAlex HTTP 503")
+        raise AssertionError((url, params))
+
+    monkeypatch.setattr("backend.similarity_graph._fetch_json", fake_fetch)
+    try:
+        asyncio.run(
+            resolve_seed_id(
+                None,
+                query="10.48550/arXiv.1706.03762",
+                doi="10.48550/arXiv.1706.03762",
+                title="Attention Is All You Need",
+            )
+        )
+        raise AssertionError("expected DOI lookup failure to propagate")
+    except RuntimeError as exc:
+        assert "HTTP 503" in str(exc)
+    assert calls == [("https://api.openalex.org/works/https://doi.org/10.48550/arXiv.1706.03762", {"select": SELECT_SEED})]

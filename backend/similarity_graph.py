@@ -197,6 +197,24 @@ def title_coverage(q_words: Sequence[str], title: str) -> float:
     return sum(1 for w in q_words if w in in_title) / len(q_words)
 
 
+def parse_doi(value: str) -> str:
+    text = (value or "").strip()
+    if not text:
+        return ""
+    text = re.sub(r"^doi:\s*", "", text, flags=re.I)
+    text = re.sub(r"^https?://(dx\.)?doi\.org/", "", text, flags=re.I)
+    text = re.sub(r"^(dx\.)?doi\.org/", "", text, flags=re.I)
+    match = re.search(r"(10\.\d{4,9}/\S+)", text, flags=re.I)
+    if not match:
+        return ""
+    return match.group(1).rstrip(").,;")
+
+
+def _doi_lookup_missing(exc: BaseException) -> bool:
+    message = str(exc)
+    return "HTTP 404" in message or "HTTP 400" in message or "HTTP 410" in message
+
+
 def parse_arxiv_id(query: str) -> Optional[str]:
     text = (query or "").strip()
     match = re.search(
@@ -334,7 +352,6 @@ async def resolve_seed_id(
 ) -> Tuple[str, List[Dict[str, Any]]]:
     q = (query or "").strip()
     oid = bare(openalex_id)
-    clean_doi = re.sub(r"^https?://(dx\.)?doi\.org/", "", (doi or "").strip(), flags=re.I)
     clean_title = (title or "").strip()
     matches: List[Dict[str, Any]] = []
 
@@ -343,20 +360,19 @@ async def resolve_seed_id(
     if q and re.fullmatch(r"W\d+", q, flags=re.I):
         return "W" + q[1:], matches
 
-    doi_candidate = clean_doi
-    if not doi_candidate and q:
-        m = re.search(r"(?:https?://(?:dx\.)?doi\.org/)?(10\.\d{4,9}/\S+)", q, flags=re.I)
-        if m:
-            doi_candidate = m.group(1).rstrip(").,;")
+    doi_candidate = parse_doi(doi) or parse_doi(q)
     if doi_candidate:
         try:
             data = await _fetch_json(client, f"{API}/works/https://doi.org/{doi_candidate}", {"select": SELECT_SEED})
             work = normalize_work(data)
             if work.get("id"):
                 return work["id"], [work]
-        except Exception:
-            # Missing or invalid DOI should not skip arXiv / title search.
-            pass
+        except Exception as exc:
+            # Only a missing or invalid DOI should fall through. Timeouts, 429s,
+            # and 5xx must not resolve a different paper from the title.
+            if not _doi_lookup_missing(exc):
+                raise
+
 
     arxiv = parse_arxiv_id(q) or parse_arxiv_id(clean_title)
     if arxiv:
@@ -374,10 +390,8 @@ async def resolve_seed_id(
             return results[0]["id"], results
 
     def _same_doi(text: str) -> bool:
-        if not text or not doi_candidate:
-            return False
-        cleaned = re.sub(r"^https?://(dx\.)?doi\.org/", "", text.strip(), flags=re.I).rstrip(").,;")
-        return cleaned.lower() == doi_candidate.lower()
+        found = parse_doi(text)
+        return bool(found and doi_candidate and found.lower() == doi_candidate.lower())
 
     search_q = ""
     if clean_title and not _same_doi(clean_title):
