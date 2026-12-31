@@ -553,6 +553,8 @@ FRONTEND_ROOT_FILES = {
     "scholar_hub.html",
     "platform_registry.json",
     "sf_backend_bridge.js",
+    "sf_i18n.js",
+    "sf_i18n_catalog.js",
 }
 
 PLATFORM_FILES = {
