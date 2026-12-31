@@ -41,6 +41,22 @@
     let theme = "light";
     let React = null;
     let Excalidraw = null;
+    let renderedLang = null;
+    let langRenderGen = 0;
+    let lastGoodScene = null;
+    let apiSerial = 0;
+    let languageSettling = false;
+    let sceneEpoch = 0;
+    let applyingRestore = false;
+    // API that last held the scene we intend to keep. A different API that
+    // comes up empty is a remount. The same API going empty is the live scene.
+    let confirmedApi = null;
+    // Excalidraw calls excalidrawAPI(null) on unmount, before the replacement mounts.
+    let outgoingApi = null;
+    // Scene handed to the current mount. A later parent load must win if
+    // Excalidraw applies this scene again after that load.
+    let mountScene = null;
+    let mountEpoch = 0;
 
     function compactAppState(appState) {
       const src = appState || {};
@@ -60,17 +76,172 @@
       return out;
     }
 
-    function readScene() {
-      if (!api) return null;
-      const elements = api.getSceneElements();
+    function readSceneFromApi(source) {
+      const editor = source || api;
+      if (!editor) return lastGoodScene;
+      const elements = editor.getSceneElements();
       return {
         type: "excalidraw",
         version: 2,
         source: "ScholarFlow",
         elements,
-        appState: compactAppState(api.getAppState()),
-        files: referencedFiles(elements, api.getFiles ? api.getFiles() : {})
+        appState: compactAppState(editor.getAppState()),
+        files: referencedFiles(elements, editor.getFiles ? editor.getFiles() : {})
       };
+    }
+
+    function visibleCount(scene) {
+      const elements = scene && Array.isArray(scene.elements) ? scene.elements : [];
+      return elements.filter((el) => el && !el.isDeleted).length;
+    }
+
+    function rememberScene(scene) {
+      if (scene) lastGoodScene = scene;
+      return scene;
+    }
+
+    function confirmLiveScene(scene, explicit) {
+      const next = scene || (api ? readSceneFromApi(api) : lastGoodScene);
+      // A blank replacement must not become the kept scene. A parent load of an
+      // empty canvas is explicit and must stick.
+      if (!explicit && visibleCount(next) === 0 && visibleCount(lastGoodScene) > 0 && remountPending() && !loadedSceneWasCleared()) {
+        return lastGoodScene;
+      }
+      confirmedApi = api;
+      return rememberScene(next);
+    }
+
+    function remountPending() {
+      return !!(confirmedApi && (!api || api !== confirmedApi));
+    }
+
+    function outgoingScene(previous) {
+      if (!previous) return null;
+      try {
+        return readSceneFromApi(previous);
+      } catch (err) {
+        return null;
+      }
+    }
+
+    function snapshotOutgoing(editor) {
+      const scene = outgoingScene(editor);
+      // A remount can empty the outgoing API before this read. Keep the drawing
+      // unless the live editor already recorded an empty scene.
+      if (scene && visibleCount(scene) > 0) {
+        // After a parent load, the outgoing editor can still show the scene
+        // from before that load. That snapshot must not replace the kept load.
+        const outgoingStamp = sceneStamp(scene);
+        if (sceneEpoch !== mountEpoch && mountScene && lastGoodScene
+          && outgoingStamp === sceneStamp(mountScene)
+          && outgoingStamp !== sceneStamp(lastGoodScene)) {
+          return scene;
+        }
+        lastGoodScene = scene;
+      }
+      return scene;
+    }
+
+    function sceneStamp(scene) {
+      const elements = scene && Array.isArray(scene.elements) ? scene.elements : [];
+      return elements.filter((el) => el && !el.isDeleted).map((el) => {
+        return [el.id, el.version || 0, el.versionNonce || 0].join(":");
+      }).sort().join("|");
+    }
+
+    function loadedSceneWasCleared() {
+      if (!api || !lastGoodScene || typeof api.getSceneElementsIncludingDeleted !== "function") return false;
+      const kept = new Set((lastGoodScene.elements || []).filter((el) => el && !el.isDeleted).map((el) => el.id));
+      if (!kept.size) return false;
+      try {
+        return api.getSceneElementsIncludingDeleted().some((el) => el && el.isDeleted && kept.has(el.id));
+      } catch (err) {
+        return false;
+      }
+    }
+
+    function staleMountOverwrite(elements) {
+      // A late remount can arrive after the short settle watch. The kept scene
+      // follows the latest intentional load, not the settle timer. The same
+      // editor can also reapply the mount snapshot after that load.
+      if (sceneEpoch === mountEpoch || !mountScene || !lastGoodScene) return false;
+      // Matching ids alone is not a remount. A deletion or clear can return to
+      // an earlier id set. Only the exact mount snapshot, with its versions, counts.
+      if (loadedSceneWasCleared()) return false;
+      const liveStamp = sceneStamp({ elements: elements });
+      return liveStamp === sceneStamp(mountScene) && sceneStamp(lastGoodScene) !== sceneStamp(mountScene);
+    }
+
+    function remountLostKeptScene(elements) {
+      if (!remountPending() || !lastGoodScene) return false;
+      if (loadedSceneWasCleared()) return false;
+      const liveStamp = sceneStamp({ elements: elements || [] });
+      if (liveStamp === sceneStamp(lastGoodScene)) return false;
+      if (!liveStamp && sceneStamp(lastGoodScene)) return true;
+      return staleMountOverwrite(elements);
+    }
+
+    function reapplyLoadedScene() {
+      if (!api || !lastGoodScene) return;
+      restoreLanguageScene(lastGoodScene);
+    }
+
+    function keptScene() {
+      if (!api) return lastGoodScene;
+      try {
+        const live = readSceneFromApi(api);
+        if (visibleCount(live) === 0 && visibleCount(lastGoodScene) > 0 && remountPending()) {
+          return lastGoodScene;
+        }
+        return live;
+      } catch (err) {
+        return lastGoodScene;
+      }
+    }
+
+    function noteUserScene(elements) {
+      if (applyingRestore || !api) return;
+      const live = Array.isArray(elements) ? elements : [];
+      const liveCount = live.filter((el) => el && !el.isDeleted).length;
+      // A new API can report an empty scene before the drawing is restored.
+      // The same API reporting empty is the live scene, including a user clear.
+      if (liveCount === 0 && visibleCount(lastGoodScene) > 0 && remountPending() && !loadedSceneWasCleared()) {
+        return;
+      }
+      // A remount can apply the pre-load scene after the parent opened another record.
+      if (remountLostKeptScene(live) || staleMountOverwrite(live)) {
+        reapplyLoadedScene();
+        return;
+      }
+      try {
+        confirmLiveScene(readSceneFromApi());
+      } catch (err) {}
+    }
+
+    function readScene() {
+      if (!api) return lastGoodScene;
+      try {
+        const elements = api.getSceneElements();
+        const scene = {
+          type: "excalidraw",
+          version: 2,
+          source: "ScholarFlow",
+          elements,
+          appState: compactAppState(api.getAppState()),
+          files: referencedFiles(elements, api.getFiles ? api.getFiles() : {})
+        };
+        // Hide only a remount that has not been restored yet. The current API's empty scene sticks.
+        if (visibleCount(scene) === 0 && visibleCount(lastGoodScene) > 0 && remountPending() && !loadedSceneWasCleared()) {
+          return lastGoodScene;
+        }
+        if (remountLostKeptScene(scene.elements) || staleMountOverwrite(scene.elements)) {
+          reapplyLoadedScene();
+          return lastGoodScene;
+        }
+        return confirmLiveScene(scene);
+      } catch (err) {
+        return lastGoodScene;
+      }
     }
 
     let fitGeneration = 0;
@@ -101,6 +272,21 @@
       if (api.history && typeof api.history.clear === "function") api.history.clear();
       const visible = elements.filter((el) => el && !el.isDeleted);
       fitSceneContent(visible);
+      // A parent load, including a smaller record or a blank canvas, is the
+      // scene to keep. Language restore must not look like that load.
+      if (!applyingRestore) {
+        sceneEpoch += 1;
+        confirmLiveScene({
+          type: "excalidraw",
+          version: 2,
+          source: "ScholarFlow",
+          elements,
+          appState,
+          files: referencedFiles(elements, data.files || {})
+        }, true);
+      } else {
+        confirmedApi = api;
+      }
       return true;
     }
 
@@ -136,28 +322,166 @@
       }
     }
 
+    function sceneForMount() {
+      if (!lastGoodScene) return undefined;
+      return {
+        elements: Array.isArray(lastGoodScene.elements) ? lastGoodScene.elements : [],
+        appState: compactAppState(lastGoodScene.appState),
+        files: lastGoodScene.files || {}
+      };
+    }
+
     function renderEditor() {
       if (!root || !React || !Excalidraw) return;
+      renderedLang = currentLangCode();
+      mountScene = lastGoodScene;
+      mountEpoch = sceneEpoch;
+      // initialData is read when Excalidraw mounts. A language remount then
+      // starts with the kept scene instead of an empty canvas.
       root.render(React.createElement(Excalidraw, {
         theme,
-        langCode: currentLangCode(),
+        langCode: renderedLang,
+        initialData: sceneForMount(),
+        onChange: (elements) => {
+          noteUserScene(elements);
+        },
         excalidrawAPI: (next) => {
+          if (next !== api) apiSerial += 1;
+          if (!next) {
+            // Unmount clears the callback before the replacement editor mounts.
+            // Snapshot while the outgoing editor can still be read.
+            if (api) {
+              snapshotOutgoing(api);
+              outgoingApi = api;
+            }
+            api = null;
+            return;
+          }
+          const previous = api || outgoingApi;
           api = next;
+          outgoingApi = null;
           if (boot) boot.remove();
+          // langCode updates in place and keeps this API. A new API is a remount,
+          // including when the previous callback was cleared to null.
+          const replaced = !!(previous && next !== previous) || !!(confirmedApi && next !== confirmedApi);
+          if (replaced) {
+            // The outgoing API may already read empty because it is unmounting.
+            // A clear is kept only when lastGoodScene was already emptied by the
+            // live editor before this remount.
+            if (previous && previous !== next) snapshotOutgoing(previous);
+            let live = null;
+            try { live = { elements: next.getSceneElements() }; } catch (err) { live = null; }
+            // lastGoodScene follows the latest intentional load or edit. A remount
+            // that arrives after the settle watch still restores that scene.
+            if (!live || remountLostKeptScene(live.elements) || staleMountOverwrite(live.elements)) {
+              if (lastGoodScene && (visibleCount(lastGoodScene) > 0 || sceneEpoch !== mountEpoch)) {
+                restoreLanguageScene(lastGoodScene);
+                return;
+              }
+            }
+            const liveCount = visibleCount(live);
+            if (liveCount === 0 && visibleCount(lastGoodScene) > 0 && !loadedSceneWasCleared()) restoreLanguageScene(lastGoodScene);
+            else if (liveCount > 0) confirmLiveScene();
+            else confirmedApi = next;
+            return;
+          }
+          if (!confirmedApi) confirmedApi = next;
         }
       }));
     }
 
-    function rerenderForLanguage() {
-      const scene = readScene();
-      renderEditor();
-      if (scene) {
-        const restore = () => {
-          if (api) applyScene(scene);
-          else setTimeout(restore, 40);
-        };
-        setTimeout(restore, 40);
+    function restoreLanguageScene(scene) {
+      if (!scene || !api) return;
+      applyingRestore = true;
+      try {
+        applyScene(scene);
+        rememberScene(scene);
+      } finally {
+        applyingRestore = false;
       }
+    }
+
+    function rerenderForLanguage() {
+      const nextLang = currentLangCode();
+      // sf-lang-change and the iframe storage event can both fire for one switch.
+      if (nextLang === renderedLang) return;
+      // Prefer an in-place langCode update. root.render keeps the same editor
+      // when React does not replace the Excalidraw instance.
+      // An empty replacement canvas is truthy. Keep the drawing until that
+      // replacement has actually received the scene.
+      const captured = keptScene() || lastGoodScene;
+      if (captured) lastGoodScene = captured;
+      if (api && !(remountPending() && visibleCount(lastGoodScene) > 0)) confirmedApi = api;
+      const serialBefore = apiSerial;
+      const epochBefore = sceneEpoch;
+      const gen = ++langRenderGen;
+      languageSettling = true;
+      renderEditor();
+      const settle = (attempt) => {
+        if (gen !== langRenderGen) return;
+        const tries = attempt || 0;
+        const finish = () => { languageSettling = false; };
+        try {
+          // Opening another record during the switch replaces the scene on purpose.
+          // lastGoodScene already holds that load. Keep watching so a remount
+          // still receives the loaded scene instead of dropping it.
+          if (sceneEpoch !== epochBefore) {
+            // Put the loaded record back only when the mount snapshot returned.
+            // New strokes, deletions, pastes, and clears change the live scene
+            // and must stay, even before the next onChange updates lastGoodScene.
+            if (api && lastGoodScene) {
+              let live = null;
+              try { live = api.getSceneElements(); } catch (err) { live = null; }
+              if (live && (remountLostKeptScene(live) || staleMountOverwrite(live))) restoreLanguageScene(lastGoodScene);
+              else if (live) {
+                try { confirmLiveScene(readSceneFromApi()); } catch (err) {}
+              }
+            }
+            if (tries < 18) {
+              setTimeout(() => settle(tries + 1), 40);
+              return;
+            }
+            finish();
+            return;
+          }
+          const apiReplaced = api && apiSerial !== serialBefore;
+          // React may keep the same API when only langCode changes. Wait briefly
+          // for a replacement, then keep watching in case a later remount clears it.
+          if ((!api || !apiReplaced) && tries < 8) {
+            setTimeout(() => settle(tries + 1), 40);
+            return;
+          }
+          if (!api) {
+            if (tries < 40) setTimeout(() => settle(tries + 1), 40);
+            else finish();
+            return;
+          }
+          let live = null;
+          try {
+            live = { elements: api.getSceneElements() };
+          } catch (err) {
+            live = null;
+          }
+          const keep = lastGoodScene || captured;
+          const keepCount = visibleCount(keep);
+          const liveCount = visibleCount(live);
+          // Restore only when a replacement API came up empty. An in-place
+          // language update, a click, or a user clear stays on the live scene.
+          if (keepCount > 0 && liveCount === 0 && keep && remountPending()) {
+            restoreLanguageScene(keep);
+          } else if (live) {
+            try { confirmLiveScene(readSceneFromApi()); } catch (err) {}
+          }
+          if (tries < 18) {
+            setTimeout(() => settle(tries + 1), 40);
+            return;
+          }
+          finish();
+        } catch (err) {
+          finish();
+        }
+      };
+      setTimeout(() => settle(0), 40);
     }
 
     window.addEventListener("sf-lang-change", rerenderForLanguage);
@@ -166,7 +490,7 @@
     });
 
     window.__sfExcal = {
-      get ready() { return !!api; },
+      get ready() { return !!api || !!lastGoodScene; },
       getScene: readScene,
       loadScene: applyScene,
       setTheme(next) {
