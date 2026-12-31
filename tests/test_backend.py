@@ -276,6 +276,10 @@ def test_static_frontend_serving_and_security(client: TestClient):
     license_r = client.get("/licenses/GraphPapers-MIT.txt")
     assert license_r.status_code == 200
     assert "Copyright (c) 2026 Sangin Kim, Sehwan Cheon" in license_r.text
+    platforms_page = client.get("/platforms/scholar_workbench.html")
+    assert platforms_page.status_code == 200
+    assert "graphPapersLicenseHref" in platforms_page.text
+    assert "../licenses/GraphPapers-MIT.txt" in platforms_page.text
     assert client.get("/favicon.ico").status_code == 204
     # Must block direct access to backend internals / .env
     assert client.get("/.env").status_code == 404

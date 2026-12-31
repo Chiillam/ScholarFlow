@@ -10,11 +10,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from backend.similarity_graph import (
     GRAPH_CAP,
+    SELECT_WORK,
     bib_coupling,
     co_citation,
     compute_graph,
     edge_evidence,
     parse_arxiv_id,
+    resolve_seed_id,
     sim_scorer,
     title_coverage,
     search_words,
@@ -91,3 +93,48 @@ def test_title_search_helpers_match_graphpapers():
     assert title_coverage(words, "Attention Is All You Need") == 1.0
     assert parse_arxiv_id("arXiv:1706.03762") == "1706.03762"
     assert parse_arxiv_id("https://arxiv.org/abs/1706.03762") == "1706.03762"
+
+
+def test_select_work_includes_abstract_for_neighbour_nodes():
+    assert "abstract_inverted_index" in SELECT_WORK
+
+
+def test_failed_doi_falls_back_to_title_search(monkeypatch):
+    import asyncio
+
+    calls = []
+
+    async def fake_fetch(_client, url, params=None):
+        calls.append((url, params or {}))
+        if "doi.org" in url:
+            raise RuntimeError("OpenAlex HTTP 404")
+        filt = str((params or {}).get("filter") or "")
+        if filt.startswith("title_and_abstract.search:"):
+            return {
+                "results": [
+                    {
+                        "id": "https://openalex.org/W2741809807",
+                        "display_name": "Attention Is All You Need",
+                        "cited_by_count": 100,
+                    }
+                ]
+            }
+        raise AssertionError((url, params))
+
+    monkeypatch.setattr("backend.similarity_graph._fetch_json", fake_fetch)
+
+    work_id, matches = asyncio.run(
+        resolve_seed_id(
+            None,
+            query="10.9999/scholarflow-missing-doi",
+            doi="10.9999/scholarflow-missing-doi",
+            title="Attention Is All You Need",
+        )
+    )
+    assert work_id == "W2741809807"
+    assert matches[0]["id"] == "W2741809807"
+    assert any("doi.org" in url for url, _ in calls)
+    assert any(
+        (params.get("filter") or "") == "title_and_abstract.search:Attention Is All You Need"
+        for _, params in calls
+    )

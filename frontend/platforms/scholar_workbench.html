@@ -552,8 +552,11 @@
       expanded: false,
       view: 'library',
       oaQuery: '',
+      oaDoi: '',
+      oaTitle: '',
       oaPaperId: '',
       oaOpenAlexId: '',
+      oaLoadSeq: 0,
       oaGraph: null,
       oaStatus: 'idle',
       oaError: '',
@@ -2257,7 +2260,7 @@
     // See licenses/GraphPapers-MIT.txt. Edges are similarity, not citation.
     const OA_GRAPH_CAP = 40;
     const OA_API = 'https://api.openalex.org';
-    const OA_SELECT = 'id,display_name,publication_year,cited_by_count,referenced_works,authorships,doi,open_access,primary_location,updated_date,biblio,type,primary_topic,keywords,concepts';
+    const OA_SELECT = 'id,display_name,publication_year,cited_by_count,referenced_works,authorships,doi,open_access,primary_location,updated_date,biblio,type,primary_topic,keywords,concepts,abstract_inverted_index';
     const OA_SELECT_SEED = 'id,doi,display_name,publication_year,cited_by_count,referenced_works,authorships,abstract_inverted_index,primary_location,open_access,updated_date,biblio,type,primary_topic,keywords,concepts';
 
     function oaBare(value) {
@@ -2381,12 +2384,14 @@
       if (!/^W\d+$/i.test(seedId)) {
         const doiMatch = String(opts.doi || q).match(/(?:https?:\/\/(?:dx\.)?doi\.org\/)?(10\.\d{4,9}\/\S+)/i);
         if (doiMatch) {
-          const work = oaNormalizeWork(await oaFetchJson(`${OA_API}/works/https://doi.org/${doiMatch[1].replace(/[).,;]+$/, '')}?select=${OA_SELECT_SEED}`));
-          seedId = work.id;
+          try {
+            const work = oaNormalizeWork(await oaFetchJson(`${OA_API}/works/https://doi.org/${doiMatch[1].replace(/[).,;]+$/, '')}?select=${OA_SELECT_SEED}`));
+            if (work.id) seedId = work.id;
+          } catch (_) {}
         }
       }
       if (!/^W\d+$/i.test(seedId)) {
-        const ax = oaParseArxivId(q);
+        const ax = oaParseArxivId(q) || oaParseArxivId(opts.title);
         if (ax) {
           const data = await oaFetchJson(`${OA_API}/works?filter=locations.landing_page_url:${encodeURIComponent('http://arxiv.org/abs/' + ax)}&per-page=2&select=${OA_SELECT}`);
           const hit = (data.results || [])[0];
@@ -2394,7 +2399,7 @@
         }
       }
       if (!/^W\d+$/i.test(seedId)) {
-        const searchQ = opts.title || q;
+        const searchQ = (opts.title && !oaLooksLikeDoi(opts.title) ? opts.title : '') || (!oaLooksLikeDoi(q) ? q : '') || opts.title || q;
         const data = await oaFetchJson(`${OA_API}/works?filter=title_and_abstract.search:${encodeURIComponent(searchQ)}&per-page=25&select=id,display_name,publication_year,cited_by_count,authorships,doi`);
         const qWords = oaSearchWords(searchQ);
         const ranked = (data.results || []).map((w, i) => ({ w, i, cov: oaTitleCoverage(qWords, w.display_name) })).sort((a, b) => b.cov - a.cov || a.i - b.i);
@@ -2470,13 +2475,27 @@
       return buildSimilarityGraphInBrowser(payload);
     }
 
+    function oaLooksLikeDoi(value) {
+      return /(?:https?:\/\/(?:dx\.)?doi\.org\/)?10\.\d{4,9}\//i.test(String(value || '').trim());
+    }
+
+    function graphPapersLicenseHref() {
+      const path = String((window.location && window.location.pathname) || '');
+      if (/\/platforms\//i.test(path)) return '../licenses/GraphPapers-MIT.txt';
+      return 'licenses/GraphPapers-MIT.txt';
+    }
+
     function openSimilarityGraphForPaper(paperId) {
       const p = state.papers.find(x => x.id === paperId);
       if (!p) return;
+      const title = String(p.title || '').replace(/^範例｜/, '').trim();
+      const doi = String(p.doi || '').trim();
       graphUI.view = 'openalex';
       graphUI.oaPaperId = p.id;
       graphUI.oaOpenAlexId = '';
-      graphUI.oaQuery = (p.doi || '').trim() || String(p.title || '').replace(/^範例｜/, '');
+      graphUI.oaDoi = doi;
+      graphUI.oaTitle = title;
+      graphUI.oaQuery = doi || title;
       graphUI.oaGraph = null;
       graphUI.oaSelected = null;
       graphUI.oaPositions = {};
@@ -2488,7 +2507,8 @@
     async function loadOpenAlexSimilarityGraph() {
       const q = (graphUI.oaQuery || '').trim();
       const openalexId = (graphUI.oaOpenAlexId || '').trim();
-      if (!q && !openalexId) {
+      const seq = (graphUI.oaLoadSeq = (graphUI.oaLoadSeq || 0) + 1);
+      if (!q && !openalexId && !(graphUI.oaDoi || '').trim() && !(graphUI.oaTitle || '').trim()) {
         graphUI.oaStatus = 'idle';
         graphUI.oaError = '';
         if (activeTab === 'graph') renderGraph();
@@ -2497,8 +2517,11 @@
       graphUI.oaStatus = 'loading';
       graphUI.oaError = '';
       if (activeTab === 'graph') renderGraph();
+      const doi = (graphUI.oaDoi || '').trim() || (oaLooksLikeDoi(q) ? q : '');
+      const title = (graphUI.oaTitle || '').trim() || (oaLooksLikeDoi(q) ? '' : q);
       try {
-        const data = await fetchSimilarityGraph({ q, openalexId, doi: /^10\.\d{4,9}\//.test(q) ? q : '', title: q });
+        const data = await fetchSimilarityGraph({ q, openalexId, doi, title });
+        if (seq !== graphUI.oaLoadSeq) return;
         if (!data || data.ok === false) throw new Error((data && data.error) || '無法建立相似文獻圖譜');
         graphUI.oaGraph = data;
         graphUI.oaStatus = 'ready';
@@ -2506,10 +2529,12 @@
         graphUI.oaPositions = {};
         graphUI.oaZoom = 1; graphUI.oaPanX = 0; graphUI.oaPanY = 0;
       } catch (err) {
+        if (seq !== graphUI.oaLoadSeq) return;
         graphUI.oaGraph = null;
         graphUI.oaStatus = 'error';
         graphUI.oaError = err && err.message ? err.message : String(err);
       }
+      if (seq !== graphUI.oaLoadSeq) return;
       if (activeTab === 'graph' && graphUI.view === 'openalex') renderGraph();
     }
 
@@ -2578,8 +2603,7 @@
       const year = node.year || new Date().getFullYear();
       const authors = node.authors || [];
       const firstAuth = (authors[0] || 'paper').split(' ').pop().replace(/[^a-zA-Z0-9]/g, '').toLowerCase() || 'ref';
-      let ck = `${firstAuth}${year}`;
-      if (state.papers.some(p => p.citeKey === ck)) ck += String.fromCharCode(97 + (state.papers.length % 26));
+      const ck = sanitizeKey(`${firstAuth}${year}`, new Set(state.papers.map(p => p.citeKey)));
       const paper = {
         id: 'p_' + Math.random().toString(36).slice(2, 9),
         citeKey: ck,
@@ -2729,7 +2753,7 @@
           </div>
           <aside class="xl:col-span-4 bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 max-h-[585px] overflow-y-auto scrollbar-thin">${inspector}</aside>
         </div>
-        <p class="text-[11px] text-[var(--muted-foreground)]">相似圖方法來自 <a class="text-[var(--link)] hover:underline" href="https://github.com/OddThumb/GraphPapers" target="_blank" rel="noopener">GraphPapers</a>（MIT，Copyright (c) 2026 Sangin Kim, Sehwan Cheon）。資料來自 OpenAlex。<a class="text-[var(--link)] hover:underline" href="./licenses/GraphPapers-MIT.txt" target="_blank" rel="noopener">授權全文</a></p>
+        <p class="text-[11px] text-[var(--muted-foreground)]">相似圖方法來自 <a class="text-[var(--link)] hover:underline" href="https://github.com/OddThumb/GraphPapers" target="_blank" rel="noopener">GraphPapers</a>（MIT，Copyright (c) 2026 Sangin Kim, Sehwan Cheon）。資料來自 OpenAlex。<a class="text-[var(--link)] hover:underline" href="${graphPapersLicenseHref()}" target="_blank" rel="noopener">授權全文</a></p>
       `;
 
       root.querySelectorAll('[data-gr-view]').forEach(b => b.addEventListener('click', () => { graphUI.view = b.getAttribute('data-gr-view'); renderGraph(); }));
@@ -2741,12 +2765,16 @@
       document.getElementById('oa-build').addEventListener('click', () => {
         graphUI.oaQuery = document.getElementById('oa-q').value.trim();
         graphUI.oaOpenAlexId = /^W\d+$/i.test(graphUI.oaQuery) ? graphUI.oaQuery : '';
+        graphUI.oaDoi = oaLooksLikeDoi(graphUI.oaQuery) ? graphUI.oaQuery : '';
+        graphUI.oaTitle = oaLooksLikeDoi(graphUI.oaQuery) ? '' : graphUI.oaQuery;
         graphUI.oaPaperId = '';
         loadOpenAlexSimilarityGraph();
       });
       document.getElementById('oa-q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); document.getElementById('oa-build').click(); } });
       document.getElementById('oa-demo').addEventListener('click', () => {
         graphUI.oaQuery = 'Attention Is All You Need';
+        graphUI.oaDoi = '';
+        graphUI.oaTitle = 'Attention Is All You Need';
         graphUI.oaOpenAlexId = '';
         graphUI.oaPaperId = '';
         loadOpenAlexSimilarityGraph();
@@ -2761,6 +2789,8 @@
         if (!selNode) return;
         graphUI.oaOpenAlexId = selNode.id;
         graphUI.oaQuery = selNode.title || selNode.id;
+        graphUI.oaDoi = selNode.doi || '';
+        graphUI.oaTitle = selNode.title || '';
         graphUI.oaPaperId = '';
         loadOpenAlexSimilarityGraph();
       });
@@ -4332,13 +4362,21 @@
       if (qParam) libFilter.query = qParam;
       const view = sp.get('view');
       const seedQ = sp.get('seed') || sp.get('oa');
-      if (view === 'openalex' || seedQ) {
+      const wantOpenAlex = view === 'openalex' || !!seedQ;
+      if (wantOpenAlex) {
         graphUI.view = 'openalex';
-        if (seedQ) graphUI.oaQuery = seedQ;
+        if (seedQ) {
+          graphUI.oaQuery = seedQ;
+          graphUI.oaDoi = oaLooksLikeDoi(seedQ) ? seedQ : '';
+          graphUI.oaTitle = oaLooksLikeDoi(seedQ) ? '' : seedQ;
+        }
       }
-      if (t && ['overview', 'library', 'graph', 'matrix', 'writing', 'search'].includes(t)) {
+      const knownTab = t && ['overview', 'library', 'graph', 'matrix', 'writing', 'search'].includes(t);
+      if (wantOpenAlex) {
+        setActiveTab('graph');
+        if (graphUI.oaQuery) loadOpenAlexSimilarityGraph();
+      } else if (knownTab) {
         setActiveTab(t);
-        if (graphUI.view === 'openalex' && graphUI.oaQuery) loadOpenAlexSimilarityGraph();
       } else {
         renderCurrentTab();
       }

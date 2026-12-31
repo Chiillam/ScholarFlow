@@ -51,7 +51,7 @@ GRAPH_CAP = 40
 SELECT_WORK = (
     "id,display_name,publication_year,cited_by_count,referenced_works,"
     "authorships,doi,open_access,primary_location,updated_date,biblio,type,"
-    "primary_topic,keywords,concepts"
+    "primary_topic,keywords,concepts,abstract_inverted_index"
 )
 SELECT_SEED = (
     "id,doi,display_name,publication_year,cited_by_count,referenced_works,"
@@ -349,9 +349,14 @@ async def resolve_seed_id(
         if m:
             doi_candidate = m.group(1).rstrip(").,;")
     if doi_candidate:
-        data = await _fetch_json(client, f"{API}/works/https://doi.org/{doi_candidate}", {"select": SELECT_SEED})
-        work = normalize_work(data)
-        return work["id"], [work]
+        try:
+            data = await _fetch_json(client, f"{API}/works/https://doi.org/{doi_candidate}", {"select": SELECT_SEED})
+            work = normalize_work(data)
+            if work.get("id"):
+                return work["id"], [work]
+        except Exception:
+            # Missing or invalid DOI should not skip arXiv / title search.
+            pass
 
     arxiv = parse_arxiv_id(q) or parse_arxiv_id(clean_title)
     if arxiv:
@@ -368,7 +373,19 @@ async def resolve_seed_id(
         if results:
             return results[0]["id"], results
 
-    search_q = q or clean_title
+    def _same_doi(text: str) -> bool:
+        if not text or not doi_candidate:
+            return False
+        cleaned = re.sub(r"^https?://(dx\.)?doi\.org/", "", text.strip(), flags=re.I).rstrip(").,;")
+        return cleaned.lower() == doi_candidate.lower()
+
+    search_q = ""
+    if clean_title and not _same_doi(clean_title):
+        search_q = clean_title
+    elif q and not _same_doi(q):
+        search_q = q
+    else:
+        search_q = clean_title or q
     if not search_q:
         raise ValueError("請提供 DOI、OpenAlex ID 或論文標題")
     data = await _fetch_json(
