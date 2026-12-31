@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 
 from . import __version__
 from .academic_service import lookup_paper, search_openalex, zotero_pull
+from .similarity_graph import build_similarity_graph
 from .ai_proxy import ai_chat, ai_chat_stream, ai_organize_parsed_pdf
 from .calendar_service import collect_all_events, generate_ics_feed
 from .config import PROJECT_ROOT, get_public_settings, load_settings, save_settings
@@ -483,6 +484,17 @@ async def api_academic_search(q: str = "", limit: int = Query(8, ge=1, le=20)) -
     return await search_openalex(query=q, limit=limit)
 
 
+@app.get("/api/academic/similarity-graph")
+async def api_academic_similarity_graph(
+    q: str = "",
+    doi: str = "",
+    title: str = "",
+    openalex_id: str = "",
+    cap: int = Query(40, ge=2, le=40),
+) -> Dict[str, Any]:
+    return await build_similarity_graph(query=q, doi=doi, title=title, openalex_id=openalex_id, cap=cap)
+
+
 @app.post("/api/academic/zotero/pull")
 async def api_zotero_pull(payload: ZoteroPullPayload) -> Dict[str, Any]:
     return await zotero_pull(limit=payload.limit, merge_into_state=payload.merge_into_state)
@@ -556,6 +568,7 @@ FRONTEND_ROOT_FILES = {
     "sf_i18n.js",
     "sf_i18n_catalog.js",
     "sf_notes_md.js",
+    "licenses/GraphPapers-MIT.txt",
 }
 
 PLATFORM_FILES = {

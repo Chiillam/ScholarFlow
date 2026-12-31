@@ -6035,7 +6035,20 @@ window.__SF_APPS__ = {
       zoom: 1,
       panX: 0,
       panY: 0,
-      expanded: false
+      expanded: false,
+      view: 'library',
+      oaQuery: '',
+      oaPaperId: '',
+      oaOpenAlexId: '',
+      oaGraph: null,
+      oaStatus: 'idle',
+      oaError: '',
+      oaSelected: null,
+      oaPositions: {},
+      oaZoom: 1,
+      oaPanX: 0,
+      oaPanY: 0,
+      oaShowCites: false
     };
     let matrixUI = { query: '', topicId: 'all', selectedIds: new Set() };
     let writeUI = { sideTab: 'grammar', grammarCat: 'all', phraseLang: 'zh', ignoredIds: new Set(), showFullPreview: false, citeSearch: '', paraQuery: '', paraTopic: 'all', paraTag: 'all', paraStatus: 'all' };
@@ -7362,6 +7375,7 @@ window.__SF_APPS__ = {
                     ${p.zoteroKey ? `<a href="zotero://select/library/items/${encodeURIComponent(p.zoteroKey)}" title="在 Zotero 桌面版中定位此文獻" class="px-2.5 py-1 rounded-lg text-xs text-[var(--link)] hover:bg-[var(--content)]">Zotero ↗</a>` : ''}
                     <button data-ai-one="${p.id}" class="px-2.5 py-1 rounded-lg text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--content)]">AI 分析</button>
                     <button data-copy-key="${esc(p.citeKey)}" class="px-2.5 py-1 rounded-lg text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--content)]">複製引用</button>
+                    <button data-oa-graph="${p.id}" class="px-2.5 py-1 rounded-lg text-xs text-[var(--link)] hover:bg-[var(--content)]">相似文獻圖譜</button>
                     <a href="./ai_writing_studio.html?cite=${encodeURIComponent(p.citeKey)}" class="px-3 py-1 rounded-lg border border-[var(--border)] bg-[var(--content)] text-xs text-[var(--link)] hover:border-[var(--primary)]">去寫作台引用 →</a>
                     <button data-open-paper="${p.id}" class="px-3 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium">編輯要點</button>
                   </div>
@@ -7393,6 +7407,7 @@ window.__SF_APPS__ = {
       }));
       root.querySelectorAll('[data-p-status]').forEach(sel => sel.addEventListener('change', () => { const p = state.papers.find(x => x.id === sel.getAttribute('data-p-status')); if (p) { p.status = sel.value; persistState(); showToast('已更新閱讀狀態'); } }));
       root.querySelectorAll('[data-open-paper]').forEach(b => b.addEventListener('click', () => openPaperModal(b.getAttribute('data-open-paper'))));
+      root.querySelectorAll('[data-oa-graph]').forEach(b => b.addEventListener('click', () => openSimilarityGraphForPaper(b.getAttribute('data-oa-graph'))));
       root.querySelectorAll('[data-ai-one]').forEach(b => b.addEventListener('click', () => openAiOrganizeModal([b.getAttribute('data-ai-one')])));
       root.querySelectorAll('[data-copy-key]').forEach(b => b.addEventListener('click', () => copyText(`[@${b.getAttribute('data-copy-key')}]`)));
     }
@@ -7723,7 +7738,548 @@ window.__SF_APPS__ = {
       `;
     }
 
+    // ======================== OPENALEX SIMILARITY GRAPH (GraphPapers method) ========================
+    // Port of GraphPapers bibliographic coupling + co-citation (MIT, Sangin Kim & Sehwan Cheon).
+    // See licenses/GraphPapers-MIT.txt. Edges are similarity, not citation.
+    const OA_GRAPH_CAP = 40;
+    const OA_API = 'https://api.openalex.org';
+    const OA_SELECT = 'id,display_name,publication_year,cited_by_count,referenced_works,authorships,doi,open_access,primary_location,updated_date,biblio,type,primary_topic,keywords,concepts';
+    const OA_SELECT_SEED = 'id,doi,display_name,publication_year,cited_by_count,referenced_works,authorships,abstract_inverted_index,primary_location,open_access,updated_date,biblio,type,primary_topic,keywords,concepts';
+
+    function oaBare(value) {
+      const text = String(value || '').trim();
+      if (!text) return '';
+      return text.replace(/\/+$/, '').split('/').pop();
+    }
+    function oaBibCoupling(ra, rb) {
+      if (!ra || !rb || !ra.size || !rb.size) return 0;
+      let c = 0; ra.forEach(x => { if (rb.has(x)) c++; });
+      return c / Math.sqrt(ra.size * rb.size);
+    }
+    function oaCoCitation(ca, cb) {
+      if (!ca || !cb || !ca.size || !cb.size) return 0;
+      let c = 0; ca.forEach(x => { if (cb.has(x)) c++; });
+      return c / Math.sqrt(ca.size * cb.size);
+    }
+    function oaSimScorer(pool) {
+      const Rmap = new Map(pool.map(w => [w.id, new Set(w.referenced_works || [])]));
+      const Cmap = new Map();
+      pool.forEach(p => {
+        (Rmap.get(p.id) || new Set()).forEach(ref => {
+          if (!Cmap.has(ref)) Cmap.set(ref, new Set());
+          Cmap.get(ref).add(p.id);
+        });
+      });
+      const sim = (a, b) => oaBibCoupling(Rmap.get(a), Rmap.get(b)) + oaCoCitation(Cmap.get(a), Cmap.get(b));
+      sim.Rmap = Rmap;
+      return sim;
+    }
+    function oaComputeGraph(seedId, pool, cap) {
+      cap = cap || OA_GRAPH_CAP;
+      const map = new Map(pool.map(w => [w.id, w]));
+      const sim = oaSimScorer(pool);
+      const Rmap = sim.Rmap;
+      const others = pool.filter(w => w.id !== seedId);
+      const scored = others.map(w => ({ id: w.id, s: sim(seedId, w.id) })).sort((a, b) => b.s - a.s);
+      const nodeIds = [seedId, ...scored.slice(0, cap - 1).map(x => x.id)].filter(id => map.has(id));
+      const cache = new Map();
+      const pairSim = (a, b) => {
+        const key = a < b ? a + '|' + b : b + '|' + a;
+        if (!cache.has(key)) cache.set(key, sim(a, b));
+        return cache.get(key);
+      };
+      const edgeSet = new Set();
+      const edges = [];
+      nodeIds.forEach(a => {
+        const ranked = nodeIds.filter(b => b !== a).map(b => ({ b, s: pairSim(a, b) })).filter(x => x.s > 0).sort((x, y) => y.s - x.s).slice(0, 3);
+        ranked.forEach(({ b, s }) => {
+          const key = a < b ? a + '|' + b : b + '|' + a;
+          if (edgeSet.has(key)) return;
+          edgeSet.add(key);
+          const aRefs = Rmap.get(a), bRefs = Rmap.get(b);
+          const aCitesB = !!(aRefs && aRefs.has(b));
+          const bCitesA = !!(bRefs && bRefs.has(a));
+          const dir = aCitesB && !bCitesA ? 'st' : (bCitesA && !aCitesB ? 'ts' : null);
+          edges.push({ source: a, target: b, sim: s, dir });
+        });
+      });
+      return { nodes: nodeIds.map(id => Object.assign({}, map.get(id))), edges };
+    }
+    function oaNormalizeWork(w) {
+      return Object.assign({}, w, { id: oaBare(w.id), referenced_works: (w.referenced_works || []).map(oaBare) });
+    }
+    function oaSearchWords(q) {
+      return String(q || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean);
+    }
+    function oaTitleCoverage(qWords, title) {
+      if (!qWords.length) return 0;
+      const inTitle = new Set(oaSearchWords(title));
+      return qWords.filter(w => inTitle.has(w)).length / qWords.length;
+    }
+    function oaParseArxivId(q) {
+      const t = String(q || '').trim();
+      const m = t.match(/(?:arxiv[:\s]*|arxiv\.org\/(?:abs|pdf)\/)?(\d{4}\.\d{4,5})(v\d+)?$/i)
+        || t.match(/(?:arxiv[:\s]*|arxiv\.org\/(?:abs|pdf)\/)?([a-z-]+(?:\.[A-Z]{2})?\/\d{7})(v\d+)?$/i);
+      if (!m) return null;
+      if (/^\d{4}\.\d{4,5}(v\d+)?$/i.test(t) || /^[a-z-]+(\.[A-Za-z]{2})?\/\d{7}(v\d+)?$/i.test(t) || /arxiv/i.test(t)) return m[1];
+      return null;
+    }
+    function oaAuthors(w) {
+      return (w.authorships || []).map(a => (a.author && a.author.display_name) || '').filter(Boolean);
+    }
+    function oaSerializeNode(work, seedId, score) {
+      const loc = work.primary_location || {};
+      const src = loc.source || {};
+      const doi = String(work.doi || '').replace(/^https?:\/\/doi\.org\//i, '');
+      return {
+        id: work.id || '',
+        title: work.display_name || work.title || '',
+        year: work.publication_year,
+        citations: Number(work.cited_by_count || 0),
+        authors: oaAuthors(work),
+        doi,
+        url: work.doi || (work.id ? `https://openalex.org/${work.id}` : ''),
+        venue: src.display_name || '',
+        oa_pdf_url: ((work.open_access || {}).oa_url) || loc.pdf_url || '',
+        abstract: reconstructOpenAlexAbstract(work.abstract_inverted_index),
+        referenced_works: work.referenced_works || [],
+        is_seed: work.id === seedId,
+        score: Number(score || 0),
+        openalex_id: work.id || ''
+      };
+    }
+    async function oaFetchJson(url) {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error('OpenAlex HTTP ' + r.status);
+      return r.json();
+    }
+    async function oaFetchWorksByIds(ids) {
+      const clean = ids.map(oaBare).filter(Boolean);
+      if (!clean.length) return [];
+      const data = await oaFetchJson(`${OA_API}/works?filter=openalex_id:${clean.join('|')}&per-page=100&select=${OA_SELECT}`);
+      return (data.results || []).map(oaNormalizeWork);
+    }
+    async function buildSimilarityGraphInBrowser(opts) {
+      const q = String(opts.q || opts.title || opts.doi || opts.openalexId || '').trim();
+      if (!q && !opts.doi && !opts.openalexId && !opts.title) throw new Error('請提供 DOI、OpenAlex ID 或論文標題');
+      let seedId = oaBare(opts.openalexId || '');
+      if (!/^W\d+$/i.test(seedId) && /^W\d+$/i.test(q)) seedId = q;
+      if (!/^W\d+$/i.test(seedId)) {
+        const doiMatch = String(opts.doi || q).match(/(?:https?:\/\/(?:dx\.)?doi\.org\/)?(10\.\d{4,9}\/\S+)/i);
+        if (doiMatch) {
+          const work = oaNormalizeWork(await oaFetchJson(`${OA_API}/works/https://doi.org/${doiMatch[1].replace(/[).,;]+$/, '')}?select=${OA_SELECT_SEED}`));
+          seedId = work.id;
+        }
+      }
+      if (!/^W\d+$/i.test(seedId)) {
+        const ax = oaParseArxivId(q);
+        if (ax) {
+          const data = await oaFetchJson(`${OA_API}/works?filter=locations.landing_page_url:${encodeURIComponent('http://arxiv.org/abs/' + ax)}&per-page=2&select=${OA_SELECT}`);
+          const hit = (data.results || [])[0];
+          if (hit) seedId = oaBare(hit.id);
+        }
+      }
+      if (!/^W\d+$/i.test(seedId)) {
+        const searchQ = opts.title || q;
+        const data = await oaFetchJson(`${OA_API}/works?filter=title_and_abstract.search:${encodeURIComponent(searchQ)}&per-page=25&select=id,display_name,publication_year,cited_by_count,authorships,doi`);
+        const qWords = oaSearchWords(searchQ);
+        const ranked = (data.results || []).map((w, i) => ({ w, i, cov: oaTitleCoverage(qWords, w.display_name) })).sort((a, b) => b.cov - a.cov || a.i - b.i);
+        if (!ranked.length) throw new Error('OpenAlex 查無此文獻');
+        seedId = oaBare(ranked[0].w.id);
+      }
+      const seed = oaNormalizeWork(await oaFetchJson(`${OA_API}/works/${seedId}?select=${OA_SELECT_SEED}`));
+      const [citerData, refs] = await Promise.all([
+        oaFetchJson(`${OA_API}/works?filter=cites:${seed.id}&per-page=100&sort=cited_by_count:desc&select=${OA_SELECT}`),
+        (async () => {
+          const ids = (seed.referenced_works || []).slice(0, 100);
+          const chunks = [];
+          for (let i = 0; i < ids.length && chunks.length < 2; i += 50) chunks.push(ids.slice(i, i + 50));
+          const groups = await Promise.all(chunks.map(oaFetchWorksByIds));
+          return groups.flat();
+        })()
+      ]);
+      const citers = (citerData.results || []).map(oaNormalizeWork);
+      const seen = new Set();
+      const pool = [];
+      [seed, ...refs, ...citers].forEach(w => { if (w.id && !seen.has(w.id)) { seen.add(w.id); pool.push(w); } });
+      const graph = oaComputeGraph(seed.id, pool, OA_GRAPH_CAP);
+      const sim = oaSimScorer(pool);
+      const byId = new Map(graph.nodes.map(n => [n.id, n]));
+      const titleOf = new Map(pool.map(w => [w.id, w.display_name || '']));
+      return {
+        ok: true,
+        method: 'graphpapers_bibliographic_coupling_and_co_citation',
+        source: 'openalex',
+        attribution: { name: 'GraphPapers', url: 'https://github.com/OddThumb/GraphPapers', license: 'MIT', copyright: 'Copyright (c) 2026 Sangin Kim, Sehwan Cheon' },
+        seed: oaSerializeNode(seed, seed.id, 1),
+        nodes: graph.nodes.map(n => oaSerializeNode(n, seed.id, n.id === seed.id ? 1 : sim(seed.id, n.id))),
+        edges: graph.edges.map(e => {
+          const a = byId.get(e.source), b = byId.get(e.target);
+          const aRefs = new Set((a && a.referenced_works) || []);
+          const shared = ((b && b.referenced_works) || []).filter(id => aRefs.has(id));
+          const both = pool.filter(w => w.id !== e.source && w.id !== e.target && (w.referenced_works || []).includes(e.source) && (w.referenced_works || []).includes(e.target));
+          return {
+            source: e.source, target: e.target, sim: e.sim, dir: e.dir,
+            evidence: {
+              co_cite: { count: both.length, titles: both.slice(0, 6).map(w => w.display_name).filter(Boolean) },
+              shared_refs: { count: shared.length, titles: shared.map(id => titleOf.get(id)).filter(Boolean).slice(0, 6) }
+            }
+          };
+        }),
+        citation_edges: graph.nodes.flatMap(n => (n.referenced_works || []).filter(ref => byId.has(ref) && ref !== n.id).map(ref => ({ from: n.id, to: ref }))),
+        pool: { size: pool.length, refs_fetched: refs.length, citers_fetched: citers.length, seed_reference_count: (seed.referenced_works || []).length, seed_cited_by_count: seed.cited_by_count || 0 },
+        graph_cap: OA_GRAPH_CAP
+      };
+    }
+
+    async function fetchSimilarityGraph(opts) {
+      const payload = {
+        q: opts.q || '',
+        doi: opts.doi || '',
+        title: opts.title || '',
+        openalexId: opts.openalexId || ''
+      };
+      try {
+        if (window.SFBackend && typeof window.SFBackend.similarityGraph === 'function' && window.SFBackend.isConnected && window.SFBackend.isConnected()) {
+          return await window.SFBackend.similarityGraph(payload);
+        }
+      } catch (e) {}
+      try {
+        const qs = new URLSearchParams();
+        if (payload.q) qs.set('q', payload.q);
+        if (payload.doi) qs.set('doi', payload.doi);
+        if (payload.title) qs.set('title', payload.title);
+        if (payload.openalexId) qs.set('openalex_id', payload.openalexId);
+        const r = await fetch(`/api/academic/similarity-graph?${qs.toString()}`);
+        if (r.ok) return await r.json();
+      } catch (e) {}
+      return buildSimilarityGraphInBrowser(payload);
+    }
+
+    function openSimilarityGraphForPaper(paperId) {
+      const p = state.papers.find(x => x.id === paperId);
+      if (!p) return;
+      graphUI.view = 'openalex';
+      graphUI.oaPaperId = p.id;
+      graphUI.oaOpenAlexId = '';
+      graphUI.oaQuery = (p.doi || '').trim() || String(p.title || '').replace(/^範例｜/, '');
+      graphUI.oaGraph = null;
+      graphUI.oaSelected = null;
+      graphUI.oaPositions = {};
+      graphUI.oaStatus = 'loading';
+      setActiveTab('graph');
+      loadOpenAlexSimilarityGraph();
+    }
+
+    async function loadOpenAlexSimilarityGraph() {
+      const q = (graphUI.oaQuery || '').trim();
+      const openalexId = (graphUI.oaOpenAlexId || '').trim();
+      if (!q && !openalexId) {
+        graphUI.oaStatus = 'idle';
+        graphUI.oaError = '';
+        if (activeTab === 'graph') renderGraph();
+        return;
+      }
+      graphUI.oaStatus = 'loading';
+      graphUI.oaError = '';
+      if (activeTab === 'graph') renderGraph();
+      try {
+        const data = await fetchSimilarityGraph({ q, openalexId, doi: /^10\.\d{4,9}\//.test(q) ? q : '', title: q });
+        if (!data || data.ok === false) throw new Error((data && data.error) || '無法建立相似文獻圖譜');
+        graphUI.oaGraph = data;
+        graphUI.oaStatus = 'ready';
+        graphUI.oaSelected = data.seed && data.seed.id;
+        graphUI.oaPositions = {};
+        graphUI.oaZoom = 1; graphUI.oaPanX = 0; graphUI.oaPanY = 0;
+      } catch (err) {
+        graphUI.oaGraph = null;
+        graphUI.oaStatus = 'error';
+        graphUI.oaError = err && err.message ? err.message : String(err);
+      }
+      if (activeTab === 'graph' && graphUI.view === 'openalex') renderGraph();
+    }
+
+    function layoutOpenAlexGraph(nodes, edges, W, H) {
+      const nMap = new Map(nodes.map(n => [n.id, n]));
+      nodes.forEach((n, i) => {
+        if (graphUI.oaPositions[n.id]) {
+          n.x = graphUI.oaPositions[n.id].x; n.y = graphUI.oaPositions[n.id].y;
+        } else if (n.is_seed) {
+          n.x = W / 2; n.y = H / 2;
+        } else {
+          const a = (Math.PI * 2 * i) / Math.max(1, nodes.length);
+          const ring = 150 + (i % 3) * 42;
+          n.x = W / 2 + Math.cos(a) * ring; n.y = H / 2 + Math.sin(a) * (ring * 0.82);
+        }
+      });
+      for (let step = 0; step < 140; step++) {
+        for (let i = 0; i < nodes.length; i++) {
+          for (let j = i + 1; j < nodes.length; j++) {
+            const a = nodes[i], b = nodes[j];
+            let dx = b.x - a.x, dy = b.y - a.y;
+            let dist = Math.sqrt(dx * dx + dy * dy) || 1;
+            const minD = (a.r || 12) + (b.r || 12) + 28;
+            const push = dist < minD ? ((minD - dist) / dist) * 0.55 : (18 / (dist * dist)) * 8;
+            a.x -= dx * push; a.y -= dy * push; b.x += dx * push; b.y += dy * push;
+          }
+        }
+        edges.forEach(e => {
+          const a = nMap.get(e.source), b = nMap.get(e.target); if (!a || !b) return;
+          const dx = b.x - a.x, dy = b.y - a.y, dist = Math.sqrt(dx * dx + dy * dy) || 1;
+          const target = 132 - Math.min(36, (e.sim || 0) * 36);
+          const pull = (dist - target) * 0.04;
+          a.x += (dx / dist) * pull; a.y += (dy / dist) * pull;
+          b.x -= (dx / dist) * pull; b.y -= (dy / dist) * pull;
+        });
+        nodes.forEach(n => {
+          n.x += (W / 2 - n.x) * 0.01; n.y += (H / 2 - n.y) * 0.01;
+        });
+      }
+      const xs = nodes.map(n => n.x), ys = nodes.map(n => n.y);
+      const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+      const spanX = Math.max(1, maxX - minX), spanY = Math.max(1, maxY - minY);
+      const scale = Math.min((W - 90) / spanX, (H - 90) / spanY);
+      const offsetX = (W - spanX * scale) / 2;
+      const offsetY = (H - spanY * scale) / 2;
+      nodes.forEach(n => {
+        n.x = offsetX + (n.x - minX) * scale;
+        n.y = offsetY + (n.y - minY) * scale;
+        n.x = Math.max(28, Math.min(W - 28, n.x));
+        n.y = Math.max(28, Math.min(H - 28, n.y));
+        graphUI.oaPositions[n.id] = { x: n.x, y: n.y };
+      });
+    }
+
+    function yearColor(year, yMin, yMax) {
+      if (!year || yMax === yMin) return 'var(--chart-6)';
+      const t = (year - yMin) / (yMax - yMin);
+      return t > 0.66 ? 'var(--chart-1)' : t > 0.33 ? 'var(--chart-5)' : 'var(--chart-3)';
+    }
+
+    function importOpenAlexNode(node) {
+      if (!node || !node.title) return;
+      const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]/g, '');
+      const existing = state.papers.find(p => (node.doi && p.doi && p.doi.toLowerCase() === node.doi.toLowerCase()) || norm(p.title) === norm(node.title));
+      if (existing) { showToast('文獻庫已有此篇'); openPaperModal(existing.id); return; }
+      const year = node.year || new Date().getFullYear();
+      const authors = node.authors || [];
+      const firstAuth = (authors[0] || 'paper').split(' ').pop().replace(/[^a-zA-Z0-9]/g, '').toLowerCase() || 'ref';
+      let ck = `${firstAuth}${year}`;
+      if (state.papers.some(p => p.citeKey === ck)) ck += String.fromCharCode(97 + (state.papers.length % 26));
+      const paper = {
+        id: 'p_' + Math.random().toString(36).slice(2, 9),
+        citeKey: ck,
+        title: node.title,
+        authors,
+        year,
+        venue: node.venue || '',
+        doi: node.doi || '',
+        url: node.url || '',
+        citations: node.citations || 0,
+        abstract: node.abstract || '',
+        status: 'unread',
+        readingPriority: 'queue',
+        topicIds: [],
+        tags: ['OpenAlex相似圖譜'],
+        extract: { researchQuestion: '', methodology: '', keyFindings: '', limitations: '', researchGap: '', keyQuote: '' },
+        addedAt: Date.now()
+      };
+      state.papers.unshift(paper);
+      persistState();
+      showToast(`已將「${node.title.slice(0, 28)}」加入文獻庫`, 'success');
+    }
+
+    function renderOpenAlexSimilarityGraph() {
+      const root = document.getElementById('view-graph');
+      const data = graphUI.oaGraph;
+      const seedTitle = data && data.seed ? data.seed.title : '';
+      const paperOpts = state.papers.map(p => `<option value="${esc(p.id)}" ${graphUI.oaPaperId === p.id ? 'selected' : ''}>${esc((p.title || '').slice(0, 72))}</option>`).join('');
+      const statusText = graphUI.oaStatus === 'loading' ? '正在向 OpenAlex 取得參考文獻與被引文獻，並以書目耦合＋共被引計算相似度…'
+        : graphUI.oaStatus === 'error' ? graphUI.oaError
+        : data ? `種子文獻：${seedTitle} · 節點 ${data.nodes.length} · 相似邊 ${data.edges.length} · 候選池 ${((data.pool || {}).size) || 0}（參考 ${(data.pool || {}).refs_fetched || 0}＋被引 ${(data.pool || {}).citers_fetched || 0}）`
+        : '選擇文獻庫中的一篇論文，或輸入 DOI／標題。圖譜節點來自 OpenAlex 書目耦合與共被引，不是關鍵詞重疊。';
+
+      let canvasHtml = `<div class="h-[480px] flex items-center justify-center text-xs text-[var(--muted-foreground)] px-6 text-center">${esc(statusText)}</div>`;
+      let inspector = `<div class="text-xs text-[var(--muted-foreground)] space-y-2"><p>點選節點可查看摘要、相似度分數，以及把該篇加入文獻庫或以它重建圖譜。</p><p>連線代表書目耦合或共被引，不一定互相引用。節點大小為引用數，顏色為出版年。</p></div>`;
+
+      if (data && data.nodes && data.nodes.length) {
+        const W = 920, H = 560;
+        const years = data.nodes.map(n => n.year).filter(Boolean);
+        const yMin = years.length ? Math.min(...years) : 0, yMax = years.length ? Math.max(...years) : 0;
+        const cites = data.nodes.map(n => Math.sqrt(n.citations || 0));
+        const cLo = Math.min(...cites), cHi = Math.max(...cites);
+        const nodes = data.nodes.map(n => {
+          const v = Math.sqrt(n.citations || 0);
+          const t = cHi === cLo ? 0.5 : (v - cLo) / (cHi - cLo);
+          return Object.assign({}, n, { r: Math.max(7 + t * 16, n.is_seed ? 16 : 0) });
+        });
+        if (!nodes.every(n => graphUI.oaPositions[n.id])) layoutOpenAlexGraph(nodes, data.edges || [], W, H);
+        else nodes.forEach(n => { n.x = graphUI.oaPositions[n.id].x; n.y = graphUI.oaPositions[n.id].y; });
+        const nMap = new Map(nodes.map(n => [n.id, n]));
+        const selected = graphUI.oaSelected;
+        const connected = new Set();
+        if (selected) {
+          connected.add(selected);
+          (data.edges || []).forEach(e => { if (e.source === selected) connected.add(e.target); if (e.target === selected) connected.add(e.source); });
+        }
+        const citeEdges = graphUI.oaShowCites ? (data.citation_edges || []) : [];
+        canvasHtml = `
+          <svg id="oa-sim-svg" viewBox="0 0 ${W} ${H}" class="w-full h-[480px] sm:h-[540px] select-none touch-none cursor-grab active:cursor-grabbing">
+            <g id="oa-sim-viewport" transform="translate(${graphUI.oaPanX}, ${graphUI.oaPanY}) scale(${graphUI.oaZoom})">
+              ${(data.edges || []).map(e => {
+                const a = nMap.get(e.source), b = nMap.get(e.target); if (!a || !b) return '';
+                const dim = selected && !(e.source === selected || e.target === selected);
+                return `<line class="oa-sim-edge" data-edge-from="${e.source}" data-edge-to="${e.target}" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="var(--link)" stroke-width="${Math.max(1.2, Math.min(4.2, (e.sim || 0) * 4))}" opacity="${dim ? 0.12 : 0.7}" />`;
+              }).join('')}
+              ${citeEdges.map(e => {
+                const a = nMap.get(e.from), b = nMap.get(e.to); if (!a || !b) return '';
+                return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="var(--muted-foreground)" stroke-dasharray="3 3" stroke-width="1" opacity="0.45" />`;
+              }).join('')}
+              ${nodes.map(n => {
+                const dim = selected && !connected.has(n.id);
+                const fill = yearColor(n.year, yMin, yMax);
+                const label = ((n.authors && n.authors[0]) ? n.authors[0].split(' ').pop() : (n.title || '')).slice(0, 16);
+                const showLabel = n.is_seed || selected === n.id || connected.has(n.id);
+                return `<g class="oa-sim-node" data-oa-node="${n.id}" transform="translate(${n.x}, ${n.y})" opacity="${dim ? 0.22 : 1}" style="cursor:pointer">
+                  <title>${esc(n.title || '')}</title>
+                  ${n.is_seed ? `<circle r="${n.r + 5}" fill="none" stroke="var(--primary)" stroke-width="3" />` : ''}
+                  <circle r="${n.r}" fill="${fill}" stroke="${selected === n.id ? 'var(--foreground)' : 'var(--card)'}" stroke-width="${selected === n.id ? 2.4 : 1.2}" />
+                  ${showLabel ? `<text y="${n.r + 12}" text-anchor="middle" fill="var(--foreground)" font-size="10">${esc(label)}${n.year ? ' (' + n.year + ')' : ''}</text>` : ''}
+                </g>`;
+              }).join('')}
+            </g>
+          </svg>`;
+        const sel = nodes.find(n => n.id === selected) || data.seed;
+        if (sel) {
+          const related = (data.edges || []).filter(e => e.source === sel.id || e.target === sel.id).map(e => {
+            const oid = e.source === sel.id ? e.target : e.source;
+            return { edge: e, node: nMap.get(oid) };
+          }).filter(x => x.node);
+          inspector = `
+            <div class="space-y-3 text-xs">
+              <div class="flex items-center gap-2">${sel.is_seed ? '<span class="px-2 py-0.5 rounded-full border border-[var(--primary)] text-[var(--link)]">種子文獻</span>' : `<span class="mono-num text-[var(--link)]">相對種子 ${Math.round((sel.score || 0) * 100) / 100}</span>`}</div>
+              <h3 class="text-sm font-bold leading-snug">${esc(sel.title)}</h3>
+              <div class="text-[var(--muted-foreground)]">${esc((sel.authors || []).join('; '))} · ${sel.year || ''} ${sel.venue ? '· ' + esc(sel.venue) : ''} · <span class="mono-num">${sel.citations || 0}</span> 引用</div>
+              ${sel.doi ? `<div class="mono-num text-[var(--muted-foreground)]">${esc(sel.doi)}</div>` : ''}
+              ${sel.abstract ? `<p class="leading-relaxed text-[var(--muted-foreground)]">${esc(sel.abstract.slice(0, 420))}${sel.abstract.length > 420 ? '…' : ''}</p>` : ''}
+              <div class="flex flex-wrap gap-1.5">
+                <button id="oa-rebuild" class="px-2.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">以此篇重建圖譜</button>
+                <button id="oa-import" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)]">加入文獻庫</button>
+                ${sel.url ? `<a href="${esc(sel.url)}" target="_blank" rel="noopener" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] text-[var(--link)]">OpenAlex / DOI ↗</a>` : ''}
+              </div>
+              <div class="pt-2 border-t border-[var(--border)] space-y-1.5">
+                <div class="font-semibold">相似鄰居（書目耦合＋共被引）</div>
+                ${related.length ? related.map(item => `
+                  <button data-oa-pick="${item.node.id}" class="w-full text-left p-2 rounded bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)]">
+                    <div class="flex items-center justify-between gap-2"><span class="font-medium truncate">${esc(item.node.title)}</span><span class="mono-num text-[var(--link)]">${(item.edge.sim || 0).toFixed(2)}</span></div>
+                    <div class="text-[var(--muted-foreground)] mt-0.5">${item.edge.evidence && item.edge.evidence.shared_refs && item.edge.evidence.shared_refs.count ? `共同參考 ${item.edge.evidence.shared_refs.count} 篇` : ''}${item.edge.evidence && item.edge.evidence.co_cite && item.edge.evidence.co_cite.count ? ` · 共被引 ${item.edge.evidence.co_cite.count}` : ''}</div>
+                  </button>`).join('') : '<p class="text-[var(--muted-foreground)]">此節點在圖上沒有相似邊。</p>'}
+              </div>
+            </div>`;
+        }
+      }
+
+      root.innerHTML = `
+        <div class="flex flex-wrap items-end justify-between gap-3 pb-3 border-b border-[var(--border)]">
+          <div>
+            <h2 class="text-xl font-bold tracking-tight">OpenAlex 相似文獻圖譜</h2>
+            <p class="text-xs text-[var(--muted-foreground)] mt-1">沿用 GraphPapers 做法：以 OpenAlex 書目耦合與共被引找出種子文獻周圍最相近的 40 篇，邊表示相似而非引用。</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button data-gr-view="library" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium">庫內主題圖譜</button>
+            <button data-gr-view="openalex" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium">OpenAlex 相似圖譜</button>
+          </div>
+        </div>
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 flex flex-wrap items-center gap-2 text-xs">
+          <select id="oa-paper" class="min-w-[180px] flex-1 px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--content)]">
+            <option value="">從文獻庫選種子文獻…</option>
+            ${paperOpts}
+          </select>
+          <input id="oa-q" type="search" value="${esc(graphUI.oaQuery)}" placeholder="DOI、OpenAlex ID、arXiv 或標題" class="min-w-[200px] flex-[2] px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--content)]" />
+          <button id="oa-build" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">建立圖譜</button>
+          <button id="oa-demo" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)]">示範：Attention Is All You Need</button>
+          <label class="flex items-center gap-1.5 cursor-pointer"><input id="oa-cites" type="checkbox" ${graphUI.oaShowCites ? 'checked' : ''} class="accent-[var(--primary)]" /><span>疊加真實引用</span></label>
+        </div>
+        <p class="text-xs ${graphUI.oaStatus === 'error' ? 'text-[var(--error)]' : 'text-[var(--muted-foreground)]'}">${esc(statusText)}</p>
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+          <div class="xl:col-span-8 bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden">
+            <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-[var(--border)] bg-[var(--sidebar)] text-xs text-[var(--muted-foreground)]">
+              <span>圓圈外框＝種子文獻 · 大小＝引用數 · 顏色＝年份</span>
+              <div class="flex items-center gap-1">
+                <button id="oa-zoom-out" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)]">−</button>
+                <button id="oa-zoom-in" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)]">＋</button>
+                <button id="oa-fit" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)]">適應視窗</button>
+              </div>
+            </div>
+            <div class="bg-[var(--background)]">${canvasHtml}</div>
+          </div>
+          <aside class="xl:col-span-4 bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 max-h-[585px] overflow-y-auto scrollbar-thin">${inspector}</aside>
+        </div>
+        <p class="text-[11px] text-[var(--muted-foreground)]">相似圖方法來自 <a class="text-[var(--link)] hover:underline" href="https://github.com/OddThumb/GraphPapers" target="_blank" rel="noopener">GraphPapers</a>（MIT，Copyright (c) 2026 Sangin Kim, Sehwan Cheon）。資料來自 OpenAlex。<a class="text-[var(--link)] hover:underline" href="./licenses/GraphPapers-MIT.txt" target="_blank" rel="noopener">授權全文</a></p>
+      `;
+
+      root.querySelectorAll('[data-gr-view]').forEach(b => b.addEventListener('click', () => { graphUI.view = b.getAttribute('data-gr-view'); renderGraph(); }));
+      document.getElementById('oa-paper').addEventListener('change', e => {
+        const pid = e.target.value;
+        if (!pid) return;
+        openSimilarityGraphForPaper(pid);
+      });
+      document.getElementById('oa-build').addEventListener('click', () => {
+        graphUI.oaQuery = document.getElementById('oa-q').value.trim();
+        graphUI.oaOpenAlexId = /^W\d+$/i.test(graphUI.oaQuery) ? graphUI.oaQuery : '';
+        graphUI.oaPaperId = '';
+        loadOpenAlexSimilarityGraph();
+      });
+      document.getElementById('oa-q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); document.getElementById('oa-build').click(); } });
+      document.getElementById('oa-demo').addEventListener('click', () => {
+        graphUI.oaQuery = 'Attention Is All You Need';
+        graphUI.oaOpenAlexId = '';
+        graphUI.oaPaperId = '';
+        loadOpenAlexSimilarityGraph();
+      });
+      document.getElementById('oa-cites').addEventListener('change', e => { graphUI.oaShowCites = e.target.checked; renderGraph(); });
+      document.getElementById('oa-zoom-in')?.addEventListener('click', () => { graphUI.oaZoom = Math.min(2.4, graphUI.oaZoom + 0.15); renderGraph(); });
+      document.getElementById('oa-zoom-out')?.addEventListener('click', () => { graphUI.oaZoom = Math.max(0.45, graphUI.oaZoom - 0.15); renderGraph(); });
+      document.getElementById('oa-fit')?.addEventListener('click', () => { graphUI.oaZoom = 1; graphUI.oaPanX = 0; graphUI.oaPanY = 0; renderGraph(); });
+      root.querySelectorAll('[data-oa-pick]').forEach(b => b.addEventListener('click', () => { graphUI.oaSelected = b.getAttribute('data-oa-pick'); renderGraph(); }));
+      const selNode = data && (data.nodes || []).find(n => n.id === graphUI.oaSelected);
+      document.getElementById('oa-rebuild')?.addEventListener('click', () => {
+        if (!selNode) return;
+        graphUI.oaOpenAlexId = selNode.id;
+        graphUI.oaQuery = selNode.title || selNode.id;
+        graphUI.oaPaperId = '';
+        loadOpenAlexSimilarityGraph();
+      });
+      document.getElementById('oa-import')?.addEventListener('click', () => { if (selNode) importOpenAlexNode(selNode); });
+      root.querySelectorAll('[data-oa-node]').forEach(g => g.addEventListener('click', ev => { ev.stopPropagation(); graphUI.oaSelected = g.getAttribute('data-oa-node'); renderGraph(); }));
+
+      const svg = document.getElementById('oa-sim-svg');
+      if (svg) {
+        let panning = false, start = null, pan0 = null;
+        svg.addEventListener('pointerdown', ev => {
+          if (ev.target.closest('[data-oa-node]')) return;
+          panning = true; start = { x: ev.clientX, y: ev.clientY }; pan0 = { x: graphUI.oaPanX, y: graphUI.oaPanY };
+          svg.setPointerCapture?.(ev.pointerId);
+        });
+        svg.addEventListener('pointermove', ev => {
+          if (!panning) return;
+          graphUI.oaPanX = pan0.x + (ev.clientX - start.x);
+          graphUI.oaPanY = pan0.y + (ev.clientY - start.y);
+          const vp = document.getElementById('oa-sim-viewport');
+          if (vp) vp.setAttribute('transform', `translate(${graphUI.oaPanX}, ${graphUI.oaPanY}) scale(${graphUI.oaZoom})`);
+        });
+        svg.addEventListener('pointerup', () => { panning = false; });
+        svg.addEventListener('wheel', ev => {
+          ev.preventDefault();
+          graphUI.oaZoom = Math.max(0.45, Math.min(2.4, graphUI.oaZoom + (ev.deltaY < 0 ? 0.1 : -0.1)));
+          renderGraph();
+        }, { passive: false });
+      }
+    }
+
+
     function renderGraph() {
+      if (graphUI.view === 'openalex') { renderOpenAlexSimilarityGraph(); return; }
       const root = document.getElementById('view-graph');
       const { nodes, edges, W, H } = buildGraphData();
       const nMap = new Map(nodes.map(n => [n.id, n]));
@@ -7750,6 +8306,8 @@ window.__SF_APPS__ = {
             <p class="text-xs text-[var(--muted-foreground)] mt-1">支援<strong>分欄對照／環狀聚集／力導向</strong>三種排版、拖曳畫布平移、滾輪縮放、即時拖曳節點與直接調整連線</p>
           </div>
           <div class="flex flex-wrap gap-2">
+            <button data-gr-view="library" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium">庫內主題圖譜</button>
+            <button data-gr-view="openalex" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium hover:border-[var(--primary)]">OpenAlex 相似圖譜</button>
             <button id="gr-expand" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium hover:border-[var(--primary)]">${graphUI.expanded ? '顯示側邊檢視欄' : '展開全寬畫布'}</button>
             <button id="gr-ai-org" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium">AI 重新歸類</button>
           </div>
@@ -7894,6 +8452,7 @@ window.__SF_APPS__ = {
       document.getElementById('gr-mode').addEventListener('change', e => { graphUI.mode = e.target.value; renderGraph(); });
       document.getElementById('gr-topic').addEventListener('change', e => { graphUI.topicId = e.target.value; renderGraph(); });
       document.getElementById('gr-shared').addEventListener('change', e => { graphUI.sharedOnly = e.target.checked; renderGraph(); });
+      root.querySelectorAll('[data-gr-view]').forEach(b => b.addEventListener('click', () => { graphUI.view = b.getAttribute('data-gr-view'); renderGraph(); }));
       document.getElementById('gr-expand').addEventListener('click', () => { graphUI.expanded = !graphUI.expanded; renderGraph(); });
       document.getElementById('gr-ai-org').addEventListener('click', () => openAiOrganizeModal());
       const grSearch = document.getElementById('gr-search');
@@ -8808,10 +9367,11 @@ window.__SF_APPS__ = {
         title: p.title,
         subtitle: `[@${p.citeKey}] · ${getSharingStatus(p) === 'shared' ? '跨主題共用文獻' : getSharingStatus(p) === 'exclusive' ? '主題專屬文獻' : '未歸類'}`,
         bodyHtml,
-        footerHtml: `<div class="flex flex-wrap items-center gap-2"><button id="pm-del" class="px-3 py-1.5 rounded border border-[var(--border)] text-xs text-[var(--error)]">刪除文獻</button><a href="./ai_writing_studio.html?cite=${encodeURIComponent(p.citeKey)}" class="px-3 py-1.5 rounded border border-[var(--primary)] bg-[var(--content)] text-xs text-[var(--link)] font-medium">去寫作台引用 →</a>${p.zoteroKey ? `<button id="pm-zot-push" class="px-3 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] text-xs text-[var(--link)] hover:border-[var(--primary)]">回寫要點至 Zotero 附註</button>` : ''}</div>
+        footerHtml: `<div class="flex flex-wrap items-center gap-2"><button id="pm-del" class="px-3 py-1.5 rounded border border-[var(--border)] text-xs text-[var(--error)]">刪除文獻</button><button id="pm-oa-graph" class="px-3 py-1.5 rounded border border-[var(--primary)] bg-[var(--content)] text-xs text-[var(--link)] font-medium">相似文獻圖譜</button><a href="./ai_writing_studio.html?cite=${encodeURIComponent(p.citeKey)}" class="px-3 py-1.5 rounded border border-[var(--primary)] bg-[var(--content)] text-xs text-[var(--link)] font-medium">去寫作台引用 →</a>${p.zoteroKey ? `<button id="pm-zot-push" class="px-3 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] text-xs text-[var(--link)] hover:border-[var(--primary)]">回寫要點至 Zotero 附註</button>` : ''}</div>
           <div class="flex gap-2"><button id="pm-cancel" class="px-3 py-1.5 rounded border border-[var(--border)] text-xs">取消</button><button id="pm-save" class="px-4 py-1.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium">儲存修改</button></div>`
       });
       document.getElementById('pm-cancel').addEventListener('click', closeModal);
+      document.getElementById('pm-oa-graph')?.addEventListener('click', () => { closeModal(); openSimilarityGraphForPaper(p.id); });
       document.getElementById('pm-zot-push')?.addEventListener('click', async () => {
         try {
           await pushNoteToZotero(p);
@@ -9256,8 +9816,15 @@ window.__SF_APPS__ = {
       if (tp) { libFilter.topicId = tp; graphUI.topicId = tp; matrixUI.topicId = tp; }
       if (sh && ['shared', 'exclusive', 'unassigned'].includes(sh)) libFilter.sharing = sh;
       if (qParam) libFilter.query = qParam;
+      const view = sp.get('view');
+      const seedQ = sp.get('seed') || sp.get('oa');
+      if (view === 'openalex' || seedQ) {
+        graphUI.view = 'openalex';
+        if (seedQ) graphUI.oaQuery = seedQ;
+      }
       if (t && ['overview', 'library', 'graph', 'matrix', 'writing', 'search'].includes(t)) {
         setActiveTab(t);
+        if (graphUI.view === 'openalex' && graphUI.oaQuery) loadOpenAlexSimilarityGraph();
       } else {
         renderCurrentTab();
       }

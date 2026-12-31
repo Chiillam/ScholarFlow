@@ -254,6 +254,15 @@ def test_ics_calendar_deadlines_and_weekly_report(client: TestClient):
     assert "提交 JEM 期刊修訂稿" in report["markdown"]
 
 
+def test_similarity_graph_endpoint_requires_query(client: TestClient):
+    r = client.get("/api/academic/similarity-graph")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["ok"] is False
+    assert body["nodes"] == []
+    assert "DOI" in (body.get("error") or "") or "標題" in (body.get("error") or "")
+
+
 def test_static_frontend_serving_and_security(client: TestClient):
     assert client.get("/").status_code == 200
     assert client.get("/sf_backend_bridge.js").status_code == 200
@@ -264,6 +273,9 @@ def test_static_frontend_serving_and_security(client: TestClient):
     assert client.get("/frontend/index.html").status_code == 200
     assert client.get("/frontend/sf_backend_bridge.js").status_code == 200
     assert client.get("/frontend/platforms/pdf_reader.html").status_code == 200
+    license_r = client.get("/licenses/GraphPapers-MIT.txt")
+    assert license_r.status_code == 200
+    assert "Copyright (c) 2026 Sangin Kim, Sehwan Cheon" in license_r.text
     assert client.get("/favicon.ico").status_code == 204
     # Must block direct access to backend internals / .env
     assert client.get("/.env").status_code == 404

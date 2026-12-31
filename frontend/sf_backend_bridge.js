@@ -861,6 +861,15 @@
       if (title) qs.set('title', title);
       return apiJson(`/api/academic/lookup?${qs.toString()}`, { timeoutMs: 20000 });
     },
+
+    async similarityGraph(opts = {}) {
+      const qs = new URLSearchParams();
+      if (opts.q) qs.set('q', opts.q);
+      if (opts.doi) qs.set('doi', opts.doi);
+      if (opts.title) qs.set('title', opts.title);
+      if (opts.openalexId) qs.set('openalex_id', opts.openalexId);
+      return apiJson(`/api/academic/similarity-graph?${qs.toString()}`, { timeoutMs: 60000 });
+    },
   };
 
   function boot() {
