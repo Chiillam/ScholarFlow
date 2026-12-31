@@ -87,20 +87,62 @@ def save_config(cfg: Dict[str, Any]) -> None:
         pass
 
 
-def load_index() -> Dict[str, str]:
+def _load_index_payload() -> Dict[str, Any]:
     path = _index_path()
     if not path.is_file():
         return {}
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-        files = data.get("files") if isinstance(data, dict) else None
-        return files if isinstance(files, dict) else {}
+        return data if isinstance(data, dict) else {}
     except (OSError, json.JSONDecodeError):
         return {}
 
 
-def save_index(files: Dict[str, str]) -> None:
-    _index_path().write_text(json.dumps({"files": files}, ensure_ascii=False, indent=2), encoding="utf-8")
+def load_index() -> Dict[str, str]:
+    files = _load_index_payload().get("files")
+    return files if isinstance(files, dict) else {}
+
+
+def load_managed() -> List[str]:
+    payload = _load_index_payload()
+    managed = payload.get("managed")
+    if isinstance(managed, list):
+        return [str(rel) for rel in managed]
+    files = payload.get("files")
+    return list(files.keys()) if isinstance(files, dict) else []
+
+
+def save_index(files: Dict[str, str], managed: Optional[Iterable[str]] = None) -> None:
+    payload: Dict[str, Any] = {"files": files}
+    if managed is None:
+        payload["managed"] = load_managed()
+    else:
+        payload["managed"] = sorted({str(rel) for rel in managed})
+    _index_path().write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _hash_tree(root: Path) -> Dict[str, str]:
+    files: Dict[str, str] = {}
+    for path in root.rglob("*"):
+        if not path.is_file():
+            continue
+        rel = path.relative_to(root).as_posix()
+        try:
+            files[rel] = _hash_bytes(path.read_bytes())
+        except OSError:
+            continue
+    return files
+
+
+def _contained_path(root: Path, rel: str) -> Optional[Path]:
+    clean = str(rel or "").replace("\\", "/").lstrip("/")
+    if not clean or ".." in Path(clean).parts:
+        return None
+    target = (root / clean).resolve()
+    root_resolved = root.resolve()
+    if root_resolved not in target.parents and target != root_resolved:
+        return None
+    return target
 
 
 def active_vault_path() -> Optional[Path]:
@@ -180,13 +222,18 @@ def looks_like_vault(root: Path) -> bool:
     readme = root / "README.md"
     if readme.is_file() and "scholarflow_vault:" in _read_text(readme):
         return True
-    markers = ["00-inbox", "01-notes", "02-todos", "03-projects", "04-papers", "05-writing"]
-    if any((root / name).is_dir() for name in markers):
-        return True
-    for path in root.rglob("*.md"):
-        if path.is_file() and not CONFLICT_RE.search(path.name):
-            return True
-    return False
+    markers = [
+        "00-inbox",
+        "01-notes",
+        "02-todos",
+        "03-projects",
+        "04-papers",
+        "05-writing",
+        "06-rebuttals",
+        "07-calendar",
+        "attachments",
+    ]
+    return all((root / name).is_dir() for name in markers)
 
 
 def folder_is_empty_for_export(root: Path) -> bool:
@@ -260,10 +307,29 @@ def _rel_from(note_path: Path, target: Path, root: Path) -> str:
     return os.path.relpath(target, start=note_path.parent).replace("\\", "/")
 
 
-def _extract_images(body: str, owner_id: str, note_path: Path, root: Path) -> str:
+def _extract_images(
+    body: str,
+    owner_id: str,
+    note_path: Path,
+    root: Path,
+    written: Optional[Dict[str, str]] = None,
+    keep: Optional[set] = None,
+) -> str:
     owner = safe_name(owner_id, fallback="note")
     folder = root / "attachments" / "images" / owner
     counter = {"n": 0}
+
+    def remember(dest: Path) -> None:
+        if not dest.is_file():
+            return
+        try:
+            rel = dest.resolve().relative_to(root.resolve()).as_posix()
+        except ValueError:
+            return
+        if written is not None:
+            written[rel] = _hash_bytes(dest.read_bytes())
+        if keep is not None:
+            keep.add(rel)
 
     def repl(match: re.Match[str]) -> str:
         alt = match.group(1) or "圖片"
@@ -280,13 +346,15 @@ def _extract_images(body: str, owner_id: str, note_path: Path, root: Path) -> st
         filename = f"img-{counter['n']}.{ext}"
         dest = folder / filename
         dest.write_bytes(raw)
+        remember(dest)
         return f"![{alt}]({_rel_from(note_path, dest, root)})"
 
     text = DATA_URL_RE.sub(repl, body or "")
 
     def api_repl(match: re.Match[str]) -> str:
         rel = match.group(1)
-        dest = root / rel
+        dest = _contained_path(root, rel) or (root / rel)
+        remember(dest)
         return _rel_from(note_path, dest, root)
 
     return API_FILE_RE.sub(api_repl, text)
@@ -313,21 +381,32 @@ def _note_body_for_app(text: str, file_path: Path, root: Path) -> str:
     return _rewrite_links_for_app(text, file_path, root)
 
 
+_kept_external = False
+
+
 def _write_file(root: Path, rel: str, content: str, index: Dict[str, str], written: Dict[str, str]) -> None:
-    path = root / rel
+    global _kept_external
+    path = _contained_path(root, rel)
+    if path is None:
+        raise ValueError("路徑超出資料夾")
     path.parent.mkdir(parents=True, exist_ok=True)
     new_hash = _hash_text(content)
     if path.is_file():
         disk = _read_text(path)
         disk_hash = _hash_text(disk)
         last = index.get(rel)
-        if last and disk_hash != last and disk != content:
+        if disk == content:
+            written[rel] = disk_hash
+            return
+        if last and disk_hash != last:
+            if new_hash == last:
+                # Folder changed this file; the platform is still writing the last synced text.
+                written[rel] = disk_hash
+                _kept_external = True
+                return
             stamp = int(time.time() * 1000)
             conflict = path.with_name(f"{path.stem}.conflict-{stamp}{path.suffix}")
             conflict.write_text(disk, encoding="utf-8")
-        elif disk == content:
-            written[rel] = disk_hash
-            return
     path.write_text(content, encoding="utf-8")
     written[rel] = new_hash
 
@@ -353,7 +432,7 @@ def _dump_records_md(title: str, records: List[Dict[str, Any]], body_key: str = 
     return "\n".join(lines).rstrip() + "\n"
 
 
-def _parse_records_md(text: str) -> List[Dict[str, Any]]:
+def _parse_records_md(text: str, body_key: str = "note") -> List[Dict[str, Any]]:
     meta, body = parse_frontmatter(text)
     records: List[Dict[str, Any]] = []
     for heading, section in split_sections(body):
@@ -367,8 +446,8 @@ def _parse_records_md(text: str) -> List[Dict[str, Any]]:
             if not stripped or stripped.startswith("- ") and ":" in stripped:
                 continue
             leftover.append(line)
-        if leftover and "note" not in rec and "notes" not in rec:
-            rec["note"] = "\n".join(leftover).strip()
+        if leftover and body_key not in rec:
+            rec[body_key] = "\n".join(leftover).strip()
         for key, value in list(rec.items()):
             if isinstance(value, str) and value[:1] in "[{":
                 try:
@@ -381,13 +460,37 @@ def _parse_records_md(text: str) -> List[Dict[str, Any]]:
     return records
 
 
+def _records_by_id(records: Any) -> Dict[str, Dict[str, Any]]:
+    out: Dict[str, Dict[str, Any]] = {}
+    if not isinstance(records, list):
+        return out
+    for rec in records:
+        if isinstance(rec, dict) and rec.get("id"):
+            out[str(rec["id"])] = rec
+    return out
+
+
+def _merge_record(previous: Optional[Dict[str, Any]], incoming: Dict[str, Any]) -> Dict[str, Any]:
+    if not isinstance(previous, dict):
+        return incoming
+    merged = dict(previous)
+    merged.update(incoming)
+    return merged
+
+
+def _merge_record_list(previous: Any, incoming: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    prev = _records_by_id(previous)
+    return [_merge_record(prev.get(str(rec.get("id") or "")), rec) for rec in incoming]
+
+
 def export_vault(root: Optional[Path] = None) -> Dict[str, Any]:
-    global _writing
+    global _writing, _kept_external
     root = root or active_vault_path()
     if not root:
         return {"ok": False, "reason": "inactive"}
     with vault_lock:
         _writing = True
+        _kept_external = False
         try:
             cfg = load_config()
             _ensure_layout(root)
@@ -395,6 +498,7 @@ def export_vault(root: Optional[Path] = None) -> Dict[str, Any]:
             items = _load_items()
             ai_config = state.pop("aiConfig", None)
             index = load_index()
+            managed_before = set(load_managed())
             written: Dict[str, str] = {}
             keep: set[str] = set()
 
@@ -420,7 +524,14 @@ def export_vault(root: Optional[Path] = None) -> Dict[str, Any]:
                     rel_dir = "00-inbox"
                 rel = f"{rel_dir}/{filename}"
                 note_path = root / rel
-                body = _extract_images(str(item.get("content") or item.get("notes") or ""), item_id, note_path, root)
+                body = _extract_images(
+                    str(item.get("content") or item.get("notes") or ""),
+                    item_id,
+                    note_path,
+                    root,
+                    written,
+                    keep,
+                )
                 meta = {
                     "id": item_id,
                     "type": item_type,
@@ -464,6 +575,7 @@ def export_vault(root: Optional[Path] = None) -> Dict[str, Any]:
                         "deadline": proj.get("deadline") or "",
                         "goalWords": proj.get("goalWords") or "",
                         "methodFlow": method_rel,
+                        "colorVar": topic.get("colorVar") or "",
                     },
                     str(proj.get("notes") or topic.get("description") or ""),
                 )
@@ -492,7 +604,7 @@ def export_vault(root: Optional[Path] = None) -> Dict[str, Any]:
                     cat_name = safe_name(cat.get("name") or card.get("categoryId") or "未分類")
                     rel = f"{folder}/knowledge/{cat_name}/{record_filename(str(card['id']), str(card.get('title') or card['id']))}"
                     card_path = root / rel
-                    summary = _extract_images(str(card.get("summary") or ""), str(card["id"]), card_path, root)
+                    summary = _extract_images(str(card.get("summary") or ""), str(card["id"]), card_path, root, written, keep)
                     extra = card.get("extraFields") if isinstance(card.get("extraFields"), list) else []
                     body_parts = [summary] if summary else []
                     if extra:
@@ -539,7 +651,7 @@ def export_vault(root: Optional[Path] = None) -> Dict[str, Any]:
                 if paper.get("aiOrganizedMarkdown"):
                     body_parts.extend(["## 精讀筆記", str(paper.get("aiOrganizedMarkdown")), ""])
                 paper_path = root / rel
-                body = _extract_images("\n".join(body_parts), str(paper.get("id")), paper_path, root)
+                body = _extract_images("\n".join(body_parts), str(paper.get("id")), paper_path, root, written, keep)
                 meta = {
                     "id": paper.get("id"),
                     "type": "paper",
@@ -573,6 +685,7 @@ def export_vault(root: Optional[Path] = None) -> Dict[str, Any]:
                         "topicId": para.get("topicId") or "",
                         "status": para.get("status") or "",
                         "tags": para.get("tags") or [],
+                        "secondaryTopicIds": para.get("secondaryTopicIds") or [],
                     }
                     _write_file(root, rel, dump_frontmatter(meta, str(para.get("text") or "")), index, written)
                     keep.add(rel)
@@ -609,6 +722,8 @@ def export_vault(root: Optional[Path] = None) -> Dict[str, Any]:
                         if not isinstance(para, dict):
                             continue
                         parts.append(f"## {para.get('title') or para.get('id') or '段落'}")
+                        if para.get("id"):
+                            parts.append(f"- id: {para.get('id')}")
                         for field in ("role", "topicSentence", "claim", "evidence", "transition", "status"):
                             if para.get(field):
                                 parts.append(f"- {field}: {para.get(field)}")
@@ -662,7 +777,10 @@ def export_vault(root: Optional[Path] = None) -> Dict[str, Any]:
             for ev in events:
                 if not isinstance(ev, dict) or not ev.get("id"):
                     continue
-                date = str(ev.get("date") or "undated")
+                date_raw = str(ev.get("date") or "undated")
+                date = date_raw if re.fullmatch(r"\d{4}-\d{2}-\d{2}", date_raw) else safe_name(date_raw, fallback="undated")
+                if not date or "/" in date or "\\" in date or date in {".", ".."}:
+                    date = "undated"
                 rel = f"07-calendar/{date}--{record_filename(str(ev['id']), str(ev.get('title') or ev['id']))}"
                 meta = {
                     "id": ev.get("id"),
@@ -673,6 +791,7 @@ def export_vault(root: Optional[Path] = None) -> Dict[str, Any]:
                     "tags": ev.get("tags") or [],
                     "topicId": ev.get("topicId") or "",
                     "done": bool(ev.get("done")),
+                    "colorVar": ev.get("colorVar") or "",
                 }
                 _write_file(root, rel, dump_frontmatter(meta, str(ev.get("note") or "")), index, written)
                 keep.add(rel)
@@ -692,6 +811,13 @@ def export_vault(root: Optional[Path] = None) -> Dict[str, Any]:
                 _write_file(root, rel, json.dumps(rec, ensure_ascii=False, indent=2), index, written)
                 keep.add(rel)
 
+            pdf_root = root / "attachments" / "pdfs"
+            if pdf_root.is_dir():
+                for pdf in pdf_root.rglob("*"):
+                    if pdf.is_file() and not CONFLICT_RE.search(pdf.name):
+                        rel = pdf.relative_to(root).as_posix()
+                        written[rel] = _hash_bytes(pdf.read_bytes())
+                        keep.add(rel)
             pdf_dir = get_data_dir() / "pdfs"
             if pdf_dir.is_dir():
                 for pdf in pdf_dir.iterdir():
@@ -700,22 +826,17 @@ def export_vault(root: Optional[Path] = None) -> Dict[str, Any]:
                         rel = f"attachments/pdfs/{owner}/{pdf.name}"
                         dest = root / rel
                         dest.parent.mkdir(parents=True, exist_ok=True)
-                        data = pdf.read_bytes()
-                        if not dest.is_file() or dest.read_bytes() != data:
-                            dest.write_bytes(data)
-                        written[rel] = _hash_bytes(data)
+                        if not dest.is_file():
+                            dest.write_bytes(pdf.read_bytes())
+                        written[rel] = _hash_bytes(dest.read_bytes())
                         keep.add(rel)
 
-            # Remove stale managed markdown files that no longer have records.
-            for path in list(root.rglob("*")):
-                if not path.is_file():
+            # Remove only files this exporter previously managed and no longer keeps.
+            for rel in managed_before:
+                if rel in keep or CONFLICT_RE.search(Path(rel).name) or rel.startswith(".scholarflow/"):
                     continue
-                rel = path.relative_to(root).as_posix()
-                if CONFLICT_RE.search(path.name) or rel.startswith("attachments/images/") or rel.startswith(".scholarflow/"):
-                    continue
-                if rel in keep:
-                    continue
-                if path.suffix.lower() in {".md", ".json", ".excalidraw"} and not rel.startswith("attachments/pdfs/"):
+                path = _contained_path(root, rel)
+                if path and path.is_file():
                     try:
                         path.unlink()
                     except OSError:
@@ -723,8 +844,8 @@ def export_vault(root: Optional[Path] = None) -> Dict[str, Any]:
 
             if ai_config is not None:
                 state["aiConfig"] = ai_config
-            save_index(written)
-            return {"ok": True, "files": len(written), "path": str(root)}
+            save_index(_hash_tree(root), managed=keep)
+            return {"ok": True, "files": len(keep), "path": str(root), "kept_external": _kept_external}
         finally:
             _writing = False
 
@@ -740,7 +861,7 @@ def _iter_md(root: Path, prefix: str) -> Iterable[Path]:
     return out
 
 
-def import_vault(root: Optional[Path] = None) -> Dict[str, Any]:
+def import_vault(root: Optional[Path] = None, merge_previous: bool = True) -> Dict[str, Any]:
     global _applying
     root = root or active_vault_path()
     if not root:
@@ -749,6 +870,7 @@ def import_vault(root: Optional[Path] = None) -> Dict[str, Any]:
         _applying = True
         try:
             previous = _load_state()
+            prev_items = _load_items()
             prev_ai = previous.get("aiConfig") if isinstance(previous, dict) else None
             prev_templates = previous.get("draftTemplates") if isinstance(previous, dict) else []
             state: Dict[str, Any] = {
@@ -763,6 +885,10 @@ def import_vault(root: Optional[Path] = None) -> Dict[str, Any]:
                 "excalidrawRecords": [],
                 "calendarEvents": [],
             }
+            if merge_previous and isinstance(previous, dict):
+                for key, value in previous.items():
+                    if key not in state and key != "aiConfig":
+                        state[key] = value
             items: List[Dict[str, Any]] = []
 
             for folder, item_type in [("00-inbox", "inbox"), ("01-notes", "note"), ("02-todos", "todo")]:
@@ -771,26 +897,27 @@ def import_vault(root: Optional[Path] = None) -> Dict[str, Any]:
                     item_id = str(meta.get("id") or path.stem.split("--")[0])
                     title = str(meta.get("title") or path.stem)
                     content = _note_body_for_app(body.strip(), path, root)
-                    items.append(
-                        {
-                            "id": item_id,
-                            "itemType": str(meta.get("type") or item_type),
-                            "title": title,
-                            "text": title,
-                            "content": content,
-                            "notes": content,
-                            "status": meta.get("status") or "open",
-                            "priority": meta.get("priority") or "medium",
-                            "dueDate": meta.get("dueDate") or "",
-                            "topicId": meta.get("topicId") or "",
-                            "noteType": meta.get("noteType") or ("研究筆記" if item_type == "note" else ""),
-                            "tags": meta.get("tags") if isinstance(meta.get("tags"), list) else [],
-                            "pinned": bool(meta.get("pinned")),
-                            "kindHint": str(meta.get("type") or item_type),
-                            "createdAt": meta.get("createdAt") or int(time.time() * 1000),
-                            "updatedAt": meta.get("updatedAt") or int(time.time() * 1000),
-                        }
-                    )
+                    item = {
+                        "id": item_id,
+                        "itemType": str(meta.get("type") or item_type),
+                        "title": title,
+                        "text": title,
+                        "content": content,
+                        "notes": content,
+                        "status": meta.get("status") or "open",
+                        "priority": meta.get("priority") or "medium",
+                        "dueDate": meta.get("dueDate") or "",
+                        "topicId": meta.get("topicId") or "",
+                        "noteType": meta.get("noteType") or ("研究筆記" if item_type == "note" else ""),
+                        "tags": meta.get("tags") if isinstance(meta.get("tags"), list) else [],
+                        "pinned": bool(meta.get("pinned")),
+                        "kindHint": str(meta.get("type") or item_type),
+                        "createdAt": meta.get("createdAt") or int(time.time() * 1000),
+                        "updatedAt": meta.get("updatedAt") or int(time.time() * 1000),
+                    }
+                    if merge_previous:
+                        item = _merge_record(_records_by_id(prev_items).get(item_id), item)
+                    items.append(item)
 
             projects_root = root / "03-projects"
             if projects_root.is_dir():
@@ -805,11 +932,15 @@ def import_vault(root: Optional[Path] = None) -> Dict[str, Any]:
                         "keywords": meta.get("keywords") if isinstance(meta.get("keywords"), list) else [],
                         "description": meta.get("description") or "",
                     }
+                    if meta.get("colorVar"):
+                        topic["colorVar"] = meta.get("colorVar")
+                    if merge_previous:
+                        topic = _merge_record(_records_by_id(previous.get("topics")).get(topic_id), topic)
                     state["topics"].append(topic)
                     method_rel = str(meta.get("methodFlow") or f"attachments/method-flows/{safe_name(topic_id)}/method-flow.json")
-                    method_path = root / method_rel
+                    method_path = _contained_path(root, method_rel)
                     method_flow = {"nodes": [], "edges": []}
-                    if method_path.is_file():
+                    if method_path and method_path.is_file():
                         try:
                             loaded = json.loads(method_path.read_text(encoding="utf-8"))
                             if isinstance(loaded, dict):
@@ -824,10 +955,10 @@ def import_vault(root: Optional[Path] = None) -> Dict[str, Any]:
                         "deadline": meta.get("deadline") or "",
                         "goalWords": meta.get("goalWords") or 3000,
                         "notes": _note_body_for_app(body.strip(), project_file, root) if project_file.is_file() else "",
-                        "milestones": _parse_records_md(_read_text(folder / "milestones.md")) if (folder / "milestones.md").is_file() else [],
-                        "experiments": _parse_records_md(_read_text(folder / "experiments.md")) if (folder / "experiments.md").is_file() else [],
-                        "venues": _parse_records_md(_read_text(folder / "venues.md")) if (folder / "venues.md").is_file() else [],
-                        "qaBank": _parse_records_md(_read_text(folder / "qa.md")) if (folder / "qa.md").is_file() else [],
+                        "milestones": _parse_records_md(_read_text(folder / "milestones.md"), "note") if (folder / "milestones.md").is_file() else [],
+                        "experiments": _parse_records_md(_read_text(folder / "experiments.md"), "notes") if (folder / "experiments.md").is_file() else [],
+                        "venues": _parse_records_md(_read_text(folder / "venues.md"), "note") if (folder / "venues.md").is_file() else [],
+                        "qaBank": _parse_records_md(_read_text(folder / "qa.md"), "answer") if (folder / "qa.md").is_file() else [],
                         "methodFlow": method_flow,
                         "knowledgeCategories": [],
                         "knowledgeItems": [],
@@ -869,6 +1000,14 @@ def import_vault(root: Optional[Path] = None) -> Dict[str, Any]:
                                 }
                             )
                     proj["knowledgeCategories"] = list(seen_cats.values())
+                    if merge_previous:
+                        prev_proj = previous.get("projects", {}).get(topic_id) if isinstance(previous.get("projects"), dict) else None
+                        if isinstance(prev_proj, dict):
+                            merged_proj = dict(prev_proj)
+                            merged_proj.update(proj)
+                            for key in ("milestones", "experiments", "venues", "qaBank", "knowledgeItems", "knowledgeCategories"):
+                                merged_proj[key] = _merge_record_list(prev_proj.get(key), proj.get(key) or [])
+                            proj = merged_proj
                     state["projects"][topic_id] = proj
 
             paper_labels = {
@@ -906,15 +1045,34 @@ def import_vault(root: Optional[Path] = None) -> Dict[str, Any]:
                     "extract": extract,
                     "aiOrganizedMarkdown": "",
                 }
+                current_key = ""
                 for heading, section in split_sections(body):
-                    key = paper_labels.get(heading)
                     text = _note_body_for_app(section, path, root)
+                    key = paper_labels.get(heading) if heading else ""
+                    if heading and not key:
+                        extra = f"## {heading}\n{text}".strip()
+                        if current_key == "abstract":
+                            paper["abstract"] = (paper["abstract"] + "\n\n" + extra).strip()
+                        elif current_key == "aiOrganizedMarkdown" or not current_key:
+                            paper["aiOrganizedMarkdown"] = (paper["aiOrganizedMarkdown"] + "\n\n" + extra).strip()
+                            current_key = current_key or "aiOrganizedMarkdown"
+                        else:
+                            extract[current_key] = (extract.get(current_key, "") + "\n\n" + extra).strip()
+                        continue
+                    if key:
+                        current_key = key
                     if key == "abstract":
                         paper["abstract"] = text
                     elif key == "aiOrganizedMarkdown":
                         paper["aiOrganizedMarkdown"] = text
                     elif key:
                         extract[key] = text
+                if merge_previous:
+                    paper = _merge_record(_records_by_id(previous.get("papers")).get(paper["id"]), paper)
+                    if isinstance(paper.get("extract"), dict):
+                        extract_merged = dict(paper["extract"])
+                        extract_merged.update(extract)
+                        paper["extract"] = extract_merged
                 state["papers"].append(paper)
 
             docs: Dict[str, Dict[str, Any]] = {}
@@ -922,17 +1080,24 @@ def import_vault(root: Optional[Path] = None) -> Dict[str, Any]:
                 meta, body = parse_frontmatter(_read_text(path))
                 doc_id = str(meta.get("docId") or "doc_main")
                 doc = docs.setdefault(doc_id, {"id": doc_id, "title": meta.get("docTitle") or "寫作段落庫", "paragraphs": []})
-                doc["paragraphs"].append(
-                    {
-                        "id": str(meta.get("id") or path.stem.split("--")[0]),
-                        "label": meta.get("label") or meta.get("title") or "",
-                        "role": meta.get("role") or "",
-                        "topicId": meta.get("topicId") or "",
-                        "status": meta.get("status") or "",
-                        "tags": meta.get("tags") if isinstance(meta.get("tags"), list) else [],
-                        "text": body.strip(),
-                    }
-                )
+                para = {
+                    "id": str(meta.get("id") or path.stem.split("--")[0]),
+                    "label": meta.get("label") or meta.get("title") or "",
+                    "role": meta.get("role") or "",
+                    "topicId": meta.get("topicId") or "",
+                    "status": meta.get("status") or "",
+                    "tags": meta.get("tags") if isinstance(meta.get("tags"), list) else [],
+                    "text": body.strip(),
+                }
+                if isinstance(meta.get("secondaryTopicIds"), list):
+                    para["secondaryTopicIds"] = meta.get("secondaryTopicIds")
+                if merge_previous:
+                    prev_paras = []
+                    for prev_doc in previous.get("docs") or []:
+                        if isinstance(prev_doc, dict):
+                            prev_paras.extend(prev_doc.get("paragraphs") or [])
+                    para = _merge_record(_records_by_id(prev_paras).get(para["id"]), para)
+                doc["paragraphs"].append(para)
             state["docs"] = list(docs.values()) or [{"id": "doc_main", "title": "寫作段落庫", "paragraphs": []}]
 
             ms_root = root / "05-writing" / "manuscripts"
@@ -992,6 +1157,21 @@ def import_vault(root: Optional[Path] = None) -> Dict[str, Any]:
                             )
                         section["notes"] = "\n".join(notes_buf).strip()
                         ms["sections"].append(section)
+                    if merge_previous:
+                        prev_ms = _records_by_id(previous.get("manuscripts")).get(ms["id"])
+                        if isinstance(prev_ms, dict):
+                            merged_ms = dict(prev_ms)
+                            merged_ms.update(ms)
+                            prev_sections = _records_by_id(prev_ms.get("sections"))
+                            sections = []
+                            for section in ms.get("sections") or []:
+                                prev_sec = prev_sections.get(str(section.get("id") or ""))
+                                merged_sec = _merge_record(prev_sec, section)
+                                if isinstance(prev_sec, dict):
+                                    merged_sec["paragraphs"] = _merge_record_list(prev_sec.get("paragraphs"), section.get("paragraphs") or [])
+                                sections.append(merged_sec)
+                            merged_ms["sections"] = sections
+                            ms = merged_ms
                     state["manuscripts"].append(ms)
 
             reb_root = root / "06-rebuttals"
@@ -1039,27 +1219,34 @@ def import_vault(root: Optional[Path] = None) -> Dict[str, Any]:
                     flush()
                     if current:
                         rnd["comments"].append(current)
+                    if merge_previous:
+                        rnd = _merge_record(_records_by_id(previous.get("rebuttals")).get(rnd["id"]), rnd)
                     state["rebuttals"].append(rnd)
 
             for path in _iter_md(root, "07-calendar"):
                 meta, body = parse_frontmatter(_read_text(path))
-                state["calendarEvents"].append(
-                    {
-                        "id": str(meta.get("id") or (path.stem.split("--")[1] if "--" in path.stem else path.stem)),
-                        "title": meta.get("title") or path.stem,
-                        "date": meta.get("date") or "",
-                        "time": meta.get("time") or "",
-                        "tags": meta.get("tags") if isinstance(meta.get("tags"), list) else [],
-                        "topicId": meta.get("topicId") or "",
-                        "note": body.strip(),
-                        "done": bool(meta.get("done")),
-                    }
-                )
+                event = {
+                    "id": str(meta.get("id") or (path.stem.split("--")[1] if "--" in path.stem else path.stem)),
+                    "title": meta.get("title") or path.stem,
+                    "date": meta.get("date") or "",
+                    "time": meta.get("time") or "",
+                    "tags": meta.get("tags") if isinstance(meta.get("tags"), list) else [],
+                    "topicId": meta.get("topicId") or "",
+                    "note": body.strip(),
+                    "done": bool(meta.get("done")),
+                }
+                if meta.get("colorVar"):
+                    event["colorVar"] = meta.get("colorVar")
+                if merge_previous:
+                    event = _merge_record(_records_by_id(previous.get("calendarEvents")).get(event["id"]), event)
+                state["calendarEvents"].append(event)
 
             canvas_root = root / "attachments" / "canvases"
             if canvas_root.is_dir():
                 for path in canvas_root.rglob("*"):
-                    if not path.is_file():
+                    if not path.is_file() or CONFLICT_RE.search(path.name):
+                        continue
+                    if path.suffix not in {".json", ".excalidraw"}:
                         continue
                     try:
                         data = json.loads(path.read_text(encoding="utf-8"))
@@ -1080,12 +1267,7 @@ def import_vault(root: Optional[Path] = None) -> Dict[str, Any]:
             kv_put(INBOX_KEY, [item for item in items if item.get("itemType") == "inbox"])
             kv_put(CALENDAR_KEY, state["calendarEvents"])
 
-            files = {}
-            for path in root.rglob("*"):
-                if path.is_file():
-                    rel = path.relative_to(root).as_posix()
-                    files[rel] = _hash_bytes(path.read_bytes())
-            save_index(files)
+            save_index(_hash_tree(root))
             return {"ok": True, "items": len(items), "topics": len(state["topics"]), "path": str(root)}
         finally:
             _applying = False
@@ -1138,8 +1320,12 @@ def open_vault(path_str: str) -> Dict[str, Any]:
         raise ValueError("找不到這個資料夾")
     if not root.is_dir():
         raise ValueError("請選擇資料夾，而不是檔案")
-    snap = _snapshot_before_switch()
     empty = folder_is_empty_for_export(root)
+    if not empty and not looks_like_vault(root):
+        raise ValueError("這個資料夾已有其他檔案，且不是 ScholarFlow 資料夾")
+    previous = active_vault_path()
+    same_vault = bool(previous and previous.resolve() == root.resolve())
+    snap = _snapshot_before_switch()
     cfg = load_config()
     user_name = str(cfg.get("user_name") or "")
     readme = root / "README.md"
@@ -1154,10 +1340,7 @@ def open_vault(path_str: str) -> Dict[str, Any]:
         result = export_vault(root)
         mode = "exported"
     else:
-        if not looks_like_vault(root):
-            # Non-empty unrelated folder: do not overwrite. Require vault files or empty.
-            raise ValueError("這個資料夾已有其他檔案，且不是 ScholarFlow 資料夾")
-        result = import_vault(root)
+        result = import_vault(root, merge_previous=same_vault)
         mode = "imported"
     start_watcher()
     return {
@@ -1177,7 +1360,9 @@ def on_store_write(key: str) -> None:
     if key not in RESEARCH_KEYS and key != STATE_KEY:
         return
     try:
-        export_vault()
+        result = export_vault()
+        if result.get("kept_external"):
+            import_vault()
     except Exception:
         pass
 

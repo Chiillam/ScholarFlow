@@ -232,3 +232,184 @@ def test_open_unrelated_nonempty_folder_is_rejected(client: TestClient):
     (other / "holiday.txt").write_text("not a vault", encoding="utf-8")
     r = client.post("/api/vault/open", json={"path": str(other)})
     assert r.status_code == 400
+
+
+def _create(client: TestClient, name: str = "Chi") -> Path:
+    parent = str(client.vault_parent)  # type: ignore[attr-defined]
+    created = client.post("/api/vault/create", json={"user_name": name, "location": parent})
+    assert created.status_code == 200, created.text
+    return Path(created.json()["path"])
+
+
+def test_markdown_only_folder_is_not_treated_as_vault(client: TestClient):
+    _seed(client)
+    root = _create(client)
+    notes_only = Path(str(client.vault_parent)) / "random-notes"  # type: ignore[attr-defined]
+    notes_only.mkdir()
+    (notes_only / "todo.md").write_text("# just notes\n", encoding="utf-8")
+    rejected = client.post("/api/vault/open", json={"path": str(notes_only)})
+    assert rejected.status_code == 400
+    status = client.get("/api/vault").json()
+    assert status["path"] == str(root)
+    assert (root / "README.md").is_file()
+
+
+def test_export_keeps_unmanaged_files(client: TestClient):
+    _seed(client)
+    root = _create(client)
+    extra = root / "01-notes" / "_unassigned" / "my-own-note.md"
+    extra.write_text("# 自己寫的筆記\n不要刪\n", encoding="utf-8")
+    items = client.get("/api/store/scholarflow_unified_items_v1").json()["value"]
+    items[1]["content"] = "待辦已改"
+    client.put("/api/store/scholarflow_unified_items_v1", json={"value": items})
+    assert extra.is_file()
+    assert "不要刪" in extra.read_text(encoding="utf-8")
+
+
+def test_folder_edit_survives_unrelated_platform_save(client: TestClient):
+    _seed(client)
+    root = _create(client)
+    note_path = next((root / "01-notes").rglob("nte_aa01--*.md"))
+    note_path.write_text(note_path.read_text(encoding="utf-8").replace("第一版筆記內容", "資料夾先改的筆記"), encoding="utf-8")
+    items = client.get("/api/store/scholarflow_unified_items_v1").json()["value"]
+    todo = next(item for item in items if item["id"] == "tdo_bb02")
+    todo["content"] = "只改待辦"
+    client.put("/api/store/scholarflow_unified_items_v1", json={"value": items})
+    assert "資料夾先改的筆記" in note_path.read_text(encoding="utf-8")
+    refreshed = client.get("/api/store/scholarflow_unified_items_v1").json()["value"]
+    note = next(item for item in refreshed if item["id"] == "nte_aa01")
+    assert "資料夾先改的筆記" in (note.get("content") or "")
+
+
+def test_experiment_and_qa_bodies_roundtrip(client: TestClient):
+    _seed(client)
+    state = client.get("/api/store/scholarflow_state_v2").json()["value"]
+    state["projects"]["top_slr"]["experiments"] = [{"id": "exp1", "title": "前測", "notes": "實驗步驟與結果"}]
+    state["projects"]["top_slr"]["qaBank"] = [{"id": "qa1", "title": "樣本為何", "answer": "因為前期研究"}]
+    state["topics"][0]["colorVar"] = "--chart-1"
+    state["docs"][0]["paragraphs"][0]["secondaryTopicIds"] = ["top_slr"]
+    client.put("/api/store/scholarflow_state_v2", json={"value": state})
+    root = _create(client)
+    experiments = next((root / "03-projects").rglob("experiments.md")).read_text(encoding="utf-8")
+    qa = next((root / "03-projects").rglob("qa.md")).read_text(encoding="utf-8")
+    assert "實驗步驟與結果" in experiments
+    assert "因為前期研究" in qa
+    client.post("/api/vault/scan")
+    loaded = client.get("/api/store/scholarflow_state_v2").json()["value"]
+    exp = loaded["projects"]["top_slr"]["experiments"][0]
+    qa_item = loaded["projects"]["top_slr"]["qaBank"][0]
+    assert exp.get("notes") == "實驗步驟與結果"
+    assert qa_item.get("answer") == "因為前期研究"
+    assert loaded["topics"][0].get("colorVar") == "--chart-1"
+    assert loaded["docs"][0]["paragraphs"][0].get("secondaryTopicIds") == ["top_slr"]
+    manuscript = loaded["manuscripts"][0]["sections"][0]["paragraphs"][0]
+    assert manuscript.get("id") == "mp1"
+
+
+def test_paper_reading_note_keeps_inner_headings(client: TestClient):
+    _seed(client)
+    state = client.get("/api/store/scholarflow_state_v2").json()["value"]
+    state["papers"][0]["aiOrganizedMarkdown"] = "開頭\n\n## 自訂小標\n小標內容還在"
+    client.put("/api/store/scholarflow_state_v2", json={"value": state})
+    _create(client)
+    client.post("/api/vault/scan")
+    paper = client.get("/api/store/scholarflow_state_v2").json()["value"]["papers"][0]
+    assert "自訂小標" in (paper.get("aiOrganizedMarkdown") or "")
+    assert "小標內容還在" in (paper.get("aiOrganizedMarkdown") or "")
+
+
+def test_exported_images_are_indexed(client: TestClient):
+    _seed(client)
+    png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    items = client.get("/api/store/scholarflow_unified_items_v1").json()["value"]
+    items[0]["content"] = f"圖如下\n\n![點](data:image/png;base64,{png})"
+    items[0]["notes"] = items[0]["content"]
+    client.put("/api/store/scholarflow_unified_items_v1", json={"value": items})
+    root = _create(client)
+    images = list((root / "attachments" / "images").rglob("*.png"))
+    assert images
+    from backend.config import get_data_dir
+
+    index = json.loads((get_data_dir() / "vault-index.json").read_text(encoding="utf-8"))
+    rel = images[0].relative_to(root).as_posix()
+    assert rel in index["files"]
+    scan = client.post("/api/vault/scan").json()
+    assert scan.get("changed") is False
+
+
+def test_vault_pdf_replacement_is_kept(client: TestClient):
+    _seed(client)
+    from backend.config import get_data_dir
+
+    pdf_dir = get_data_dir() / "pdfs"
+    pdf_dir.mkdir(parents=True, exist_ok=True)
+    (pdf_dir / "lin2024.pdf").write_bytes(b"%PDF-backend")
+    root = _create(client)
+    vault_pdf = next((root / "attachments" / "pdfs").rglob("lin2024.pdf"))
+    vault_pdf.write_bytes(b"%PDF-vault-replacement")
+    items = client.get("/api/store/scholarflow_unified_items_v1").json()["value"]
+    items[1]["content"] = "觸發匯出"
+    client.put("/api/store/scholarflow_unified_items_v1", json={"value": items})
+    assert vault_pdf.read_bytes() == b"%PDF-vault-replacement"
+
+
+def test_method_flow_path_cannot_escape_vault(client: TestClient):
+    _seed(client)
+    root = _create(client)
+    outside = Path(str(client.vault_parent)) / "outside-method.json"  # type: ignore[attr-defined]
+    outside.write_text(json.dumps({"secret": "should-not-load", "nodes": [], "edges": []}), encoding="utf-8")
+    project = next((root / "03-projects").rglob("project.md"))
+    text = project.read_text(encoding="utf-8").replace("attachments/method-flows/", "../../outside-method.json#")
+    # Point methodFlow at a path outside the vault.
+    lines = []
+    for line in text.splitlines():
+        if line.startswith("methodFlow:"):
+            lines.append("methodFlow: ../../outside-method.json")
+        else:
+            lines.append(line)
+    project.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    client.post("/api/vault/scan")
+    flow = client.get("/api/store/scholarflow_state_v2").json()["value"]["projects"]["top_slr"]["methodFlow"]
+    assert "should-not-load" not in json.dumps(flow)
+
+
+def test_calendar_date_cannot_escape_vault(client: TestClient):
+    _seed(client)
+    state = client.get("/api/store/scholarflow_state_v2").json()["value"]
+    state["calendarEvents"][0]["date"] = "../../outside-cal"
+    client.put("/api/store/scholarflow_state_v2", json={"value": state})
+    root = _create(client)
+    escaped = [
+        path
+        for path in Path(str(client.vault_parent)).rglob("*")  # type: ignore[attr-defined]
+        if "outside-cal" in path.name and root not in path.parents
+    ]
+    assert not escaped
+    calendar_files = list((root / "07-calendar").glob("*.md"))
+    assert calendar_files
+    assert all(path.parent == root / "07-calendar" for path in calendar_files)
+
+
+def test_canvas_conflict_copy_is_not_imported(client: TestClient):
+    _seed(client)
+    root = _create(client)
+    board = next((root / "attachments" / "canvases").rglob("*.json"))
+    conflict = board.with_name(board.stem + ".conflict-123.json")
+    conflict.write_text(json.dumps({"id": "brd_conflict", "name": "衝突白板", "elements": []}), encoding="utf-8")
+    client.post("/api/vault/scan")
+    boards = client.get("/api/store/scholarflow_state_v2").json()["value"]["boards"]
+    ids = {board.get("id") for board in boards}
+    assert "brd_1" in ids
+    assert "brd_conflict" not in ids
+
+
+def test_bridge_does_not_push_local_storage_when_vault_active():
+    source = Path(__file__).resolve().parents[1] / "frontend" / "sf_backend_bridge.js"
+    text = source.read_text(encoding="utf-8")
+    assert "prepareVaultSwitch" in text
+    create_block = text.split("querySelector('#sfb-vault-create')")[1].split("querySelector('#sfb-vault-open')")[0]
+    open_block = text.split("querySelector('#sfb-vault-open')")[1].split("async function renderControlCenter")[0]
+    assert "pushAllLocalToSqlite" not in create_block
+    assert "pushAllLocalToSqlite" not in open_block
+    assert "prepareVaultSwitch" in create_block
+    assert "prepareVaultSwitch" in open_block

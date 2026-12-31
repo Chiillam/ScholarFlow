@@ -339,6 +339,23 @@
     renderControlCenter();
   }
 
+  async function prepareVaultSwitch() {
+    let active = false;
+    try {
+      const status = await apiJson('/api/vault', { timeoutMs: 8000 });
+      active = !!(status && status.active);
+    } catch (_) {
+      active = !!(healthInfo && healthInfo.capabilities && healthInfo.capabilities.vault_active);
+    }
+    if (active) {
+      try {
+        await apiJson('/api/vault/scan', { method: 'POST', timeoutMs: 8000 });
+      } catch (_) {}
+      return;
+    }
+    await pushAllLocalToSqlite();
+  }
+
   async function applyVaultSwitch() {
     hydrated = false;
     await hydrateFromSqlite();
@@ -418,7 +435,7 @@
         return;
       }
       try {
-        await pushAllLocalToSqlite();
+        await prepareVaultSwitch();
         const res = await apiJson('/api/vault/create', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -439,7 +456,7 @@
         return;
       }
       try {
-        await pushAllLocalToSqlite();
+        await prepareVaultSwitch();
         const res = await apiJson('/api/vault/open', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
