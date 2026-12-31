@@ -1163,10 +1163,12 @@
         if (e.button != null && e.button !== 0) return;
         e.preventDefault();
         e.stopPropagation();
+        if (!stylePanelReady) restoreStylePanel();
+        if (!stylePanelReady) return;
         stylePanelClaimed = true;
-        stylePanelReady = true;
         const handle = e.currentTarget;
         const startBox = stylePanelBox();
+        const startPreferred = stylePanelPreferred ? { ...stylePanelPreferred } : null;
         const origin = { x: e.clientX, y: e.clientY };
         const hadHeight = !!stylePanel.style.height;
         const lockHeight = hadHeight || (mode === 'resize' && String(dir || '').indexOf('s') !== -1);
@@ -1199,6 +1201,12 @@
           handle.removeEventListener('pointercancel', onUp);
           stylePanel.classList.remove('sf-style-panel-active');
           const box = stylePanelBox();
+          const moved = Math.abs(box.x - startBox.x) > 1 || Math.abs(box.y - startBox.y) > 1
+            || Math.abs(box.w - startBox.w) > 1 || Math.abs(box.h - startBox.h) > 1;
+          if (!moved) {
+            if (startPreferred) applyStylePanelBox(startPreferred, false, false);
+            return;
+          }
           applyStylePanelBox({
             x: box.x,
             y: box.y,
@@ -3315,6 +3323,7 @@
         bLoc.className = `px-3 py-1 rounded-lg ${isOff ? 'font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]' : 'font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}`;
         if (isOff) {
           if (ui.offlineSavedFingerprint == null) restoreOfflineBaseline();
+          ensureStylePanelLayout();
           setTimeout(resizeCanvas, 30);
         } else {
           ensureExcalHost(false);
