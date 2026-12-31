@@ -523,11 +523,11 @@
           </div>
           <div class="space-y-1.5">
             ${notes.length ? notes.map(note => `
-              <button type="button" data-pm-note="${esc(note.id)}" class="w-full text-left p-2.5 rounded-lg border ${note.id === ui.pmNoteEditId ? 'border-[var(--primary)] bg-[var(--content)]' : 'border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)]'}">
+              <div role="button" tabindex="0" data-pm-note="${esc(note.id)}" class="w-full text-left p-2.5 rounded-lg border cursor-pointer ${note.id === ui.pmNoteEditId ? 'border-[var(--primary)] bg-[var(--content)]' : 'border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)]'}">
                 <div class="font-semibold">${esc(note.title || '未命名筆記')}</div>
                 <div class="text-[11px] text-[var(--muted-foreground)] mt-0.5">${esc(noteTypeOf(note))}${(note.tags || []).length ? ' · ' + note.tags.map(tag => '#' + esc(tag)).join(' ') : ''}</div>
                 ${noteBody(note) ? `<div class="mt-1">${noteCardPreview(noteBody(note))}</div>` : ''}
-              </button>
+              </div>
             `).join('') : `<div class="text-[var(--muted-foreground)]">這個專案還沒有筆記。</div>`}
           </div>
           <form id="pm-note-form" data-topic-id="${esc(topic.id)}" data-edit-id="${esc(editing ? editing.id : '')}" class="grid grid-cols-1 md:grid-cols-2 gap-2 pt-1 border-t border-[var(--border)]">
@@ -583,12 +583,23 @@
     function bindProjectNotes(topic) {
       restorePmNoteDraft(topic.id);
       bindNoteMarkdownEditors(document.getElementById('pm-notes-field') || document);
-      document.querySelectorAll('[data-pm-note]').forEach(btn => btn.addEventListener('click', () => {
-        capturePmNoteDraft();
-        ui.pmNoteEditId = btn.getAttribute('data-pm-note');
-        ui.pmNoteDraft = null;
-        render();
-      }));
+      document.querySelectorAll('[data-pm-note]').forEach(card => {
+        const openCard = () => {
+          capturePmNoteDraft();
+          ui.pmNoteEditId = card.getAttribute('data-pm-note');
+          ui.pmNoteDraft = null;
+          render();
+        };
+        card.addEventListener('click', (e) => {
+          if (e.target.closest('a')) return;
+          openCard();
+        });
+        card.addEventListener('keydown', (e) => {
+          if (e.key !== 'Enter' && e.key !== ' ') return;
+          e.preventDefault();
+          openCard();
+        });
+      });
       document.getElementById('pm-note-cancel')?.addEventListener('click', () => {
         clearPmNoteEdit();
         render();
@@ -5043,7 +5054,7 @@
           extraFields: draftExtras.filter(f => (f.key || '').trim() || (f.val || '').trim()).map(f => ({ key: f.key.trim(), val: f.val.trim() })),
           updatedAt: Date.now()
         };
-        const previousSummary = editItem ? editItem.summary : '';
+        const previous = editItem ? JSON.parse(JSON.stringify(editItem)) : null;
         const createdId = editItem ? '' : uid('kn');
         if (editItem) {
           Object.assign(editItem, payload);
@@ -5051,12 +5062,15 @@
           items.unshift({ id: createdId, ...payload });
         }
         if (!persist()) {
-          if (editItem) editItem.summary = previousSummary;
-          else {
+          if (editItem && previous) {
+            Object.keys(editItem).forEach(key => {
+              if (!Object.prototype.hasOwnProperty.call(previous, key)) delete editItem[key];
+            });
+            Object.assign(editItem, previous);
+          } else {
             const idx = items.findIndex(item => item && item.id === createdId);
             if (idx >= 0) items.splice(idx, 1);
           }
-          state = loadState();
           toast('儲存空間不足，研究資料沒有寫入。請縮小圖片或刪除部分資料後再存。', 'error');
           return;
         }
