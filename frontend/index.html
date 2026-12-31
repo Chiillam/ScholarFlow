@@ -605,9 +605,16 @@ window.__SF_APPS__ = {
     }
     function projectFieldName(topicId) {
       if (!topicId) return '';
-      if (fields) return fields.topicName(topicId) || topicId;
+      if (fields && typeof fields.projectFieldValue === 'function') return fields.projectFieldValue(topicId, localStorage) || topicId;
+      if (fields) return fields.topicName(topicId, localStorage) || topicId;
       const topic = state.topics.find(item => item.id === topicId);
       return topic ? topic.name : topicId;
+    }
+    function projectFieldOptions() {
+      if (fields && typeof fields.projectFieldLabels === 'function') {
+        return fields.projectFieldLabels(state.topics).map(item => `<option value="${esc(item.label)}" data-sf-user></option>`).join('');
+      }
+      return state.topics.map(item => `<option value="${esc(item.name)}" data-sf-user></option>`).join('');
     }
     function pmNoteTypes() {
       return fields ? fields.collectNoteTypes(allSharedNotes()) : NOTE_TYPES.slice();
@@ -783,7 +790,7 @@ window.__SF_APPS__ = {
                 <span class="font-semibold">對應研究專案</span>
                 <input id="pm-note-project" type="text" list="pm-note-project-list" value="${esc(projectValue)}" placeholder="選擇既有專案，或輸入新專案名稱" class="w-full px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-sm" />
                 <datalist id="pm-note-project-list">
-                  ${state.topics.map(item => `<option value="${esc(item.name)}" data-sf-user></option>`).join('')}
+                  ${projectFieldOptions()}
                 </datalist>
               </label>
             </div>
@@ -891,8 +898,12 @@ window.__SF_APPS__ = {
         const title = (document.getElementById('pm-note-title')?.value || '').trim();
         if (!title) { toast('請先填寫筆記標題', 'error'); return; }
         const content = (document.getElementById('pm-note-content')?.value || '').trim();
+        const editingNote = projectNotes(topic.id).find(item => item.id === ui.pmNoteEditId) || null;
         const resolved = fields
-          ? fields.resolveProjectInput(document.getElementById('pm-note-project')?.value || '')
+          ? fields.resolveProjectInput(document.getElementById('pm-note-project')?.value || '', {
+              storage: localStorage,
+              currentTopicId: (editingNote && editingNote.topicId) || topic.id
+            })
           : { ok: true, topicId: document.getElementById('pm-note-project')?.value || '', created: false, name: '' };
         if (!resolved.ok) { toast(resolved.error || '研究專案沒有寫入', 'error'); return; }
         if (fields) state = loadState();
@@ -15380,7 +15391,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       }
     }
     function loadTopics() {
-      if (fields) return fields.loadTopics();
+      if (fields) return fields.loadTopics(localStorage);
       try {
         const raw = localStorage.getItem(STATE_KEY);
         if (raw) {
@@ -15393,7 +15404,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
     function topicName(id) {
       if (!id) return '未對應專案';
       if (fields) {
-        const name = fields.topicName(id);
+        const name = fields.topicName(id, localStorage);
         return name || '未對應專案';
       }
       const topic = loadTopics().find(t => t.id === id);
@@ -15401,8 +15412,26 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
     }
     function projectFieldName(id) {
       if (!id) return '';
+      if (fields && typeof fields.projectFieldValue === 'function') {
+        return fields.projectFieldValue(id, localStorage) || id;
+      }
       const name = topicName(id);
       return name === '未對應專案' ? id : name;
+    }
+    function setProjectField(topicId) {
+      const project = document.getElementById('note-project');
+      if (!project) return;
+      project.value = projectFieldName(topicId || '');
+      project.dataset.topicId = topicId || '';
+    }
+    function currentProjectId() {
+      const project = document.getElementById('note-project');
+      if (project && project.dataset.topicId) return project.dataset.topicId;
+      if (ui.activeId) {
+        const note = notes().find(item => item.id === ui.activeId);
+        if (note) return note.topicId || '';
+      }
+      return ui.project && ui.project !== '__none__' ? ui.project : '';
     }
     function notes() {
       return loadItems().filter(item => item && item.itemType === 'note' && item.status !== 'archived');
@@ -15413,7 +15442,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       const filter = document.getElementById('note-project-filter');
       const keep = project.value;
       const keepFilter = filter.value;
-      if (fields) fields.fillProjectField(project, document.getElementById('note-project-list'), '', true);
+      if (fields) fields.fillProjectField(project, document.getElementById('note-project-list'), '', true, localStorage);
       else {
         const list = document.getElementById('note-project-list');
         if (list) list.innerHTML = topics.map(t => `<option value="${esc(t.name)}" data-sf-user></option>`).join('');
@@ -15423,7 +15452,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       filter.value = keepFilter || ui.project;
       if (!keepTyped && !keep && ui.activeId) {
         const note = notes().find(item => item.id === ui.activeId);
-        if (note) project.value = projectFieldName(note.topicId || '');
+        if (note) setProjectField(note.topicId || '');
       }
     }
     function fillTypeSelects() {
@@ -15521,7 +15550,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       refreshNoteMarkdown();
       document.getElementById('note-tags').value = '';
       document.getElementById('note-type').value = '研究筆記';
-      document.getElementById('note-project').value = ui.project && ui.project !== '__none__' ? projectFieldName(ui.project) : '';
+      setProjectField(ui.project && ui.project !== '__none__' ? ui.project : '');
       renderTagPreview();
       renderList();
       rememberEditorBaseline();
@@ -15537,7 +15566,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       refreshNoteMarkdown();
       document.getElementById('note-tags').value = (note.tags || []).join(', ');
       document.getElementById('note-type').value = noteTypeOf(note);
-      document.getElementById('note-project').value = projectFieldName(note.topicId || '');
+      setProjectField(note.topicId || '');
       renderTagPreview();
       renderList();
       rememberEditorBaseline();
@@ -15559,7 +15588,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       const title = document.getElementById('note-title').value.trim();
       if (!title) { toast('請先填寫筆記標題', 'error'); return; }
       const resolved = fields
-        ? fields.resolveProjectInput(document.getElementById('note-project').value)
+        ? fields.resolveProjectInput(document.getElementById('note-project').value, { storage: localStorage, currentTopicId: currentProjectId() })
         : { ok: true, topicId: document.getElementById('note-project').value || '', created: false, name: '' };
       if (!resolved.ok) { toast(resolved.error || '研究專案沒有寫入', 'error'); return; }
       const list = loadItems();
@@ -27194,9 +27223,9 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
                       </label>
                       <label class="block space-y-1">
                         <span class="font-bold text-[11px] text-[var(--muted-foreground)]">關聯研究專案</span>
-                        <input id="fi-ed-topic" type="text" list="fi-ed-topic-list" value="${esc(activeItem.topicId ? ((window.SFNoteFields && window.SFNoteFields.topicName(activeItem.topicId)) || topicMap.get(activeItem.topicId)?.name || activeItem.topicId) : '')}" placeholder="選擇既有專案，或輸入新專案名稱" class="w-full px-2.5 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--content)] text-xs" />
+                        <input id="fi-ed-topic" type="text" list="fi-ed-topic-list" data-topic-id="${esc(activeItem.topicId || '')}" value="${esc(activeItem.topicId ? ((window.SFNoteFields && window.SFNoteFields.projectFieldValue && window.SFNoteFields.projectFieldValue(activeItem.topicId)) || (window.SFNoteFields && window.SFNoteFields.topicName(activeItem.topicId)) || topicMap.get(activeItem.topicId)?.name || activeItem.topicId) : '')}" placeholder="選擇既有專案，或輸入新專案名稱" class="w-full px-2.5 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--content)] text-xs" />
                         <datalist id="fi-ed-topic-list">
-                          ${topics.map(t => `<option value="${esc(t.name)}" data-sf-user></option>`).join('')}
+                          ${(window.SFNoteFields && window.SFNoteFields.projectFieldLabels ? window.SFNoteFields.projectFieldLabels(topics) : topics.map(t => ({ label: t.name }))).map(t => `<option value="${esc(t.label || t.name)}" data-sf-user></option>`).join('')}
                         </datalist>
                       </label>
                     </div>
@@ -27455,8 +27484,23 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
             const tVal = (panel.querySelector('#fi-ed-text')?.value || '').trim();
             if (!tVal) return activeItem;
             const fields = window.SFNoteFields;
+            const hubFieldStorage = {
+              getItem(k) { return safeGet(String(k)); },
+              setItem(k, v) {
+                const key = String(k);
+                const value = String(v);
+                if (safeSet(key, value) === false) {
+                  throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+                }
+                if (key === DATA_KEY || key === UNIFIED_ITEMS_KEY) pushStateToStage(key, value);
+              }
+            };
             const resolved = fields
-              ? fields.resolveProjectInput(panel.querySelector('#fi-ed-topic')?.value || '')
+              ? fields.resolveProjectInput(panel.querySelector('#fi-ed-topic')?.value || '', {
+                  storage: hubFieldStorage,
+                  currentTopicId: panel.querySelector('#fi-ed-topic')?.getAttribute('data-topic-id') || activeItem.topicId || '',
+                  createMissing: showToast
+                })
               : { ok: true, topicId: panel.querySelector('#fi-ed-topic')?.value || '', created: false, name: '' };
             if (!resolved.ok) {
               if (showToast) toast(resolved.error || '研究專案沒有寫入', 'error', true);

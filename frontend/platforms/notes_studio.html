@@ -226,7 +226,7 @@
       }
     }
     function loadTopics() {
-      if (fields) return fields.loadTopics();
+      if (fields) return fields.loadTopics(localStorage);
       try {
         const raw = localStorage.getItem(STATE_KEY);
         if (raw) {
@@ -239,7 +239,7 @@
     function topicName(id) {
       if (!id) return '未對應專案';
       if (fields) {
-        const name = fields.topicName(id);
+        const name = fields.topicName(id, localStorage);
         return name || '未對應專案';
       }
       const topic = loadTopics().find(t => t.id === id);
@@ -247,8 +247,26 @@
     }
     function projectFieldName(id) {
       if (!id) return '';
+      if (fields && typeof fields.projectFieldValue === 'function') {
+        return fields.projectFieldValue(id, localStorage) || id;
+      }
       const name = topicName(id);
       return name === '未對應專案' ? id : name;
+    }
+    function setProjectField(topicId) {
+      const project = document.getElementById('note-project');
+      if (!project) return;
+      project.value = projectFieldName(topicId || '');
+      project.dataset.topicId = topicId || '';
+    }
+    function currentProjectId() {
+      const project = document.getElementById('note-project');
+      if (project && project.dataset.topicId) return project.dataset.topicId;
+      if (ui.activeId) {
+        const note = notes().find(item => item.id === ui.activeId);
+        if (note) return note.topicId || '';
+      }
+      return ui.project && ui.project !== '__none__' ? ui.project : '';
     }
     function notes() {
       return loadItems().filter(item => item && item.itemType === 'note' && item.status !== 'archived');
@@ -259,7 +277,7 @@
       const filter = document.getElementById('note-project-filter');
       const keep = project.value;
       const keepFilter = filter.value;
-      if (fields) fields.fillProjectField(project, document.getElementById('note-project-list'), '', true);
+      if (fields) fields.fillProjectField(project, document.getElementById('note-project-list'), '', true, localStorage);
       else {
         const list = document.getElementById('note-project-list');
         if (list) list.innerHTML = topics.map(t => `<option value="${esc(t.name)}" data-sf-user></option>`).join('');
@@ -269,7 +287,7 @@
       filter.value = keepFilter || ui.project;
       if (!keepTyped && !keep && ui.activeId) {
         const note = notes().find(item => item.id === ui.activeId);
-        if (note) project.value = projectFieldName(note.topicId || '');
+        if (note) setProjectField(note.topicId || '');
       }
     }
     function fillTypeSelects() {
@@ -367,7 +385,7 @@
       refreshNoteMarkdown();
       document.getElementById('note-tags').value = '';
       document.getElementById('note-type').value = '研究筆記';
-      document.getElementById('note-project').value = ui.project && ui.project !== '__none__' ? projectFieldName(ui.project) : '';
+      setProjectField(ui.project && ui.project !== '__none__' ? ui.project : '');
       renderTagPreview();
       renderList();
       rememberEditorBaseline();
@@ -383,7 +401,7 @@
       refreshNoteMarkdown();
       document.getElementById('note-tags').value = (note.tags || []).join(', ');
       document.getElementById('note-type').value = noteTypeOf(note);
-      document.getElementById('note-project').value = projectFieldName(note.topicId || '');
+      setProjectField(note.topicId || '');
       renderTagPreview();
       renderList();
       rememberEditorBaseline();
@@ -405,7 +423,7 @@
       const title = document.getElementById('note-title').value.trim();
       if (!title) { toast('請先填寫筆記標題', 'error'); return; }
       const resolved = fields
-        ? fields.resolveProjectInput(document.getElementById('note-project').value)
+        ? fields.resolveProjectInput(document.getElementById('note-project').value, { storage: localStorage, currentTopicId: currentProjectId() })
         : { ok: true, topicId: document.getElementById('note-project').value || '', created: false, name: '' };
       if (!resolved.ok) { toast(resolved.error || '研究專案沒有寫入', 'error'); return; }
       const list = loadItems();

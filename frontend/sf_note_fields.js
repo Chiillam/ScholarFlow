@@ -17,8 +17,35 @@
     { id: 'top_write', name: 'AI 輔助學術寫作與潤飾', colorVar: '--chart-3', keywords: ['academic writing', 'grammar', 'revision', '學術寫作', '語法'], description: '段落層級寫作、語法解釋與去 AI 味（範例主題）' }
   ];
 
-  function storage() {
-    return root.localStorage;
+  const defaultStore = {
+    getItem(key) {
+      try {
+        const value = root.localStorage.getItem(key);
+        if (value !== null) return value;
+      } catch (_) {}
+      const mem = root.__SF_MEM__;
+      if (mem && Object.prototype.hasOwnProperty.call(mem, key) && mem[key] != null) return mem[key];
+      return null;
+    },
+    setItem(key, value) {
+      const str = String(value);
+      try {
+        root.localStorage.setItem(key, str);
+      } catch (err) {
+        let readable = true;
+        try { root.localStorage.getItem(key); } catch (_) { readable = false; }
+        if (readable) throw err;
+      }
+      if (root.__SF_MEM__) root.__SF_MEM__[key] = str;
+      if (root.SFBackend && typeof root.SFBackend.syncKey === 'function') {
+        root.SFBackend.syncKey(key, str);
+      }
+    }
+  };
+
+  function resolveStore(store) {
+    if (store && typeof store.getItem === 'function' && typeof store.setItem === 'function') return store;
+    return defaultStore;
   }
 
   function esc(s) {
@@ -29,9 +56,9 @@
     return prefix + '_' + Math.random().toString(36).slice(2, 9);
   }
 
-  function readJson(key, fallback) {
+  function readJson(key, fallback, store) {
     try {
-      const raw = storage().getItem(key);
+      const raw = resolveStore(store).getItem(key);
       if (!raw) return fallback;
       const parsed = JSON.parse(raw);
       return parsed == null ? fallback : parsed;
@@ -40,9 +67,9 @@
     }
   }
 
-  function writeJson(key, value) {
+  function writeJson(key, value, store) {
     try {
-      storage().setItem(key, JSON.stringify(value));
+      resolveStore(store).setItem(key, JSON.stringify(value));
       return true;
     } catch (_) {
       return false;
@@ -121,8 +148,8 @@
     };
   }
 
-  function loadStateObject() {
-    const raw = readJson(STATE_KEY, null);
+  function loadStateObject(store) {
+    const raw = readJson(STATE_KEY, null, store);
     if (raw && typeof raw === 'object') {
       if (!Array.isArray(raw.topics)) raw.topics = [];
       return raw;
@@ -130,8 +157,8 @@
     return null;
   }
 
-  function loadTopics() {
-    const state = loadStateObject();
+  function loadTopics(store) {
+    const state = loadStateObject(store);
     if (state) return state.topics.filter((topic) => topic && topic.id);
     return FALLBACK_TOPICS.slice();
   }
@@ -140,14 +167,26 @@
     return String(a || '').trim() === String(b || '').trim();
   }
 
+  function topicById(topics, id) {
+    const text = String(id || '').trim();
+    if (!text) return null;
+    return (Array.isArray(topics) ? topics : []).find((topic) => topic && topic.id === text) || null;
+  }
+
+  function nameMatches(topics, raw) {
+    const text = String(raw || '').trim();
+    if (!text) return [];
+    const list = Array.isArray(topics) ? topics : [];
+    const exact = list.filter((topic) => topic && namesEqual(topic.name, text));
+    if (exact.length) return exact;
+    const lower = text.toLowerCase();
+    return list.filter((topic) => topic && String(topic.name || '').trim().toLowerCase() === lower);
+  }
+
   function findTopic(topics, raw) {
     const text = String(raw || '').trim();
     if (!text) return null;
-    const list = Array.isArray(topics) ? topics : [];
-    return list.find((topic) => topic && topic.id === text)
-      || list.find((topic) => topic && namesEqual(topic.name, text))
-      || list.find((topic) => topic && String(topic.name || '').trim().toLowerCase() === text.toLowerCase())
-      || null;
+    return topicById(topics, text) || nameMatches(topics, text)[0] || null;
   }
 
   function isUnlinked(raw) {
@@ -156,40 +195,74 @@
     return UNLINKED_LABELS.some((label) => namesEqual(label, text) || label.toLowerCase() === text.toLowerCase());
   }
 
-  function topicName(topicId) {
+  function projectFieldLabels(topics) {
+    const list = (Array.isArray(topics) ? topics : []).filter((topic) => topic && topic.id);
+    const counts = {};
+    list.forEach((topic) => {
+      const name = String(topic.name || '').trim();
+      if (!name) return;
+      counts[name] = (counts[name] || 0) + 1;
+    });
+    return list.map((topic) => {
+      const name = String(topic.name || topic.id);
+      const trimmed = String(topic.name || '').trim();
+      const label = trimmed && counts[trimmed] > 1 ? (name + ' · ' + topic.id) : name;
+      return { id: topic.id, name: name, label: label };
+    });
+  }
+
+  function projectFieldValue(topicId, store) {
     if (!topicId) return '';
-    const topic = findTopic(loadTopics(), topicId);
+    const topics = loadTopics(store);
+    const topic = topicById(topics, topicId);
+    if (!topic) return String(topicId);
+    const entry = projectFieldLabels(topics).find((item) => item.id === topic.id);
+    return entry ? entry.label : String(topic.name || topic.id);
+  }
+
+  function topicName(topicId, store) {
+    if (!topicId) return '';
+    const topic = topicById(loadTopics(store), topicId);
     return topic ? String(topic.name || topic.id) : String(topicId);
   }
 
-  function persistState(state) {
-    return writeJson(STATE_KEY, state);
+  function textMatchesTopic(text, topic, topics) {
+    if (!topic) return false;
+    if (String(text || '').trim() === topic.id) return true;
+    const entry = projectFieldLabels(topics).find((item) => item.id === topic.id);
+    if (entry && namesEqual(entry.label, text)) return true;
+    if (namesEqual(topic.name, text)) return true;
+    return String(topic.name || '').trim().toLowerCase() === String(text || '').trim().toLowerCase();
   }
 
-  function rememberTopic(topic) {
+  function persistState(state, store) {
+    return writeJson(STATE_KEY, state, store);
+  }
+
+  function rememberTopic(topic, store) {
     if (!topic || !topic.id) return { ok: true };
-    let state = loadStateObject();
+    let state = loadStateObject(store);
     if (!state) {
       const topics = FALLBACK_TOPICS.some((item) => item.id === topic.id)
         ? FALLBACK_TOPICS.slice()
         : FALLBACK_TOPICS.concat([topic]);
       state = sampleWorkspace(topics);
-      const savedTopic = findTopic(state.topics, topic.id) || topic;
+      const savedTopic = topicById(state.topics, topic.id) || topic;
       ensureProjectRecord(state, savedTopic);
-      return persistState(state) ? { ok: true } : { ok: false, error: '儲存空間不足，研究專案沒有寫入。' };
+      return persistState(state, store) ? { ok: true } : { ok: false, error: '儲存空間不足，研究專案沒有寫入。' };
     }
     if (!Array.isArray(state.topics)) state.topics = [];
-    let existing = findTopic(state.topics, topic.id);
+    let existing = topicById(state.topics, topic.id);
     if (!existing) {
       state.topics.push(topic);
       existing = topic;
     }
     ensureProjectRecord(state, existing);
-    return persistState(state) ? { ok: true } : { ok: false, error: '儲存空間不足，研究專案沒有寫入。' };
+    return persistState(state, store) ? { ok: true } : { ok: false, error: '儲存空間不足，研究專案沒有寫入。' };
   }
 
-  function createTopic(name) {
-    const topics = loadTopics();
+  function createTopic(name, store) {
+    const topics = loadTopics(store);
     const topic = {
       id: uid('top'),
       name: String(name || '').trim(),
@@ -197,23 +270,53 @@
       keywords: [String(name || '').trim()].filter(Boolean),
       description: ''
     };
-    const saved = rememberTopic(topic);
+    const saved = rememberTopic(topic, store);
     if (!saved.ok) return saved;
     return { ok: true, topic: topic, created: true };
   }
 
-  function resolveProjectInput(raw) {
-    if (isUnlinked(raw)) return { ok: true, topicId: '', created: false, name: '' };
+  function resolveProjectInput(raw, options) {
+    const opts = options && typeof options === 'object' ? options : {};
+    const store = opts.storage;
+    const currentTopicId = String(opts.currentTopicId || '').trim();
+    const createMissing = opts.createMissing !== false;
+    if (isUnlinked(raw)) return { ok: true, topicId: '', created: false, name: '', unresolved: false };
     const text = String(raw || '').trim();
-    const existing = findTopic(loadTopics(), text);
-    if (existing) {
-      const saved = rememberTopic(existing);
-      if (!saved.ok) return { ok: false, topicId: '', created: false, name: existing.name, error: saved.error };
-      return { ok: true, topicId: existing.id, created: false, name: existing.name };
+    const topics = loadTopics(store);
+    const current = topicById(topics, currentTopicId);
+    if (current && textMatchesTopic(text, current, topics)) {
+      const saved = rememberTopic(current, store);
+      if (!saved.ok) return { ok: false, topicId: '', created: false, name: current.name, unresolved: false, error: saved.error };
+      return { ok: true, topicId: current.id, created: false, name: current.name, unresolved: false };
     }
-    const created = createTopic(text);
-    if (!created.ok) return { ok: false, topicId: '', created: false, name: text, error: created.error };
-    return { ok: true, topicId: created.topic.id, created: true, name: created.topic.name };
+    const byId = topicById(topics, text);
+    if (byId) {
+      const saved = rememberTopic(byId, store);
+      if (!saved.ok) return { ok: false, topicId: '', created: false, name: byId.name, unresolved: false, error: saved.error };
+      return { ok: true, topicId: byId.id, created: false, name: byId.name, unresolved: false };
+    }
+    const labeled = projectFieldLabels(topics).find((item) => namesEqual(item.label, text));
+    if (labeled) {
+      const topic = topicById(topics, labeled.id);
+      if (topic) {
+        const saved = rememberTopic(topic, store);
+        if (!saved.ok) return { ok: false, topicId: '', created: false, name: topic.name, unresolved: false, error: saved.error };
+        return { ok: true, topicId: topic.id, created: false, name: topic.name, unresolved: false };
+      }
+    }
+    const matches = nameMatches(topics, text);
+    if (matches.length) {
+      const chosen = (current && matches.some((topic) => topic.id === current.id)) ? current : matches[0];
+      const saved = rememberTopic(chosen, store);
+      if (!saved.ok) return { ok: false, topicId: '', created: false, name: chosen.name, unresolved: false, error: saved.error };
+      return { ok: true, topicId: chosen.id, created: false, name: chosen.name, unresolved: false };
+    }
+    if (!createMissing) {
+      return { ok: true, topicId: currentTopicId, created: false, name: current ? String(current.name || '') : '', unresolved: true };
+    }
+    const created = createTopic(text, store);
+    if (!created.ok) return { ok: false, topicId: '', created: false, name: text, unresolved: false, error: created.error };
+    return { ok: true, topicId: created.topic.id, created: true, name: created.topic.name, unresolved: false };
   }
 
   function fillDatalist(listEl, values, userValues) {
@@ -231,12 +334,14 @@
     if (input && current != null) input.value = current;
   }
 
-  function fillProjectField(input, listEl, currentTopicId, keepTyped) {
-    const topics = loadTopics();
-    fillDatalist(listEl, topics.map((topic) => topic.name).filter(Boolean), topics.map((topic) => topic.name));
+  function fillProjectField(input, listEl, currentTopicId, keepTyped, store) {
+    const topics = loadTopics(store);
+    const labels = projectFieldLabels(topics).map((item) => item.label);
+    fillDatalist(listEl, labels, labels);
     if (!input) return;
     if (keepTyped) return;
-    input.value = currentTopicId ? topicName(currentTopicId) : '';
+    input.value = currentTopicId ? projectFieldValue(currentTopicId, store) : '';
+    if (input.dataset) input.dataset.topicId = currentTopicId || '';
   }
 
   function fillTypeFilter(select, notes, current) {
@@ -253,8 +358,8 @@
     }
   }
 
-  function loadNotes() {
-    const raw = readJson(NOTES_KEY, []);
+  function loadNotes(store) {
+    const raw = readJson(NOTES_KEY, [], store);
     return Array.isArray(raw) ? raw.filter((item) => item && item.itemType === 'note' && item.status !== 'archived') : [];
   }
 
@@ -268,6 +373,8 @@
     loadTopics: loadTopics,
     findTopic: findTopic,
     topicName: topicName,
+    projectFieldValue: projectFieldValue,
+    projectFieldLabels: projectFieldLabels,
     isUnlinked: isUnlinked,
     resolveProjectInput: resolveProjectInput,
     fillTypeField: fillTypeField,

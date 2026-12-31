@@ -18,9 +18,9 @@ function makeStorage(seed) {
   };
 }
 
-function loadFields(storage) {
+function loadFields(storage, mem) {
   const src = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'sf_note_fields.js'), 'utf8');
-  const sandbox = { window: { localStorage: storage }, console, module: { exports: {} } };
+  const sandbox = { window: { localStorage: storage, __SF_MEM__: mem || null }, console, module: { exports: {} } };
   sandbox.globalThis = sandbox.window;
   vm.runInNewContext(src, sandbox);
   return sandbox.window.SFNoteFields;
@@ -61,5 +61,66 @@ const extra = seededFields.resolveProjectInput('新主題');
 assert(extra.ok && extra.created, 'creates beside existing projects');
 const seededState = JSON.parse(seeded.getItem('scholarflow_state_v2'));
 assert(seededState.topics.length === 2, 'kept original project');
+
+const dupStorage = makeStorage({
+  scholarflow_state_v2: JSON.stringify({
+    topics: [
+      { id: 'top_first', name: '共同名稱', colorVar: '--chart-1', keywords: [], description: '' },
+      { id: 'top_later', name: '共同名稱', colorVar: '--chart-2', keywords: [], description: '' }
+    ],
+    projects: {
+      top_first: { topicId: 'top_first', milestones: [] },
+      top_later: { topicId: 'top_later', milestones: [] }
+    }
+  })
+});
+const dupFields = loadFields(dupStorage);
+assert(dupFields.projectFieldValue('top_later') === '共同名稱 · top_later', 'duplicate names are labeled with id');
+const kept = dupFields.resolveProjectInput('共同名稱', { currentTopicId: 'top_later' });
+assert(kept.ok && kept.topicId === 'top_later' && !kept.created, 'unchanged duplicate name keeps the later project');
+const labeled = dupFields.resolveProjectInput('共同名稱 · top_later');
+assert(labeled.ok && labeled.topicId === 'top_later', 'disambiguated label resolves the later project');
+const firstBare = dupFields.resolveProjectInput('共同名稱');
+assert(firstBare.ok && firstBare.topicId === 'top_first', 'bare duplicate name without current id uses the first match');
+
+const implicitStorage = makeStorage({
+  scholarflow_state_v2: JSON.stringify({
+    topics: [{ id: 'top_edu', name: '教育測量', colorVar: '--chart-1', keywords: [], description: '' }],
+    projects: { top_edu: { topicId: 'top_edu', milestones: [] } }
+  })
+});
+const implicitFields = loadFields(implicitStorage);
+const skipped = implicitFields.resolveProjectInput('還沒打完的新專案', { currentTopicId: 'top_edu', createMissing: false });
+assert(skipped.ok && skipped.unresolved && skipped.topicId === 'top_edu' && !skipped.created, 'implicit save does not create an unfinished project');
+const implicitState = JSON.parse(implicitStorage.getItem('scholarflow_state_v2'));
+assert(implicitState.topics.length === 1, 'implicit save left projects unchanged');
+
+const memOnly = { scholarflow_state_v2: JSON.stringify({
+  topics: [{ id: 'top_mem', name: '記憶體專案', colorVar: '--chart-1', keywords: [], description: '' }],
+  projects: { top_mem: { topicId: 'top_mem', milestones: [] } }
+}) };
+const blocked = {
+  getItem() { throw new Error('blocked'); },
+  setItem() { throw new Error('blocked'); }
+};
+const memFields = loadFields(blocked, memOnly);
+assert(memFields.loadTopics().some(topic => topic.id === 'top_mem'), 'hub memory is used when localStorage is empty');
+const memCreated = memFields.resolveProjectInput('記憶體新專案');
+assert(memCreated.ok && memCreated.created, 'project can be created into hub memory');
+assert(JSON.parse(memOnly.scholarflow_state_v2).topics.some(topic => topic.id === memCreated.topicId), 'created project written to hub memory');
+
+const scoped = makeStorage({
+  scholarflow_state_v2: JSON.stringify({
+    topics: [{ id: 'top_scoped', name: '範圍內專案', colorVar: '--chart-1', keywords: [], description: '' }],
+    projects: { top_scoped: { topicId: 'top_scoped', milestones: [] } }
+  })
+});
+const staleWindow = makeStorage({
+  scholarflow_state_v2: JSON.stringify({ topics: [], projects: {} })
+});
+const scopedFields = loadFields(staleWindow);
+const scopedLinked = scopedFields.resolveProjectInput('範圍內專案', { storage: scoped });
+assert(scopedLinked.ok && scopedLinked.topicId === 'top_scoped', 'caller storage is used instead of window localStorage');
+assert(JSON.parse(staleWindow.getItem('scholarflow_state_v2')).topics.length === 0, 'window localStorage stayed unchanged');
 
 console.log('test_note_fields.js passed');

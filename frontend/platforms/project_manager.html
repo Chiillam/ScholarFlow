@@ -475,9 +475,16 @@
     }
     function projectFieldName(topicId) {
       if (!topicId) return '';
-      if (fields) return fields.topicName(topicId) || topicId;
+      if (fields && typeof fields.projectFieldValue === 'function') return fields.projectFieldValue(topicId, localStorage) || topicId;
+      if (fields) return fields.topicName(topicId, localStorage) || topicId;
       const topic = state.topics.find(item => item.id === topicId);
       return topic ? topic.name : topicId;
+    }
+    function projectFieldOptions() {
+      if (fields && typeof fields.projectFieldLabels === 'function') {
+        return fields.projectFieldLabels(state.topics).map(item => `<option value="${esc(item.label)}" data-sf-user></option>`).join('');
+      }
+      return state.topics.map(item => `<option value="${esc(item.name)}" data-sf-user></option>`).join('');
     }
     function pmNoteTypes() {
       return fields ? fields.collectNoteTypes(allSharedNotes()) : NOTE_TYPES.slice();
@@ -653,7 +660,7 @@
                 <span class="font-semibold">對應研究專案</span>
                 <input id="pm-note-project" type="text" list="pm-note-project-list" value="${esc(projectValue)}" placeholder="選擇既有專案，或輸入新專案名稱" class="w-full px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-sm" />
                 <datalist id="pm-note-project-list">
-                  ${state.topics.map(item => `<option value="${esc(item.name)}" data-sf-user></option>`).join('')}
+                  ${projectFieldOptions()}
                 </datalist>
               </label>
             </div>
@@ -761,8 +768,12 @@
         const title = (document.getElementById('pm-note-title')?.value || '').trim();
         if (!title) { toast('請先填寫筆記標題', 'error'); return; }
         const content = (document.getElementById('pm-note-content')?.value || '').trim();
+        const editingNote = projectNotes(topic.id).find(item => item.id === ui.pmNoteEditId) || null;
         const resolved = fields
-          ? fields.resolveProjectInput(document.getElementById('pm-note-project')?.value || '')
+          ? fields.resolveProjectInput(document.getElementById('pm-note-project')?.value || '', {
+              storage: localStorage,
+              currentTopicId: (editingNote && editingNote.topicId) || topic.id
+            })
           : { ok: true, topicId: document.getElementById('pm-note-project')?.value || '', created: false, name: '' };
         if (!resolved.ok) { toast(resolved.error || '研究專案沒有寫入', 'error'); return; }
         if (fields) state = loadState();
