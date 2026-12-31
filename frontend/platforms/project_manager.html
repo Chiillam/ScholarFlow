@@ -427,7 +427,12 @@
 
     let state = loadState();
     function persist() {
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        return true;
+      } catch (e) {
+        return false;
+      }
     }
 
     const NOTES_KEY = 'scholarflow_unified_items_v1';
@@ -439,7 +444,12 @@
       } catch (e) { return []; }
     }
     function saveUnifiedItems(list) {
-      try { localStorage.setItem(NOTES_KEY, JSON.stringify(list)); } catch (e) {}
+      try {
+        localStorage.setItem(NOTES_KEY, JSON.stringify(list));
+        return true;
+      } catch (e) {
+        return false;
+      }
     }
     function noteTypeOf(item) {
       return NOTE_TYPES.includes(item && item.noteType) ? item.noteType : '研究筆記';
@@ -516,7 +526,7 @@
               <button type="button" data-pm-note="${esc(note.id)}" class="w-full text-left p-2.5 rounded-lg border ${note.id === ui.pmNoteEditId ? 'border-[var(--primary)] bg-[var(--content)]' : 'border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)]'}">
                 <div class="font-semibold">${esc(note.title || '未命名筆記')}</div>
                 <div class="text-[11px] text-[var(--muted-foreground)] mt-0.5">${esc(noteTypeOf(note))}${(note.tags || []).length ? ' · ' + note.tags.map(tag => '#' + esc(tag)).join(' ') : ''}</div>
-                ${noteBody(note) ? `<p class="mt-1 text-[var(--muted-foreground)] line-clamp-2">${esc(noteBody(note))}</p>` : ''}
+                ${noteBody(note) ? `<div class="mt-1">${noteCardPreview(noteBody(note))}</div>` : ''}
               </button>
             `).join('') : `<div class="text-[var(--muted-foreground)]">這個專案還沒有筆記。</div>`}
           </div>
@@ -557,6 +567,15 @@
     function noteMarkdownView(src, emptyText) {
       if (window.SFNotesMd) return window.SFNotesMd.viewHtml(src, emptyText);
       return `<div class="whitespace-pre-wrap">${esc(src || emptyText || '（無內容）')}</div>`;
+    }
+    function noteCardPreview(src) {
+      if (!src) return '';
+      if (window.SFNotesMd && window.SFNotesMd.previewHtml) return window.SFNotesMd.previewHtml(src);
+      return `<p class="text-[11px] text-[var(--muted-foreground)] leading-relaxed line-clamp-3 whitespace-pre-line">${esc(src)}</p>`;
+    }
+    function notePlainPreview(src, limit) {
+      if (window.SFNotesMd && window.SFNotesMd.plainPreview) return window.SFNotesMd.plainPreview(src, limit);
+      return String(src || '').replace(/data:image\/[a-z0-9+.-]+;base64,[a-z0-9+/=]+/gi, '圖片').slice(0, limit || 80);
     }
     function bindNoteMarkdownEditors(rootEl) {
       if (window.SFNotesMd) window.SFNotesMd.bindAll(rootEl || document);
@@ -609,7 +628,10 @@
             links: []
           });
         }
-        saveUnifiedItems(list);
+        if (!saveUnifiedItems(list)) {
+          toast('儲存空間不足，筆記沒有寫入。請縮小圖片或刪除部分資料後再存。', 'error');
+          return;
+        }
         clearPmNoteEdit();
         render();
         toast('已保存筆記，研究筆記台會看到同一則', 'success');
@@ -4797,7 +4819,7 @@
                         </div>
                       </div>
                       <h4 class="font-bold text-sm leading-snug text-[var(--foreground)] group-hover:text-[var(--link)] transition-colors">${esc(item.title)}</h4>
-                      ${item.summary ? `<p class="text-[11px] text-[var(--muted-foreground)] leading-relaxed line-clamp-3 whitespace-pre-line">${esc(item.summary)}</p>` : ''}
+                      ${item.summary ? noteCardPreview(item.summary) : ''}
                       ${extras.length ? `
                         <div class="pt-1.5 space-y-1">
                           ${extras.slice(0, 2).map(f => `
@@ -4831,7 +4853,7 @@
                       <span class="px-2 py-0.5 rounded-full border border-[var(--border)] bg-[var(--background)] text-[10px] shrink-0">${esc(cat?.icon || '📌')} ${esc(cat?.name || '資料')}</span>
                       ${item.pinned ? `<span class="text-[var(--warning)] shrink-0">★</span>` : ''}
                       <span class="font-semibold text-xs truncate">${esc(item.title)}</span>
-                      <span class="text-[11px] text-[var(--muted-foreground)] truncate hidden md:inline">${esc(String(item.summary || '').slice(0, 80))}</span>
+                      <span class="text-[11px] text-[var(--muted-foreground)] truncate hidden md:inline">${esc(notePlainPreview(item.summary, 80))}</span>
                     </div>
                     <div class="flex items-center gap-1.5 shrink-0" onclick="event.stopPropagation()">
                       <button type="button" data-kn-view="${esc(item.id)}" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] text-[11px]">查看</button>
@@ -5021,12 +5043,23 @@
           extraFields: draftExtras.filter(f => (f.key || '').trim() || (f.val || '').trim()).map(f => ({ key: f.key.trim(), val: f.val.trim() })),
           updatedAt: Date.now()
         };
+        const previousSummary = editItem ? editItem.summary : '';
+        const createdId = editItem ? '' : uid('kn');
         if (editItem) {
           Object.assign(editItem, payload);
         } else {
-          items.unshift({ id: uid('kn'), ...payload });
+          items.unshift({ id: createdId, ...payload });
         }
-        persist();
+        if (!persist()) {
+          if (editItem) editItem.summary = previousSummary;
+          else {
+            const idx = items.findIndex(item => item && item.id === createdId);
+            if (idx >= 0) items.splice(idx, 1);
+          }
+          state = loadState();
+          toast('儲存空間不足，研究資料沒有寫入。請縮小圖片或刪除部分資料後再存。', 'error');
+          return;
+        }
         closeModal();
         render();
         toast(editItem ? '已更新研究資料' : '已新增至研究資料庫', 'success');

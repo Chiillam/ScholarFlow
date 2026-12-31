@@ -557,7 +557,12 @@ window.__SF_APPS__ = {
 
     let state = loadState();
     function persist() {
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        return true;
+      } catch (e) {
+        return false;
+      }
     }
 
     const NOTES_KEY = 'scholarflow_unified_items_v1';
@@ -569,7 +574,12 @@ window.__SF_APPS__ = {
       } catch (e) { return []; }
     }
     function saveUnifiedItems(list) {
-      try { localStorage.setItem(NOTES_KEY, JSON.stringify(list)); } catch (e) {}
+      try {
+        localStorage.setItem(NOTES_KEY, JSON.stringify(list));
+        return true;
+      } catch (e) {
+        return false;
+      }
     }
     function noteTypeOf(item) {
       return NOTE_TYPES.includes(item && item.noteType) ? item.noteType : '研究筆記';
@@ -646,7 +656,7 @@ window.__SF_APPS__ = {
               <button type="button" data-pm-note="${esc(note.id)}" class="w-full text-left p-2.5 rounded-lg border ${note.id === ui.pmNoteEditId ? 'border-[var(--primary)] bg-[var(--content)]' : 'border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)]'}">
                 <div class="font-semibold">${esc(note.title || '未命名筆記')}</div>
                 <div class="text-[11px] text-[var(--muted-foreground)] mt-0.5">${esc(noteTypeOf(note))}${(note.tags || []).length ? ' · ' + note.tags.map(tag => '#' + esc(tag)).join(' ') : ''}</div>
-                ${noteBody(note) ? `<p class="mt-1 text-[var(--muted-foreground)] line-clamp-2">${esc(noteBody(note))}</p>` : ''}
+                ${noteBody(note) ? `<div class="mt-1">${noteCardPreview(noteBody(note))}</div>` : ''}
               </button>
             `).join('') : `<div class="text-[var(--muted-foreground)]">這個專案還沒有筆記。</div>`}
           </div>
@@ -687,6 +697,15 @@ window.__SF_APPS__ = {
     function noteMarkdownView(src, emptyText) {
       if (window.SFNotesMd) return window.SFNotesMd.viewHtml(src, emptyText);
       return `<div class="whitespace-pre-wrap">${esc(src || emptyText || '（無內容）')}</div>`;
+    }
+    function noteCardPreview(src) {
+      if (!src) return '';
+      if (window.SFNotesMd && window.SFNotesMd.previewHtml) return window.SFNotesMd.previewHtml(src);
+      return `<p class="text-[11px] text-[var(--muted-foreground)] leading-relaxed line-clamp-3 whitespace-pre-line">${esc(src)}</p>`;
+    }
+    function notePlainPreview(src, limit) {
+      if (window.SFNotesMd && window.SFNotesMd.plainPreview) return window.SFNotesMd.plainPreview(src, limit);
+      return String(src || '').replace(/data:image\/[a-z0-9+.-]+;base64,[a-z0-9+/=]+/gi, '圖片').slice(0, limit || 80);
     }
     function bindNoteMarkdownEditors(rootEl) {
       if (window.SFNotesMd) window.SFNotesMd.bindAll(rootEl || document);
@@ -739,7 +758,10 @@ window.__SF_APPS__ = {
             links: []
           });
         }
-        saveUnifiedItems(list);
+        if (!saveUnifiedItems(list)) {
+          toast('儲存空間不足，筆記沒有寫入。請縮小圖片或刪除部分資料後再存。', 'error');
+          return;
+        }
         clearPmNoteEdit();
         render();
         toast('已保存筆記，研究筆記台會看到同一則', 'success');
@@ -4927,7 +4949,7 @@ window.__SF_APPS__ = {
                         </div>
                       </div>
                       <h4 class="font-bold text-sm leading-snug text-[var(--foreground)] group-hover:text-[var(--link)] transition-colors">${esc(item.title)}</h4>
-                      ${item.summary ? `<p class="text-[11px] text-[var(--muted-foreground)] leading-relaxed line-clamp-3 whitespace-pre-line">${esc(item.summary)}</p>` : ''}
+                      ${item.summary ? noteCardPreview(item.summary) : ''}
                       ${extras.length ? `
                         <div class="pt-1.5 space-y-1">
                           ${extras.slice(0, 2).map(f => `
@@ -4961,7 +4983,7 @@ window.__SF_APPS__ = {
                       <span class="px-2 py-0.5 rounded-full border border-[var(--border)] bg-[var(--background)] text-[10px] shrink-0">${esc(cat?.icon || '📌')} ${esc(cat?.name || '資料')}</span>
                       ${item.pinned ? `<span class="text-[var(--warning)] shrink-0">★</span>` : ''}
                       <span class="font-semibold text-xs truncate">${esc(item.title)}</span>
-                      <span class="text-[11px] text-[var(--muted-foreground)] truncate hidden md:inline">${esc(String(item.summary || '').slice(0, 80))}</span>
+                      <span class="text-[11px] text-[var(--muted-foreground)] truncate hidden md:inline">${esc(notePlainPreview(item.summary, 80))}</span>
                     </div>
                     <div class="flex items-center gap-1.5 shrink-0" onclick="event.stopPropagation()">
                       <button type="button" data-kn-view="${esc(item.id)}" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] text-[11px]">查看</button>
@@ -5151,12 +5173,23 @@ window.__SF_APPS__ = {
           extraFields: draftExtras.filter(f => (f.key || '').trim() || (f.val || '').trim()).map(f => ({ key: f.key.trim(), val: f.val.trim() })),
           updatedAt: Date.now()
         };
+        const previousSummary = editItem ? editItem.summary : '';
+        const createdId = editItem ? '' : uid('kn');
         if (editItem) {
           Object.assign(editItem, payload);
         } else {
-          items.unshift({ id: uid('kn'), ...payload });
+          items.unshift({ id: createdId, ...payload });
         }
-        persist();
+        if (!persist()) {
+          if (editItem) editItem.summary = previousSummary;
+          else {
+            const idx = items.findIndex(item => item && item.id === createdId);
+            if (idx >= 0) items.splice(idx, 1);
+          }
+          state = loadState();
+          toast('儲存空間不足，研究資料沒有寫入。請縮小圖片或刪除部分資料後再存。', 'error');
+          return;
+        }
         closeModal();
         render();
         toast(editItem ? '已更新研究資料' : '已新增至研究資料庫', 'success');
@@ -13890,7 +13923,12 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       } catch { return []; }
     }
     function saveItems(list) {
-      localStorage.setItem(NOTES_KEY, JSON.stringify(list));
+      try {
+        localStorage.setItem(NOTES_KEY, JSON.stringify(list));
+        return true;
+      } catch (e) {
+        return false;
+      }
     }
     function loadTopics() {
       try {
@@ -14069,14 +14107,21 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         list.unshift(payload);
         ui.activeId = payload.id;
       }
-      saveItems(list);
+      if (!saveItems(list)) {
+        if (payload.id) ui.activeId = '';
+        toast('儲存空間不足，筆記沒有寫入。請縮小圖片或刪除部分資料後再存。', 'error');
+        return;
+      }
       openNote(ui.activeId);
       toast('已保存筆記', 'success');
     }
     function deleteCurrent() {
       if (!ui.activeId) return;
       const list = loadItems().filter(item => !(item && item.id === ui.activeId));
-      saveItems(list);
+      if (!saveItems(list)) {
+        toast('儲存空間不足，筆記沒有刪除。', 'error');
+        return;
+      }
       blankForm();
       toast('已刪除筆記');
     }
@@ -21898,7 +21943,17 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
     }
 
     function writeJsonSafe(key, val) {
-      try { safeSet(key, JSON.stringify(val)); } catch (e) {}
+      const str = JSON.stringify(val);
+      try {
+        localStorage.setItem(key, str);
+      } catch (e) {
+        return false;
+      }
+      if (window.__SF_MEM__) window.__SF_MEM__[key] = str;
+      if (window.SFBackend && typeof window.SFBackend.syncKey === 'function') {
+        window.SFBackend.syncKey(key, str);
+      }
+      return true;
     }
 
     function getUiMode() {
@@ -22297,7 +22352,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
 
     function saveUnifiedItems(list) {
       const norm = (Array.isArray(list) ? list : []).map(normalizeUnifiedItem).filter(Boolean);
-      writeJsonSafe(UNIFIED_ITEMS_KEY, norm);
+      if (!writeJsonSafe(UNIFIED_ITEMS_KEY, norm)) return null;
       // Mirror inbox items to INBOX_KEY for full backward compatibility with analytics_studio & legacy readers
       const inboxMirror = norm.filter(x => x.itemType === 'inbox');
       writeJsonSafe(INBOX_KEY, inboxMirror);
@@ -22330,7 +22385,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       });
       if (!item) return null;
       list.unshift(item);
-      saveUnifiedItems(list);
+      if (!saveUnifiedItems(list)) return null;
       return item;
     }
 
@@ -22353,7 +22408,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
           });
         });
       }
-      saveUnifiedItems(list);
+      if (!saveUnifiedItems(list)) return null;
       return merged;
     }
 
@@ -25134,7 +25189,11 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
           const dateM = parsed.text.match(/(20\d{2}[-/]\d{1,2}[-/]\d{1,2})/);
           const dueDate = dateM ? dateM[1].replace(/\//g, '-') : '';
           const tags = parseUnifiedTags(document.getElementById('qc-tags')?.value || '');
-          addUnifiedItem({ itemType, title: parsed.title, content: parsed.content, kindHint: kind, dueDate, tags });
+          const added = addUnifiedItem({ itemType, title: parsed.title, content: parsed.content, kindHint: kind, dueDate, tags });
+          if (!added) {
+            toast('儲存空間不足，筆記沒有寫入。請縮小圖片或刪除部分資料後再存。', 'error', true);
+            return;
+          }
           render();
           renderInbox();
           const lbl = UNIFIED_TYPE_META[itemType]?.label || '筆記';
@@ -25572,7 +25631,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
                             ${it.pinned ? `<span title="已置頂" class="text-[11px] shrink-0">📌</span>` : ''}
                             <span class="font-semibold leading-snug break-words flex-1 ${isStruck ? 'line-through text-[var(--muted-foreground)]' : ''}">${esc(it.title)}</span>
                           </div>
-                          ${it.content ? `<div class="text-[11px] text-[var(--muted-foreground)] line-clamp-2">${esc(it.content)}</div>` : ''}
+                          ${it.content ? (window.SFNotesMd && window.SFNotesMd.previewHtml ? window.SFNotesMd.previewHtml(it.content) : `<div class="text-[11px] text-[var(--muted-foreground)] line-clamp-2">${esc(it.content)}</div>`) : ''}
                           <div class="flex flex-wrap items-center gap-1 text-[10px]">
                             <span class="px-1.5 py-0.5 rounded font-semibold" style="background:color-mix(in srgb, var(${tm.colorVar}) 15%, var(--content)); color:var(${tm.colorVar})">${tm.icon} ${tm.short}</span>
                             <span class="px-1.5 py-0.5 rounded bg-[var(--content)]" style="color:var(${sm.colorVar})">${sm.label}</span>
@@ -25841,10 +25900,12 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
             topicId: uiState.topicId !== 'all' ? uiState.topicId : '',
             tags
           });
-          if (added) {
-            uiState.selectedId = added.id;
-            if (uiState.tab !== 'all' && uiState.tab !== addType) uiState.tab = addType;
+          if (!added) {
+            toast('儲存空間不足，筆記沒有寫入。請縮小圖片或刪除部分資料後再存。', 'error', true);
+            return;
           }
+          uiState.selectedId = added.id;
+          if (uiState.tab !== 'all' && uiState.tab !== addType) uiState.tab = addType;
           render();
           toast(`已新增${UNIFIED_TYPE_META[addType]?.label || '項目'}`, 'success', true);
           renderFull();
@@ -25914,6 +25975,10 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
               topicId: panel.querySelector('#fi-ed-topic')?.value || '',
               status: panel.querySelector('#fi-ed-status')?.value || activeItem.status
             });
+            if (!updated) {
+              if (showToast) toast('儲存空間不足，筆記沒有寫入。請縮小圖片或刪除部分資料後再存。', 'error', true);
+              return activeItem;
+            }
             render();
             if (showToast) toast('已儲存修改並同步全站', 'success', true);
             return updated;
@@ -27462,11 +27527,13 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       return Object.prototype.hasOwnProperty.call(window.__SF_MEM__, k) ? window.__SF_MEM__[k] : null;
     }
     function safeSet(k, v) {
-      window.__SF_MEM__[k] = String(v);
-      try { localStorage.setItem(k, String(v)); } catch (e) {}
+      const str = String(v);
+      try { localStorage.setItem(k, str); } catch (e) { return false; }
+      window.__SF_MEM__[k] = str;
       if (window.SFBackend && typeof window.SFBackend.syncKey === 'function') {
-        window.SFBackend.syncKey(k, String(v));
+        window.SFBackend.syncKey(k, str);
       }
+      return true;
     }
 
     const THEME_KEY = "scholarflow_theme_v1";
@@ -27528,7 +27595,9 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
 
     function handleSubAppStateSave(key, value, senderPane) {
       const prevRaw = key === DATA_KEY ? safeGet(DATA_KEY) : null;
-      safeSet(key, value);
+      if (safeSet(key, value) === false) {
+        throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+      }
       if (key === DATA_KEY || key === UNIFIED_AI_KEY || key === REGISTRY_KEY || key === UNIFIED_ITEMS_KEY) {
         pushStateToStage(key, value, { excludePane: senderPane });
       }

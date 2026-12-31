@@ -212,7 +212,12 @@
       } catch { return []; }
     }
     function saveItems(list) {
-      localStorage.setItem(NOTES_KEY, JSON.stringify(list));
+      try {
+        localStorage.setItem(NOTES_KEY, JSON.stringify(list));
+        return true;
+      } catch (e) {
+        return false;
+      }
     }
     function loadTopics() {
       try {
@@ -391,14 +396,21 @@
         list.unshift(payload);
         ui.activeId = payload.id;
       }
-      saveItems(list);
+      if (!saveItems(list)) {
+        if (payload.id) ui.activeId = '';
+        toast('儲存空間不足，筆記沒有寫入。請縮小圖片或刪除部分資料後再存。', 'error');
+        return;
+      }
       openNote(ui.activeId);
       toast('已保存筆記', 'success');
     }
     function deleteCurrent() {
       if (!ui.activeId) return;
       const list = loadItems().filter(item => !(item && item.id === ui.activeId));
-      saveItems(list);
+      if (!saveItems(list)) {
+        toast('儲存空間不足，筆記沒有刪除。', 'error');
+        return;
+      }
       blankForm();
       toast('已刪除筆記');
     }

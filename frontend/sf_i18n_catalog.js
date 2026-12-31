@@ -3472,5 +3472,9 @@ window.SF_I18N_EN = {
   "讀取圖片失敗": "Could not read the image",
   "沒有選擇圖片": "No image selected",
   "無法插入圖片": "Could not insert the image",
+  "圖片太大，請改插入較小的圖片或圖片網址": "The image is too large. Insert a smaller image or an image URL.",
+  "儲存空間不足，筆記沒有寫入。請縮小圖片或刪除部分資料後再存。": "Not enough storage. The note was not saved. Use a smaller image or remove some data, then save again.",
+  "儲存空間不足，研究資料沒有寫入。請縮小圖片或刪除部分資料後再存。": "Not enough storage. The research note was not saved. Use a smaller image or remove some data, then save again.",
+  "儲存空間不足，筆記沒有刪除。": "Not enough storage. The note was not deleted.",
   "可用 Markdown 撰寫，例如 **粗體**、[連結](https://)、![圖片](https://)": "Write in Markdown, for example **bold**, [link](https://), ![image](https://)"
 };

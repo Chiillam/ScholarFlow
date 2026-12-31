@@ -36,4 +36,15 @@ assert(md.safeUrl('javascript:alert(1)', 'link') === '', 'reject js link');
 assert(md.safeUrl('https://ok.example/a', 'link') === 'https://ok.example/a', 'allow https');
 assert(md.safeUrl('data:image/svg+xml;base64,PHN2Zy8+', 'image') === '', 'reject svg data');
 
+const paren = md.render('See [wiki](https://en.wikipedia.org/wiki/Foo_(bar)) and ![plot](https://example.com/a(1).png)');
+assert(paren.includes('href="https://en.wikipedia.org/wiki/Foo_(bar)"'), 'link keeps parentheses');
+assert(paren.includes('src="https://example.com/a(1).png"'), 'image keeps parentheses');
+
+const angled = md.render('See [wiki](<https://en.wikipedia.org/wiki/Foo_(bar)>)');
+assert(angled.includes('href="https://en.wikipedia.org/wiki/Foo_(bar)"'), 'angle destination keeps parentheses');
+
+const preview = md.plainPreview('note ![plot](data:image/png;base64,abcd) tail', 80);
+assert(preview.includes('圖片') && !preview.includes('base64'), 'plain preview hides image data');
+assert(typeof md.previewHtml === 'function', 'card preview helper');
+
 console.log('test_notes_md.js ok');

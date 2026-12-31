@@ -6,6 +6,7 @@
   'use strict';
 
   const MAX_IMAGE_BYTES = 1.5 * 1024 * 1024;
+  const MAX_STORED_CHARS = 280000;
   const STYLE_ID = 'sf-notes-md-style';
 
   function esc(s) {
@@ -41,6 +42,38 @@
     return '';
   }
 
+  function mdDest(url) {
+    const value = String(url || '');
+    if (/[\s()]/.test(value)) return '<' + value.replace(/[<>]/g, '') + '>';
+    return value;
+  }
+
+  function readDest(src, start) {
+    if (src[start] === '<') {
+      const end = src.indexOf('>', start + 1);
+      if (end < 0) return null;
+      return { dest: src.slice(start + 1, end), end: end + 1 };
+    }
+    let i = start;
+    let depth = 0;
+    while (i < src.length) {
+      const ch = src[i];
+      if (ch === '\\' && i + 1 < src.length) {
+        i += 2;
+        continue;
+      }
+      if (/\s/.test(ch)) break;
+      if (ch === '(') depth += 1;
+      else if (ch === ')') {
+        if (depth === 0) break;
+        depth -= 1;
+      }
+      i += 1;
+    }
+    if (i === start || depth !== 0) return null;
+    return { dest: src.slice(start, i).replace(/\\([()])/g, '$1'), end: i };
+  }
+
   function renderInline(src) {
     const raw = String(src || '');
     const slots = [];
@@ -51,21 +84,11 @@
     };
 
     let text = raw.replace(/`([^`]+)`/g, (_, code) => park('<code>' + esc(code) + '</code>'));
-
-    text = text.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, (_, alt, href) => {
-      const safe = safeUrl(href, 'image');
-      if (!safe) return park('<span class="sf-md-bad">' + esc(alt) + '</span>');
-      return park('<img src="' + esc(safe) + '" alt="' + esc(alt) + '" loading="lazy" referrerpolicy="no-referrer" />');
-    });
-
-    text = text.replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, (_, label, href) => {
-      const safe = safeUrl(href, 'link');
-      if (!safe) return park(esc(label));
-      return park('<a href="' + esc(safe) + '" target="_blank" rel="noopener noreferrer">' + esc(label) + '</a>');
-    });
+    text = parkMedia(text, true, park);
+    text = parkMedia(text, false, park);
 
     text = text.replace(/(^|[\s(])((?:https?:\/\/)[^\s<]+)/g, (full, lead, url) => {
-      const trimmed = url.replace(/[),.;!?]+$/, '');
+      const trimmed = trimAutolink(url);
       const tail = url.slice(trimmed.length);
       const safe = safeUrl(trimmed, 'link');
       if (!safe) return full;
@@ -81,6 +104,70 @@
     text = text.replace(/~~([^~]+)~~/g, '<del>$1</del>');
 
     return text.replace(/\u0000SF(\d+)\u0000/g, (_, i) => slots[Number(i)] || '');
+  }
+
+  function trimAutolink(url) {
+    let end = url.length;
+    while (end > 0 && /[.,;!?]/.test(url[end - 1])) end -= 1;
+    while (end > 0 && url[end - 1] === ')') {
+      const slice = url.slice(0, end);
+      const open = (slice.match(/\(/g) || []).length;
+      const close = (slice.match(/\)/g) || []).length;
+      if (close <= open) break;
+      end -= 1;
+    }
+    return url.slice(0, end);
+  }
+
+  function parkMedia(src, imageOnly, park) {
+    const text = String(src || '');
+    let out = '';
+    let i = 0;
+    while (i < text.length) {
+      if (text[i] === '\u0000') {
+        const end = text.indexOf('\u0000', i + 1);
+        if (end > i) {
+          out += text.slice(i, end + 1);
+          i = end + 1;
+          continue;
+        }
+      }
+      const bang = text[i] === '!' && text[i + 1] === '[';
+      const open = text[i] === '[' && text[i - 1] !== '!';
+      if ((imageOnly && bang) || (!imageOnly && open)) {
+        const labelStart = bang ? i + 2 : i + 1;
+        const labelEnd = text.indexOf(']', labelStart);
+        if (labelEnd >= labelStart && text[labelEnd + 1] === '(') {
+          const destInfo = readDest(text, labelEnd + 2);
+          if (destInfo) {
+            let end = destInfo.end;
+            const title = /^\s+"[^"]*"/.exec(text.slice(end));
+            if (title) end += title[0].length;
+            if (text[end] === ')') {
+              const label = text.slice(labelStart, labelEnd);
+              if (imageOnly) {
+                const safe = safeUrl(destInfo.dest, 'image');
+                out += park(safe
+                  ? '<img src="' + esc(safe) + '" alt="' + esc(label) + '" loading="lazy" referrerpolicy="no-referrer" />'
+                  : '<span class="sf-md-bad">' + esc(label || '圖片') + '</span>');
+              } else if (label) {
+                const safe = safeUrl(destInfo.dest, 'link');
+                out += park(safe
+                  ? '<a href="' + esc(safe) + '" target="_blank" rel="noopener noreferrer">' + esc(label) + '</a>'
+                  : esc(label));
+              } else {
+                out += text.slice(i, end + 1);
+              }
+              i = end + 1;
+              continue;
+            }
+          }
+        }
+      }
+      out += text[i];
+      i += 1;
+    }
+    return out;
   }
 
   function isTableSep(line) {
@@ -232,6 +319,9 @@
       '.sf-md th,.sf-md td,.sf-md-preview th,.sf-md-preview td{border:1px solid var(--border);padding:.3rem .45rem;text-align:left}',
       '.sf-md-wiki{color:var(--link)}',
       '.sf-md-empty{color:var(--muted-foreground);font-size:12px}',
+      '.sf-md-card{max-height:5.6rem;overflow:hidden;font-size:11px;color:var(--muted-foreground)}',
+      '.sf-md-card img{max-height:4.2rem;margin:.15rem 0}',
+      '.sf-md-card p,.sf-md-card h1,.sf-md-card h2,.sf-md-card h3{margin:.1rem 0}',
       '.sf-md-dialog{position:fixed;inset:0;z-index:90;background:rgba(15,23,42,.38);display:flex;align-items:center;justify-content:center;padding:1rem}',
       '.sf-md-dialog-card{width:min(28rem,100%);background:var(--card);color:var(--foreground);border:1px solid var(--border);border-radius:1rem;padding:1rem;display:flex;flex-direction:column;gap:.65rem;box-shadow:0 12px 40px rgba(15,23,42,.18)}',
       '.sf-md-dialog-card h3{font-size:14px;font-weight:700;margin:0}',
@@ -260,7 +350,24 @@
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
   }
 
+  function insertPlain(textarea, text) {
+    if (!textarea || !text) return;
+    const start = textarea.selectionStart ?? textarea.value.length;
+    const end = textarea.selectionEnd ?? textarea.value.length;
+    textarea.value = textarea.value.slice(0, start) + text + textarea.value.slice(end);
+    const caret = start + text.length;
+    textarea.focus();
+    try { textarea.setSelectionRange(caret, caret); } catch (_) {}
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  let dialogCloser = null;
+
   function closeDialog() {
+    if (dialogCloser) {
+      document.removeEventListener('keydown', dialogCloser, true);
+      dialogCloser = null;
+    }
     document.querySelectorAll('.sf-md-dialog').forEach((el) => el.remove());
   }
 
@@ -269,6 +376,8 @@
     closeDialog();
     const wrap = document.createElement('div');
     wrap.className = 'sf-md-dialog';
+    wrap.setAttribute('role', 'dialog');
+    wrap.setAttribute('aria-modal', 'true');
     wrap.innerHTML = '<form class="sf-md-dialog-card">' +
       '<h3>' + esc(title) + '</h3>' + bodyHtml +
       '<div class="sf-md-dialog-actions">' +
@@ -283,6 +392,15 @@
       e.preventDefault();
       onSubmit(form);
     });
+    dialogCloser = (e) => {
+      if (e.key !== 'Escape') return;
+      if (!document.querySelector('.sf-md-dialog')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+      closeDialog();
+    };
+    document.addEventListener('keydown', dialogCloser, true);
     const first = form.querySelector('input');
     if (first) setTimeout(() => first.focus(), 20);
     return form;
@@ -292,7 +410,7 @@
     const selected = textarea.value.slice(textarea.selectionStart || 0, textarea.selectionEnd || 0);
     openDialog('插入連結',
       '<label>顯示文字<input name="label" type="text" value="' + esc(selected) + '" placeholder="例如：研究方法說明" /></label>' +
-      '<label>網址<input name="url" type="url" required placeholder="https://" /></label>',
+      '<label>網址<input name="url" type="text" required placeholder="https://" /></label>',
       (form) => {
         const url = safeUrl(form.url.value, 'link');
         if (!url) {
@@ -300,10 +418,58 @@
           return;
         }
         const label = (form.label.value || url).trim() || url;
-        insertAtCursor(textarea, '[' + label.replace(/[\[\]]/g, '') + '](' + url + ')');
+        insertAtCursor(textarea, '[' + label.replace(/[\[\]]/g, '') + '](' + mdDest(url) + ')');
         closeDialog();
       }
     );
+  }
+
+  function compressDataUrl(dataUrl, mime) {
+    return new Promise((resolve, reject) => {
+      const compact = String(dataUrl || '').replace(/\s+/g, '');
+      if (compact.length <= MAX_STORED_CHARS) {
+        resolve(compact);
+        return;
+      }
+      if (typeof document === 'undefined' || typeof Image === 'undefined') {
+        reject(new Error('圖片太大，請改插入較小的圖片或圖片網址'));
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        let width = img.width || 1;
+        let height = img.height || 1;
+        const maxDim = 1280;
+        if (width > maxDim || height > maxDim) {
+          const scale = maxDim / Math.max(width, height);
+          width = Math.max(1, Math.round(width * scale));
+          height = Math.max(1, Math.round(height * scale));
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('圖片太大，請改插入較小的圖片或圖片網址'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        const outType = mime === 'image/png' ? 'image/png' : 'image/jpeg';
+        let quality = 0.82;
+        let out = canvas.toDataURL(outType, quality);
+        while (out.length > MAX_STORED_CHARS && outType === 'image/jpeg' && quality > 0.42) {
+          quality -= 0.1;
+          out = canvas.toDataURL(outType, quality);
+        }
+        if (out.length > MAX_STORED_CHARS && outType === 'image/png') {
+          out = canvas.toDataURL('image/jpeg', 0.72);
+        }
+        if (out.length > MAX_STORED_CHARS) reject(new Error('圖片太大，請改插入較小的圖片或圖片網址'));
+        else resolve(out);
+      };
+      img.onerror = () => reject(new Error('讀取圖片失敗'));
+      img.src = compact;
+    });
   }
 
   function readImageFile(file) {
@@ -312,7 +478,9 @@
       if (!/^image\/(png|jpeg|jpg|gif|webp)$/i.test(file.type)) return reject(new Error('只支援 PNG、JPEG、GIF 或 WebP 圖片'));
       if (file.size > MAX_IMAGE_BYTES) return reject(new Error('圖片請小於 1.5 MB，或改插入圖片網址'));
       const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onload = () => {
+        compressDataUrl(String(reader.result || ''), file.type).then(resolve, reject);
+      };
       reader.onerror = () => reject(new Error('讀取圖片失敗'));
       reader.readAsDataURL(file);
     });
@@ -320,7 +488,7 @@
 
   function promptImage(textarea) {
     const form = openDialog('插入圖片',
-      '<label>圖片網址<input name="url" type="url" placeholder="https://" /></label>' +
+      '<label>圖片網址<input name="url" type="text" placeholder="https://" /></label>' +
       '<label>或選擇本機圖片<input name="file" type="file" accept="image/png,image/jpeg,image/gif,image/webp" /></label>' +
       '<label>替代文字<input name="alt" type="text" placeholder="圖片說明" /></label>' +
       '<div class="sf-md-hint" data-sf-img-err></div>',
@@ -334,7 +502,7 @@
             if (err) err.textContent = '請提供 https 圖片網址，或選擇本機圖片';
             return;
           }
-          insertAtCursor(textarea, '![' + alt.replace(/[\[\]]/g, '') + '](' + safe + ')');
+          insertAtCursor(textarea, '![' + alt.replace(/[\[\]]/g, '') + '](' + mdDest(safe) + ')');
           closeDialog();
         };
         if (file) {
@@ -351,6 +519,16 @@
     if (!textarea || !textarea._sfMdPreview) return;
     const html = render(textarea.value);
     textarea._sfMdPreview.innerHTML = html || '<div class="sf-md-empty">Markdown 預覽會顯示在這裡，圖片與連結會編譯出來。</div>';
+  }
+
+  function showPasteError(textarea, message) {
+    const hint = textarea && textarea.previousElementSibling && textarea.previousElementSibling.classList.contains('sf-note-toolbar')
+      ? textarea.previousElementSibling.querySelector('.sf-note-hint')
+      : null;
+    if (!hint) return;
+    const prev = hint.textContent;
+    hint.textContent = message;
+    setTimeout(() => { if (hint.textContent === message) hint.textContent = prev; }, 3200);
   }
 
   function bind(textarea) {
@@ -389,20 +567,29 @@
     toolbar.querySelector('[data-sf-insert-link]')?.addEventListener('click', () => promptLink(textarea));
     textarea.addEventListener('input', () => refresh(textarea));
     textarea.addEventListener('paste', (e) => {
-      const items = e.clipboardData && e.clipboardData.items;
+      const clip = e.clipboardData;
+      const items = clip && clip.items;
       if (!items) return;
+      let file = null;
       for (let i = 0; i < items.length; i++) {
         const item = items[i];
         if (item.kind === 'file' && /^image\//.test(item.type)) {
-          const file = item.getAsFile();
-          e.preventDefault();
-          readImageFile(file).then((src) => {
-            const safe = safeUrl(src, 'image');
-            if (safe) insertAtCursor(textarea, '![圖片](' + safe + ')');
-          }).catch(() => {});
-          return;
+          file = item.getAsFile();
+          break;
         }
       }
+      if (!file) return;
+      const text = clip.getData('text/plain') || '';
+      e.preventDefault();
+      readImageFile(file).then((src) => {
+        const safe = safeUrl(src, 'image');
+        if (safe) insertAtCursor(textarea, '![圖片](' + mdDest(safe) + ')');
+        else if (text) insertPlain(textarea, text);
+        else showPasteError(textarea, '無法插入圖片');
+      }).catch((err) => {
+        if (text) insertPlain(textarea, text);
+        showPasteError(textarea, (err && err.message) || '無法插入圖片');
+      });
     });
     refresh(textarea);
     return textarea;
@@ -414,9 +601,27 @@
   }
 
   function viewHtml(src, emptyText) {
+    ensureStyle();
     const html = render(src);
     if (!html) return '<div class="sf-md-empty">' + esc(emptyText || '（無內容）') + '</div>';
     return '<div class="sf-md" data-sf-user="1">' + html + '</div>';
+  }
+
+  function previewHtml(src) {
+    ensureStyle();
+    const html = render(src);
+    if (!html) return '';
+    return '<div class="sf-md sf-md-card" data-sf-user="1">' + html + '</div>';
+  }
+
+  function plainPreview(src, limit) {
+    let text = String(src || '');
+    text = text.replace(/!\[[^\]]*\]\((?:<[^>]*>|(?:[^()\s]|\([^)]*\))+)\)/g, '圖片');
+    text = text.replace(/\[([^\]]+)\]\((?:<[^>]*>|(?:[^()\s]|\([^)]*\))+)\)/g, '$1');
+    text = text.replace(/data:image\/[a-z0-9+.-]+;base64,[a-z0-9+/=]+/gi, '圖片');
+    text = text.replace(/\s+/g, ' ').trim();
+    const max = Number(limit) > 0 ? Number(limit) : 80;
+    return text.length > max ? text.slice(0, max) : text;
   }
 
   function fillView(el, src, emptyText) {
@@ -435,6 +640,8 @@
     refresh,
     insertAtCursor,
     viewHtml,
+    previewHtml,
+    plainPreview,
     fillView
   };
 })(typeof window !== 'undefined' ? window : globalThis);
