@@ -581,19 +581,54 @@ window.__SF_APPS__ = {
         return false;
       }
     }
+    function rememberLinkedProject(topicId) {
+      if (!topicId) return;
+      let saved = null;
+      try { saved = localStorage.getItem(STORAGE_KEY); } catch (e) {}
+      if (!saved) {
+        if (!state.topics.some(topic => topic.id === topicId)) {
+          state.topics.push({ id: topicId, name: topicId, colorVar: CHART_VARS[state.topics.length % CHART_VARS.length], keywords: [], description: '' });
+        }
+        persist();
+        return;
+      }
+      if (state.topics.some(topic => topic.id === topicId)) return;
+      state.topics.push({ id: topicId, name: topicNameOf(topicId) || topicId, colorVar: CHART_VARS[state.topics.length % CHART_VARS.length], keywords: [], description: '' });
+      persist();
+    }
     function noteTypeOf(item) {
       return NOTE_TYPES.includes(item && item.noteType) ? item.noteType : '研究筆記';
     }
     function parseNoteTags(raw) {
       return Array.from(new Set(String(raw || '').split(/[,，]/).map(t => t.trim().replace(/^#/, '')).filter(Boolean)));
     }
-    function projectNotes(topicId) {
+    function allSharedNotes() {
       return loadUnifiedItems()
-        .filter(item => item && item.itemType === 'note' && item.status !== 'archived' && item.topicId === topicId)
+        .filter(item => item && item.itemType === 'note' && item.status !== 'archived')
         .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    }
+    function projectNotes(topicId) {
+      return allSharedNotes().filter(item => item.topicId === topicId);
+    }
+    function otherSharedNotes(topicId) {
+      return allSharedNotes().filter(item => item.topicId !== topicId);
     }
     function noteBody(note) {
       return (note && (note.content || note.notes)) || '';
+    }
+    function topicNameOf(id) {
+      const topic = state.topics.find(item => item.id === id);
+      return topic ? topic.name : '未對應專案';
+    }
+    function filteredProjectNotes(topicId) {
+      const q = String(ui.pmNoteQuery || '').trim().toLowerCase();
+      return projectNotes(topicId).filter(note => {
+        if (ui.pmNoteType && noteTypeOf(note) !== ui.pmNoteType) return false;
+        if (ui.pmNoteTag && !(note.tags || []).includes(ui.pmNoteTag)) return false;
+        if (!q) return true;
+        const hay = [note.title, noteBody(note), noteTypeOf(note), ...(note.tags || [])].join(' ').toLowerCase();
+        return hay.includes(q);
+      });
     }
     function capturePmNoteDraft() {
       const form = document.getElementById('pm-note-form');
@@ -631,64 +666,120 @@ window.__SF_APPS__ = {
       if (content) content.value = '';
       const tags = document.getElementById('pm-note-tags');
       if (tags) tags.value = '';
+      const type = document.getElementById('pm-note-type');
+      if (type) type.value = '研究筆記';
+      const project = document.getElementById('pm-note-project');
+      if (project) project.value = form.getAttribute('data-topic-id') || '';
+    }
+    function resetPmNoteFilters() {
+      ui.pmNoteQuery = '';
+      ui.pmNoteType = '';
+      ui.pmNoteTag = '';
+    }
+    function renderPmNoteTagPreview() {
+      const preview = document.getElementById('pm-note-tag-preview');
+      const input = document.getElementById('pm-note-tags');
+      if (!preview || !input) return;
+      const tags = parseNoteTags(input.value);
+      preview.innerHTML = tags.map(tag => `
+        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-[var(--border)] bg-[var(--content)] text-xs">
+          #${esc(tag)}
+          <button type="button" data-rm-note-tag="${esc(tag)}" class="text-[var(--muted-foreground)] hover:text-[var(--destructive)]" aria-label="移除標籤 ${esc(tag)}">×</button>
+        </span>
+      `).join('');
+      preview.querySelectorAll('[data-rm-note-tag]').forEach(btn => btn.addEventListener('click', () => {
+        const next = parseNoteTags(input.value).filter(tag => tag !== btn.getAttribute('data-rm-note-tag'));
+        input.value = next.join(', ');
+        renderPmNoteTagPreview();
+      }));
     }
     function renderProjectNotesField(topic) {
-      const notes = projectNotes(topic.id);
-      if (ui.pmNoteEditId && !notes.some(item => item.id === ui.pmNoteEditId)) ui.pmNoteEditId = '';
-      const editing = notes.find(item => item.id === ui.pmNoteEditId) || null;
+      const linked = projectNotes(topic.id);
+      const notes = filteredProjectNotes(topic.id);
+      if (ui.pmNoteEditId && !linked.some(item => item.id === ui.pmNoteEditId)) ui.pmNoteEditId = '';
+      const editing = linked.find(item => item.id === ui.pmNoteEditId) || null;
       const draft = ui.pmNoteDraft && ui.pmNoteDraft.topicId === topic.id && ui.pmNoteDraft.editId === (editing ? editing.id : '') ? ui.pmNoteDraft : null;
       const titleValue = draft ? draft.title : (editing ? editing.title || '' : '');
       const contentValue = draft ? draft.content : noteBody(editing);
       const typeValue = draft ? draft.noteType : noteTypeOf(editing || {});
       const projectValue = draft ? draft.project : (editing ? editing.topicId : topic.id);
       const tagsValue = draft ? draft.tags : (editing ? (editing.tags || []).join(', ') : '');
+      const seenTags = new Set();
+      const tagFilters = [];
+      linked.forEach(note => (note.tags || []).forEach(tag => {
+        if (!tag || seenTags.has(tag)) return;
+        seenTags.add(tag);
+        tagFilters.push(tag);
+      }));
+      if (ui.pmNoteTag && !seenTags.has(ui.pmNoteTag)) ui.pmNoteTag = '';
+      const attachable = otherSharedNotes(topic.id);
       return `
-        <section id="pm-notes-field" class="p-4 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-3 text-xs">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 class="font-bold text-sm">專案筆記</h3>
-              <p class="text-[11px] text-[var(--muted-foreground)] mt-0.5">與研究筆記台共用同一份筆記。這裡的新增與修改會同步過去。</p>
-            </div>
-            <span class="mono-num text-[var(--muted-foreground)]">${notes.length} 則</span>
-          </div>
-          <div class="space-y-1.5">
-            ${notes.length ? notes.map(note => `
-              <div role="button" tabindex="0" data-pm-note="${esc(note.id)}" class="w-full text-left p-2.5 rounded-lg border cursor-pointer ${note.id === ui.pmNoteEditId ? 'border-[var(--primary)] bg-[var(--content)]' : 'border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)]'}">
-                <div class="font-semibold">${esc(note.title || '未命名筆記')}</div>
-                <div class="text-[11px] text-[var(--muted-foreground)] mt-0.5">${esc(noteTypeOf(note))}${(note.tags || []).length ? ' · ' + note.tags.map(tag => '#' + esc(tag)).join(' ') : ''}</div>
-                ${noteBody(note) ? `<div class="mt-1">${noteCardPreview(noteBody(note))}</div>` : ''}
+        <section id="pm-notes-field" class="grid grid-cols-1 md:grid-cols-[minmax(220px,280px)_minmax(0,1fr)] gap-3 text-xs">
+          <aside class="rounded-2xl border border-[var(--border)] bg-[var(--sidebar)] flex flex-col min-h-[28rem]">
+            <div class="p-3 space-y-2 border-b border-[var(--border)]">
+              <input id="pm-note-search" type="search" value="${esc(ui.pmNoteQuery || '')}" placeholder="搜尋標題、內容或標籤" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]" />
+              <select id="pm-note-type-filter" class="w-full px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]">
+                <option value="">全部類型</option>
+                ${NOTE_TYPES.map(type => `<option value="${esc(type)}" ${ui.pmNoteType === type ? 'selected' : ''}>${esc(type)}</option>`).join('')}
+              </select>
+              <select id="pm-note-attach" data-sf-user class="w-full px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]">
+                <option value="">選擇既有筆記加入此專案</option>
+                ${attachable.length ? attachable.map(note => `<option value="${esc(note.id)}" data-sf-user>${esc(note.title || '未命名筆記')} · ${esc(topicNameOf(note.topicId))}</option>`).join('') : `<option value="" disabled>沒有可加入的既有筆記</option>`}
+              </select>
+              <div id="pm-note-tag-filters" class="flex flex-wrap gap-1">
+                ${tagFilters.map(tag => {
+                  const active = ui.pmNoteTag === tag;
+                  return `<button type="button" data-filter-tag="${esc(tag)}" class="px-2 py-0.5 rounded-full border ${active ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]' : 'border-[var(--border)] bg-[var(--content)]'}">#${esc(tag)}</button>`;
+                }).join('')}
               </div>
-            `).join('') : `<div class="text-[var(--muted-foreground)]">這個專案還沒有筆記。</div>`}
-          </div>
-          <form id="pm-note-form" data-topic-id="${esc(topic.id)}" data-edit-id="${esc(editing ? editing.id : '')}" class="grid grid-cols-1 md:grid-cols-2 gap-2 pt-1 border-t border-[var(--border)]">
-            <label class="block space-y-1 md:col-span-2">
-              <span class="font-semibold">${editing ? '編輯筆記' : '新增筆記'}</span>
-              <input id="pm-note-title" type="text" value="${esc(titleValue)}" placeholder="筆記標題" class="w-full px-3.5 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-base" />
+            </div>
+            <div id="pm-note-list" class="flex-1 overflow-y-auto scrollbar-thin p-2.5 space-y-1.5">
+              ${notes.length ? notes.map(note => `
+                <div role="button" tabindex="0" data-pm-note="${esc(note.id)}" class="w-full text-left p-2.5 rounded-xl border cursor-pointer ${note.id === ui.pmNoteEditId ? 'border-[var(--primary)] bg-[var(--card)]' : 'border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]'}">
+                  <div class="font-semibold truncate">${esc(note.title || '未命名筆記')}</div>
+                  <div class="text-[11px] text-[var(--muted-foreground)] mt-0.5">${esc(noteTypeOf(note))}</div>
+                  <div class="flex flex-wrap gap-1 mt-1">${(note.tags || []).map(tag => `<span class="px-1.5 py-0.5 rounded-full border border-[var(--border)] bg-[var(--content)]">#${esc(tag)}</span>`).join('')}</div>
+                  ${noteBody(note) ? `<div class="mt-1">${noteCardPreview(noteBody(note))}</div>` : ''}
+                </div>
+              `).join('') : `<div class="p-3 text-[11px] text-[var(--muted-foreground)]">沒有符合的筆記。</div>`}
+            </div>
+          </aside>
+          <form id="pm-note-form" data-topic-id="${esc(topic.id)}" data-edit-id="${esc(editing ? editing.id : '')}" class="p-5 rounded-2xl border border-[var(--border)] bg-[var(--card)] space-y-4 text-sm">
+            <div class="flex items-center justify-between gap-2">
+              <h2 id="pm-note-form-title" class="font-bold text-base">${editing ? '編輯筆記' : '新增筆記'}</h2>
+              <button id="pm-note-delete" type="button" class="${editing ? '' : 'hidden '}px-2.5 py-1 rounded-lg border border-[var(--destructive)]/40 text-[var(--destructive)]">刪除</button>
+            </div>
+            <label class="block space-y-1.5">
+              <span class="font-semibold">標題</span>
+              <input id="pm-note-title" type="text" value="${esc(titleValue)}" class="w-full px-3.5 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-base" />
             </label>
-            <label class="block space-y-1 md:col-span-2">
+            <label class="block space-y-1.5">
               <span class="font-semibold">內容</span>
-              <textarea id="pm-note-content" data-sf-note-editor rows="8" class="w-full min-h-[10rem] px-3.5 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-base leading-relaxed" placeholder="可用 Markdown 撰寫，並插入圖片或連結">${esc(contentValue)}</textarea>
+              <textarea id="pm-note-content" data-sf-note-editor rows="14" class="w-full min-h-[16rem] px-4 py-3.5 rounded-2xl border border-[var(--border)] bg-[var(--background)] text-base leading-relaxed resize-y" placeholder="可用 Markdown 撰寫，並插入圖片或連結">${esc(contentValue)}</textarea>
             </label>
-            <label class="block space-y-1">
-              <span class="font-semibold">筆記類型</span>
-              <select id="pm-note-type" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]">
-                ${NOTE_TYPES.map(type => `<option value="${esc(type)}" ${typeValue === type ? 'selected' : ''}>${esc(type)}</option>`).join('')}
-              </select>
-            </label>
-            <label class="block space-y-1">
-              <span class="font-semibold">對應研究專案</span>
-              <select id="pm-note-project" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]">
-                <option value="">不綁定特定專案</option>
-                ${state.topics.map(item => `<option value="${esc(item.id)}" ${projectValue === item.id ? 'selected' : ''}>${esc(item.name)}</option>`).join('')}
-              </select>
-            </label>
-            <label class="block space-y-1 md:col-span-2">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <label class="block space-y-1.5">
+                <span class="font-semibold">筆記類型</span>
+                <select id="pm-note-type" class="w-full px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-sm">
+                  ${NOTE_TYPES.map(type => `<option value="${esc(type)}" ${typeValue === type ? 'selected' : ''}>${esc(type)}</option>`).join('')}
+                </select>
+              </label>
+              <label class="block space-y-1.5">
+                <span class="font-semibold">對應研究專案</span>
+                <select id="pm-note-project" class="w-full px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-sm">
+                  <option value="">不綁定特定專案</option>
+                  ${state.topics.map(item => `<option value="${esc(item.id)}" ${projectValue === item.id ? 'selected' : ''}>${esc(item.name)}</option>`).join('')}
+                </select>
+              </label>
+            </div>
+            <label class="block space-y-1.5">
               <span class="font-semibold">標籤</span>
               <input id="pm-note-tags" type="text" value="${esc(tagsValue)}" placeholder="以逗號分隔，例：方法, 組會" class="w-full px-3.5 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-sm" />
             </label>
-            <div class="md:col-span-2 flex justify-end gap-2">
-              ${editing ? `<button id="pm-note-cancel" type="button" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)]">取消編輯</button>` : ''}
-              <button type="submit" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">${editing ? '更新筆記' : '保存筆記'}</button>
+            <div id="pm-note-tag-preview" class="flex flex-wrap gap-1.5"></div>
+            <div class="flex justify-end gap-2 pt-1">
+              <button id="pm-note-reset" type="button" class="px-3.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--content)]">清空</button>
+              <button type="submit" class="px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">保存筆記</button>
             </div>
           </form>
         </section>
@@ -713,6 +804,7 @@ window.__SF_APPS__ = {
     function bindProjectNotes(topic) {
       restorePmNoteDraft(topic.id);
       bindNoteMarkdownEditors(document.getElementById('pm-notes-field') || document);
+      renderPmNoteTagPreview();
       document.querySelectorAll('[data-pm-note]').forEach(card => {
         const openCard = () => {
           capturePmNoteDraft();
@@ -730,9 +822,54 @@ window.__SF_APPS__ = {
           openCard();
         });
       });
-      document.getElementById('pm-note-cancel')?.addEventListener('click', () => {
+      document.getElementById('pm-note-search')?.addEventListener('input', e => {
+        const pos = e.target.selectionStart;
+        ui.pmNoteQuery = e.target.value;
+        render();
+        const again = document.getElementById('pm-note-search');
+        if (again) { again.focus(); again.setSelectionRange(pos, pos); }
+      });
+      document.getElementById('pm-note-type-filter')?.addEventListener('change', e => {
+        ui.pmNoteType = e.target.value;
+        render();
+      });
+      document.querySelectorAll('[data-filter-tag]').forEach(btn => btn.addEventListener('click', () => {
+        const tag = btn.getAttribute('data-filter-tag');
+        ui.pmNoteTag = ui.pmNoteTag === tag ? '' : tag;
+        render();
+      }));
+      document.getElementById('pm-note-attach')?.addEventListener('change', e => {
+        const id = e.target.value;
+        if (!id) return;
+        const list = loadUnifiedItems();
+        const idx = list.findIndex(item => item && item.id === id && item.itemType === 'note');
+        if (idx < 0) { toast('找不到這則筆記', 'error'); return; }
+        list[idx] = { ...list[idx], topicId: topic.id, updatedAt: Date.now() };
+        if (!saveUnifiedItems(list)) {
+          toast('儲存空間不足，筆記沒有寫入。請縮小圖片或刪除部分資料後再存。', 'error');
+          return;
+        }
+        rememberLinkedProject(topic.id);
+        ui.pmNoteEditId = id;
+        ui.pmNoteDraft = null;
+        render();
+        toast('已將筆記加入此專案', 'success');
+      });
+      document.getElementById('pm-note-tags')?.addEventListener('input', renderPmNoteTagPreview);
+      document.getElementById('pm-note-reset')?.addEventListener('click', () => {
         clearPmNoteEdit();
         render();
+      });
+      document.getElementById('pm-note-delete')?.addEventListener('click', () => {
+        if (!ui.pmNoteEditId) return;
+        const list = loadUnifiedItems().filter(item => !(item && item.id === ui.pmNoteEditId));
+        if (!saveUnifiedItems(list)) {
+          toast('儲存空間不足，筆記沒有刪除。', 'error');
+          return;
+        }
+        clearPmNoteEdit();
+        render();
+        toast('已刪除筆記');
       });
       document.getElementById('pm-note-form')?.addEventListener('submit', e => {
         e.preventDefault();
@@ -759,30 +896,35 @@ window.__SF_APPS__ = {
           const idx = list.findIndex(item => item && item.id === ui.pmNoteEditId);
           if (idx < 0) { toast('找不到這則筆記', 'error'); return; }
           list[idx] = { ...list[idx], ...patch, status: list[idx].status || 'open' };
+          if (patch.topicId !== topic.id) ui.pmNoteEditId = '';
         } else {
+          const id = 'nte_' + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
           list.unshift({
             ...patch,
-            id: 'nte_' + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4),
+            id,
             createdAt: now,
             status: 'open',
             priority: 'medium',
             links: []
           });
+          ui.pmNoteEditId = patch.topicId === topic.id ? id : '';
         }
         if (!saveUnifiedItems(list)) {
           toast('儲存空間不足，筆記沒有寫入。請縮小圖片或刪除部分資料後再存。', 'error');
           return;
         }
-        clearPmNoteEdit();
+        rememberLinkedProject(patch.topicId);
+        if (!ui.pmNoteEditId) clearPmNoteEdit();
+        else ui.pmNoteDraft = null;
         render();
-        toast('已保存筆記，研究筆記台會看到同一則', 'success');
+        toast('已保存筆記', 'success');
       });
     }
 
     let ui = {
       mode: 'detail', // 'overview' | 'detail'
       activeTopicId: state.topics[0]?.id || '',
-      subTab: 'roadmap', // 'roadmap' | 'method' | 'knowledge' | 'papers' | 'paragraphs' | 'experiments' | 'venues' | 'plan'
+      subTab: 'roadmap', // 'roadmap' | 'method' | 'knowledge' | 'notes' | 'papers' | 'paragraphs' | 'experiments' | 'venues' | 'plan'
       search: '',
       phaseFilter: 'all',
       leftCollapsed: false,
@@ -791,6 +933,9 @@ window.__SF_APPS__ = {
       knowledgePinnedOnly: false,
       pmNoteEditId: '',
       pmNoteDraft: null,
+      pmNoteQuery: '',
+      pmNoteType: '',
+      pmNoteTag: '',
       knowledgeViewMode: 'cards',
       paperViewMode: 'cards',
       paperQuery: '',
@@ -1221,12 +1366,10 @@ window.__SF_APPS__ = {
             })()}
           </section>
 
-          ${renderProjectNotesField(topic)}
-
           <\!-- 2-Column Workspace: Left Vertical Roadmap Stages + Right Sub-tabs & Content --\>
           <div class="flex flex-col lg:flex-row items-start gap-5">
             <\!-- Left Vertical 5-Stage Research Roadmap (Non-Linear Independent Stage Statuses) --\>
-            <aside aria-label="研究路線圖階段" class="w-full lg:w-[275px] xl:w-[295px] shrink-0 lg:sticky lg:top-4 p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3 text-xs">
+            <aside aria-label="研究路線圖階段" class="${ui.subTab === 'notes' ? 'hidden' : 'w-full lg:w-[275px] xl:w-[295px] shrink-0 lg:sticky lg:top-4 p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3 text-xs'}">
               ${(() => {
                 const phStatuses = PHASES.map(ph => getPhaseStatus(m.proj, ph.id, m.ms.filter(x => x.phase === ph.id)));
                 const cntDone = phStatuses.filter(s => s === 'done').length;
@@ -1328,6 +1471,7 @@ window.__SF_APPS__ = {
                   { id: 'roadmap', label: '路線圖里程碑', count: m.ms.length },
                   { id: 'method', label: '研究方法路線', count: (m.proj.methodFlow?.nodes || []).length },
                   { id: 'knowledge', label: '研究資料', count: ensureKnowledgeBase(m.proj, topic.id).items.length },
+                  { id: 'notes', label: '專案筆記管理', count: projectNotes(topic.id).length },
                   { id: 'papers', label: '文獻', count: m.papers.length },
                   { id: 'paragraphs', label: '同步段落', count: m.paras.length },
                   { id: 'experiments', label: '實驗紀錄', count: (m.proj.experiments || []).length },
@@ -1350,6 +1494,7 @@ window.__SF_APPS__ = {
                   roadmap: { title: '路線圖里程碑', desc: '管理此專案各研究階段的關鍵任務、進度與截止日期', actions: `<button id="btn-add-ms" type="button" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium hover:opacity-95 cursor-pointer">+ 新增里程碑</button>` },
                   method: { title: '研究方法路線', desc: '自由繪製與編排研究方法流程圖、節點屬性與步驟連線', actions: `<button id="btn-mf-tpl" type="button" class="px-3 py-1.5 rounded-lg border border-[var(--primary)] bg-[var(--card)] text-[var(--link)] font-medium hover:bg-[var(--content)] cursor-pointer">參考範本 / 空白</button><button id="btn-mf-add-node" type="button" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium hover:opacity-95 cursor-pointer">+ 新增節點</button>` },
                   knowledge: { title: '研究資料', desc: '自訂分類整理相關概念、工具套件、研究方法、關鍵發現與參考資源', actions: `<button id="btn-add-kn" type="button" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium hover:opacity-95 cursor-pointer">+ 新增研究資料</button>` },
+                  notes: { title: '專案筆記管理', desc: '選擇、新增與修改此專案的筆記。資料與研究筆記台共用，兩邊的修改會互相出現。', actions: `<button id="btn-add-pm-note" type="button" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium hover:opacity-95 cursor-pointer">+ 新增筆記</button>` },
                   papers: { title: '文獻', desc: '卡片／列表切換瀏覽此專案文獻，檢視期刊分區（支援 AI 查詢）、主要發現、方法缺口與標籤', actions: `<button id="btn-ai-batch-q" type="button" class="px-3 py-1.5 rounded-lg border border-[var(--primary)] bg-[var(--card)] text-[var(--link)] font-medium hover:bg-[var(--content)] cursor-pointer">✦ AI 批次查分區</button><button id="btn-link-paper" type="button" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium hover:opacity-95 cursor-pointer">+ 新增 / 關聯文獻</button>` },
                   paragraphs: { title: '同步段落', desc: '管理 AI 寫作台中歸屬此主題的論文草稿段落', actions: `<button id="btn-add-para" type="button" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium hover:opacity-95 cursor-pointer">+ 新增此主題段落</button>` },
                   experiments: { title: '實驗紀錄', desc: '自由設計多種實驗紀錄類型（定量對照、心理計量、因果敏感度、質性訪談等）', actions: `<button id="btn-add-exp" type="button" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium hover:opacity-95 cursor-pointer">+ 新增實驗紀錄</button>` },
@@ -1374,6 +1519,7 @@ window.__SF_APPS__ = {
               ${ui.subTab === 'roadmap' ? renderRoadmapTab(topic, m)
                 : ui.subTab === 'method' ? renderMethodFlowTab(topic, m)
                 : ui.subTab === 'knowledge' ? renderKnowledgeTab(topic, m)
+                : ui.subTab === 'notes' ? renderProjectNotesField(topic)
                 : ui.subTab === 'papers' ? renderPapersTab(topic, m)
                 : ui.subTab === 'paragraphs' ? renderParagraphsTab(topic, m)
                 : ui.subTab === 'experiments' ? renderExperimentsTab(topic, m)
@@ -2294,15 +2440,15 @@ window.__SF_APPS__ = {
       };
       document.getElementById('pm-collapse-left')?.addEventListener('click', toggleLeft);
       document.getElementById('pm-expand-left')?.addEventListener('click', toggleLeft);
-      if (ui.mode === 'detail' && activeItem) bindProjectNotes(activeItem.topic);
+      if (ui.mode === 'detail' && activeItem && ui.subTab === 'notes') bindProjectNotes(activeItem.topic);
       document.getElementById('pm-add-side')?.addEventListener('click', openNewProjectModal);
       root.querySelectorAll('[data-open-new-proj]').forEach(b => b.addEventListener('click', openNewProjectModal));
 
       const sInp = document.getElementById('pm-search');
       if (sInp) sInp.addEventListener('input', () => { const pos = sInp.selectionStart; ui.search = sInp.value; render(); const ag = document.getElementById('pm-search'); if (ag) { ag.focus(); ag.setSelectionRange(pos, pos); } });
       document.getElementById('pm-phase-flt')?.addEventListener('change', e => { ui.phaseFilter = e.target.value; render(); });
-      root.querySelectorAll('[data-sel-proj]').forEach(b => b.addEventListener('click', () => { ui.activeTopicId = b.getAttribute('data-sel-proj'); ui.mode = 'detail'; clearPmNoteEdit(); render(); }));
-      root.querySelectorAll('[data-enter-proj]').forEach(b => b.addEventListener('click', () => { ui.activeTopicId = b.getAttribute('data-enter-proj'); ui.mode = 'detail'; clearPmNoteEdit(); render(); }));
+      root.querySelectorAll('[data-sel-proj]').forEach(b => b.addEventListener('click', () => { ui.activeTopicId = b.getAttribute('data-sel-proj'); ui.mode = 'detail'; clearPmNoteEdit(); resetPmNoteFilters(); render(); }));
+      root.querySelectorAll('[data-enter-proj]').forEach(b => b.addEventListener('click', () => { ui.activeTopicId = b.getAttribute('data-enter-proj'); ui.mode = 'detail'; clearPmNoteEdit(); resetPmNoteFilters(); render(); }));
 
       if (activeItem && ui.mode === 'detail') {
         const topic = activeItem.topic;
@@ -2336,6 +2482,7 @@ window.__SF_APPS__ = {
         }));
         root.querySelectorAll('[data-sub]').forEach(b => b.addEventListener('click', () => { ui.subTab = b.getAttribute('data-sub'); render(); }));
         document.getElementById('btn-add-ms')?.addEventListener('click', () => openAddMilestoneModal(topic));
+        document.getElementById('btn-add-pm-note')?.addEventListener('click', () => { clearPmNoteEdit(); render(); });
         document.getElementById('btn-link-paper')?.addEventListener('click', () => openLinkPaperModal(topic));
         document.getElementById('btn-add-para')?.addEventListener('click', () => openAddParaModal(topic));
 
@@ -5745,7 +5892,7 @@ window.__SF_APPS__ = {
       const sub = sp.get('sub');
       if (tid && state.topics.some(t => t.id === tid)) { ui.activeTopicId = tid; ui.mode = 'detail'; }
       if (view === 'overview') ui.mode = 'overview';
-      if (sub && ['roadmap', 'method', 'knowledge', 'papers', 'paragraphs', 'experiments', 'venues', 'plan'].includes(sub)) ui.subTab = sub;
+      if (sub && ['roadmap', 'method', 'knowledge', 'notes', 'papers', 'paragraphs', 'experiments', 'venues', 'plan'].includes(sub)) ui.subTab = sub;
     } catch (e) {}
     render();
   })();
@@ -14734,7 +14881,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
   "notes_studio.html": {
     bodyClass: "bg-[var(--background)] text-[var(--foreground)] h-screen flex flex-col overflow-hidden",
     styles: "\n    * { box-sizing: border-box; }\n    html, body { margin: 0; padding: 0; height: 100%; }\n    body {\n      font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang TC\", \"Noto Sans TC\", \"Microsoft JhengHei\", sans-serif;\n      font-size: 14px;\n      line-height: 1.55;\n      -webkit-font-smoothing: antialiased;\n    }\n    .mono-num { font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }\n    .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }\n    .scrollbar-thin::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }\n    textarea:focus, input:focus, select:focus { outline: none; border-color: var(--primary); }\n  ",
-    bodyHtml: "<header class=\"shrink-0 z-30 bg-[var(--card)] border-b border-[var(--border)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs\">\n    <div class=\"min-w-0\">\n      <h1 class=\"font-bold text-sm\">研究筆記台<\/h1>\n      <p class=\"text-[11px] text-[var(--muted-foreground)]\">管理全部筆記。標籤、對應專案與筆記類型會同步到研究專案路線圖。<\/p>\n    <\/div>\n    <button id=\"btn-new-note\" type=\"button\" class=\"px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium\">+ 新增筆記<\/button>\n  <\/header>\n\n  <div class=\"flex-1 min-h-0 flex\">\n    <aside class=\"w-72 shrink-0 border-r border-[var(--border)] bg-[var(--sidebar)] flex flex-col\">\n      <div class=\"p-3 space-y-2 border-b border-[var(--border)] text-xs\">\n        <input id=\"note-search\" type=\"search\" placeholder=\"搜尋標題、內容、標籤或專案\" class=\"w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]\" />\n        <select id=\"note-project-filter\" class=\"w-full px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]\">\n          <option value=\"\">全部專案<\/option>\n        <\/select>\n        <select id=\"note-type-filter\" class=\"w-full px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]\">\n          <option value=\"\">全部類型<\/option>\n        <\/select>\n        <div id=\"note-tag-filters\" class=\"flex flex-wrap gap-1\"><\/div>\n      <\/div>\n      <div id=\"note-list\" class=\"flex-1 overflow-y-auto scrollbar-thin p-2.5 space-y-1.5 text-xs\"><\/div>\n    <\/aside>\n\n    <main class=\"flex-1 min-w-0 overflow-y-auto scrollbar-thin p-4 md:p-6\">\n      <form id=\"note-form\" class=\"max-w-3xl mx-auto p-5 rounded-2xl border border-[var(--border)] bg-[var(--card)] space-y-4 text-sm\">\n        <div class=\"flex items-center justify-between gap-2\">\n          <h2 id=\"note-form-title\" class=\"font-bold text-base\">新增筆記<\/h2>\n          <button id=\"btn-delete-note\" type=\"button\" class=\"hidden px-2.5 py-1 rounded-lg border border-[var(--destructive)]/40 text-[var(--destructive)]\">刪除<\/button>\n        <\/div>\n        <label class=\"block space-y-1.5\">\n          <span class=\"font-semibold\">標題<\/span>\n          <input id=\"note-title\" type=\"text\" class=\"w-full px-3.5 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-base\" />\n        <\/label>\n        <label class=\"block space-y-1.5\">\n          <span class=\"font-semibold\">內容<\/span>\n          <textarea id=\"note-content\" data-sf-note-editor rows=\"14\" class=\"w-full min-h-[16rem] px-4 py-3.5 rounded-2xl border border-[var(--border)] bg-[var(--background)] text-base leading-relaxed resize-y\" placeholder=\"可用 Markdown 撰寫筆記，並插入圖片或連結\"><\/textarea>\n        <\/label>\n        <div class=\"grid grid-cols-1 md:grid-cols-2 gap-3\">\n          <label class=\"block space-y-1.5\">\n            <span class=\"font-semibold\">筆記類型<\/span>\n            <select id=\"note-type\" class=\"w-full px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-sm\"><\/select>\n          <\/label>\n          <label class=\"block space-y-1.5\">\n            <span class=\"font-semibold\">對應研究專案<\/span>\n            <select id=\"note-project\" class=\"w-full px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-sm\"><\/select>\n          <\/label>\n        <\/div>\n        <label class=\"block space-y-1.5\">\n          <span class=\"font-semibold\">標籤<\/span>\n          <input id=\"note-tags\" type=\"text\" placeholder=\"以逗號分隔，例：方法, 組會\" class=\"w-full px-3.5 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-sm\" />\n        <\/label>\n        <div id=\"note-tag-preview\" class=\"flex flex-wrap gap-1.5\"><\/div>\n        <div class=\"flex justify-end gap-2 pt-1\">\n          <button id=\"btn-reset-note\" type=\"button\" class=\"px-3.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--content)]\">清空<\/button>\n          <button type=\"submit\" class=\"px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-medium\">保存筆記<\/button>\n        <\/div>\n      <\/form>\n    <\/main>\n  <\/div>\n\n  <div id=\"toast-root\" class=\"fixed bottom-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none\"><\/div>",
+    bodyHtml: "<header class=\"shrink-0 z-30 bg-[var(--card)] border-b border-[var(--border)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs\">\n    <div class=\"min-w-0\">\n      <h1 class=\"font-bold text-sm\">研究筆記台<\/h1>\n      <p class=\"text-[11px] text-[var(--muted-foreground)]\">管理全部筆記。標籤、對應專案與筆記類型會同步到研究專案的專案筆記管理。<\/p>\n    <\/div>\n    <button id=\"btn-new-note\" type=\"button\" class=\"px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium\">+ 新增筆記<\/button>\n  <\/header>\n\n  <div class=\"flex-1 min-h-0 flex\">\n    <aside class=\"w-72 shrink-0 border-r border-[var(--border)] bg-[var(--sidebar)] flex flex-col\">\n      <div class=\"p-3 space-y-2 border-b border-[var(--border)] text-xs\">\n        <input id=\"note-search\" type=\"search\" placeholder=\"搜尋標題、內容、標籤或專案\" class=\"w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]\" />\n        <select id=\"note-project-filter\" class=\"w-full px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]\">\n          <option value=\"\">全部專案<\/option>\n        <\/select>\n        <select id=\"note-type-filter\" class=\"w-full px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]\">\n          <option value=\"\">全部類型<\/option>\n        <\/select>\n        <div id=\"note-tag-filters\" class=\"flex flex-wrap gap-1\"><\/div>\n      <\/div>\n      <div id=\"note-list\" class=\"flex-1 overflow-y-auto scrollbar-thin p-2.5 space-y-1.5 text-xs\"><\/div>\n    <\/aside>\n\n    <main class=\"flex-1 min-w-0 overflow-y-auto scrollbar-thin p-4 md:p-6\">\n      <form id=\"note-form\" class=\"max-w-3xl mx-auto p-5 rounded-2xl border border-[var(--border)] bg-[var(--card)] space-y-4 text-sm\">\n        <div class=\"flex items-center justify-between gap-2\">\n          <h2 id=\"note-form-title\" class=\"font-bold text-base\">新增筆記<\/h2>\n          <button id=\"btn-delete-note\" type=\"button\" class=\"hidden px-2.5 py-1 rounded-lg border border-[var(--destructive)]/40 text-[var(--destructive)]\">刪除<\/button>\n        <\/div>\n        <label class=\"block space-y-1.5\">\n          <span class=\"font-semibold\">標題<\/span>\n          <input id=\"note-title\" type=\"text\" class=\"w-full px-3.5 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-base\" />\n        <\/label>\n        <label class=\"block space-y-1.5\">\n          <span class=\"font-semibold\">內容<\/span>\n          <textarea id=\"note-content\" data-sf-note-editor rows=\"14\" class=\"w-full min-h-[16rem] px-4 py-3.5 rounded-2xl border border-[var(--border)] bg-[var(--background)] text-base leading-relaxed resize-y\" placeholder=\"可用 Markdown 撰寫筆記，並插入圖片或連結\"><\/textarea>\n        <\/label>\n        <div class=\"grid grid-cols-1 md:grid-cols-2 gap-3\">\n          <label class=\"block space-y-1.5\">\n            <span class=\"font-semibold\">筆記類型<\/span>\n            <select id=\"note-type\" class=\"w-full px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-sm\"><\/select>\n          <\/label>\n          <label class=\"block space-y-1.5\">\n            <span class=\"font-semibold\">對應研究專案<\/span>\n            <select id=\"note-project\" class=\"w-full px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-sm\"><\/select>\n          <\/label>\n        <\/div>\n        <label class=\"block space-y-1.5\">\n          <span class=\"font-semibold\">標籤<\/span>\n          <input id=\"note-tags\" type=\"text\" placeholder=\"以逗號分隔，例：方法, 組會\" class=\"w-full px-3.5 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-sm\" />\n        <\/label>\n        <div id=\"note-tag-preview\" class=\"flex flex-wrap gap-1.5\"><\/div>\n        <div class=\"flex justify-end gap-2 pt-1\">\n          <button id=\"btn-reset-note\" type=\"button\" class=\"px-3.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--content)]\">清空<\/button>\n          <button type=\"submit\" class=\"px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-medium\">保存筆記<\/button>\n        <\/div>\n      <\/form>\n    <\/main>\n  <\/div>\n\n  <div id=\"toast-root\" class=\"fixed bottom-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none\"><\/div>",
     mount: function(window, document, localStorage, self, globalThis) {
 
   (function () {
@@ -14777,15 +14924,75 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         return false;
       }
     }
+    const FALLBACK_TOPICS = [
+      { id: 'top_slr', name: '系統性文獻回顧自動化', colorVar: '--chart-1', keywords: ['systematic review', 'screening', 'extraction', 'synthesis', '文獻回顧'], description: '探討自動化篩選、結構化提取與證據整合（範例主題）' },
+      { id: 'top_kg', name: '學術知識圖譜與關聯分析', colorVar: '--chart-2', keywords: ['knowledge graph', 'citation network', 'graph', '知識圖譜'], description: '研究文獻主題歸屬與跨域橋樑發現（範例主題）' },
+      { id: 'top_write', name: 'AI 輔助學術寫作與潤飾', colorVar: '--chart-3', keywords: ['academic writing', 'grammar', 'revision', '學術寫作', '語法'], description: '段落層級寫作、語法解釋與去 AI 味（範例主題）' }
+    ];
+    function sampleWorkspace(topics) {
+      const now = Date.now();
+      return {
+        isSample: true,
+        citeStyle: 'apa',
+        aiConfig: { mode: 'local', endpoint: 'http://localhost:11434/v1/chat/completions', model: 'llama3.1', apiKey: '' },
+        topics,
+        papers: [
+          { id: 'p_1', citeKey: 'example_lin2024', title: '範例｜Automated Evidence Extraction in Doctoral Systematic Reviews', authors: ['Lin, Wei-Ting', 'Chen, Mei-Hua'], year: 2024, venue: 'Journal of Scholarly Workflows', doi: '', status: 'cited', topicIds: ['top_slr', 'top_kg'], tags: ['範例'], abstract: '', extract: { researchQuestion: '', methodology: '', keyFindings: '', limitations: '', researchGap: '', keyQuote: '' }, addedAt: now },
+          { id: 'p_2', citeKey: 'example_wang2025', title: '範例｜Paragraph-Level Academic Writing Feedback and Humanization', authors: ['Wang, Yi-Hsuan'], year: 2025, venue: 'Academic Writing Systems', doi: '', status: 'read', topicIds: ['top_write'], tags: ['範例'], abstract: '', extract: { researchQuestion: '', methodology: '', keyFindings: '', limitations: '', researchGap: '', keyQuote: '' }, addedAt: now }
+        ],
+        docs: [{
+          id: 'doc_s1', title: '博士論文段落草稿庫', updatedAt: now,
+          paragraphs: [
+            { id: 'para_1', label: 'P1｜研究背景與問題意識', role: '研究背景', topicId: 'top_slr', secondaryTopicIds: ['top_kg'], tags: ['範例', '引言'], status: '撰寫中', text: 'Doctoral researchers face substantial overhead when synthesizing literature across overlapping research themes [@example_lin2024].' },
+            { id: 'para_2', label: 'P2｜AI 段落潤飾機制', role: '文獻回顧', topicId: 'top_write', secondaryTopicIds: [], tags: ['範例', '待潤飾'], status: '已定稿', text: 'Paragraph-level feedback tools help doctoral writers tighten academic tone while preserving authorial voice [@example_wang2025].' }
+          ]
+        }],
+        activeDocId: 'doc_s1',
+        activeParaId: 'para_1',
+        projects: {},
+        rebuttals: []
+      };
+    }
     function loadTopics() {
       try {
-        const state = JSON.parse(localStorage.getItem(STATE_KEY) || '{}');
-        return Array.isArray(state.topics) ? state.topics : [];
+        const raw = localStorage.getItem(STATE_KEY);
+        if (raw) {
+          const state = JSON.parse(raw);
+          return Array.isArray(state.topics) ? state.topics : [];
+        }
       } catch { return []; }
+      return FALLBACK_TOPICS;
+    }
+    function rememberLinkedProject(topicId) {
+      if (!topicId) return;
+      const known = loadTopics().find(topic => topic && topic.id === topicId)
+        || FALLBACK_TOPICS.find(topic => topic.id === topicId)
+        || { id: topicId, name: topicId };
+      try {
+        const raw = localStorage.getItem(STATE_KEY);
+        if (!raw) {
+          const topics = FALLBACK_TOPICS.some(topic => topic.id === topicId)
+            ? FALLBACK_TOPICS.slice()
+            : FALLBACK_TOPICS.concat([known]);
+          localStorage.setItem(STATE_KEY, JSON.stringify(sampleWorkspace(topics)));
+          return;
+        }
+        const state = JSON.parse(raw);
+        if (!state || typeof state !== 'object') return;
+        if (!Array.isArray(state.topics)) state.topics = [];
+        if (state.topics.some(topic => topic && topic.id === topicId)) return;
+        state.topics.push(known);
+        localStorage.setItem(STATE_KEY, JSON.stringify(state));
+      } catch {}
     }
     function topicName(id) {
       const topic = loadTopics().find(t => t.id === id);
       return topic ? topic.name : '未對應專案';
+    }
+    function ensureProjectOption(select, topicId) {
+      if (!select || !topicId) return;
+      if (Array.from(select.options).some(opt => opt.value === topicId)) return;
+      select.insertAdjacentHTML('beforeend', `<option value="${esc(topicId)}" data-sf-user>${esc(topicName(topicId))}</option>`);
     }
     function notes() {
       return loadItems().filter(item => item && item.itemType === 'note' && item.status !== 'archived');
@@ -14799,6 +15006,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       const keepFilter = filter.value;
       project.innerHTML = options;
       filter.innerHTML = `<option value="">全部專案</option><option value="__none__">未對應專案</option>` + topics.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
+      ensureProjectOption(project, keep);
       project.value = keep;
       filter.value = keepFilter || ui.project;
     }
@@ -14906,7 +15114,9 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       refreshNoteMarkdown();
       document.getElementById('note-tags').value = (note.tags || []).join(', ');
       document.getElementById('note-type').value = noteTypeOf(note);
-      document.getElementById('note-project').value = note.topicId || '';
+      const projectEl = document.getElementById('note-project');
+      ensureProjectOption(projectEl, note.topicId || '');
+      projectEl.value = note.topicId || '';
       renderTagPreview();
       renderList();
       rememberEditorBaseline();
@@ -14959,6 +15169,8 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         toast('儲存空間不足，筆記沒有寫入。請縮小圖片或刪除部分資料後再存。', 'error');
         return;
       }
+      rememberLinkedProject(payload.topicId);
+      fillProjectSelects();
       openNote(ui.activeId);
       toast('已保存筆記', 'success');
     }
