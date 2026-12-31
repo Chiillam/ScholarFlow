@@ -13239,29 +13239,34 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
     }
 
     function requestSaveBeforeLeave(kind) {
-      if (leaveSaveWaiter) return leaveSaveWaiter.promise;
-      leaveSaveWaiter = {};
+      // A later leave must not inherit an earlier save waiter. Callers queue
+      // overlapping confirms, so this only shares a waiter if that queue is bypassed.
+      if (leaveSaveWaiter) return Promise.resolve(false);
+      leaveSaveWaiter = { kind: leaveKind(kind) };
       leaveSaveWaiter.promise = new Promise(resolve => {
         leaveSaveWaiter.resolve = resolve;
       });
-      const saveKind = leaveKind(kind);
+      const saveKind = leaveSaveWaiter.kind;
       openExcalSaveModal(canvasRecordId(saveKind), false, saveKind);
       return leaveSaveWaiter.promise;
     }
 
-    let leaveConfirmInFlight = null;
+    let leaveConfirmTail = Promise.resolve();
 
     async function confirmDiscardIfDirty(kind) {
-      if (leaveConfirmInFlight) return leaveConfirmInFlight;
-      leaveConfirmInFlight = (async () => {
+      // Overlapping leave requests must each run their own dirty check and
+      // dialog. Returning the in-flight promise ignored a later kind and let
+      // that later action navigate on the first canvas decision.
+      const run = leaveConfirmTail.then(async () => {
         if (!(await canvasNeedsLeaveConfirm(kind))) return true;
         const choice = await promptUnsavedLeave();
         if (choice === 'cancel') return false;
         if (choice === 'discard') return true;
         if (choice !== 'save') return false;
         return await requestSaveBeforeLeave(kind);
-      })().finally(() => { leaveConfirmInFlight = null; });
-      return leaveConfirmInFlight;
+      });
+      leaveConfirmTail = run.then(() => {}, () => {});
+      return run;
     }
 
     function applyOfflineRecord(rec) {
@@ -13396,13 +13401,21 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
     }
 
     function closeExcalSaveModal(saved) {
-      document.getElementById('excal-save-modal')?.classList.add('hidden');
-      finishLeaveSave(!!saved);
+      const modal = document.getElementById('excal-save-modal');
+      const metadataOnly = modal?.dataset.metadataOnly === '1';
+      modal?.classList.add('hidden');
+      if (!leaveSaveWaiter) return;
+      // Approve the waiting leave only after the current drawing is written.
+      // A metadata-only history save reports success without that write.
+      finishLeaveSave(!!saved && !metadataOnly);
     }
 
     function openExcalSaveModal(recordId, metadataOnly, kindOverride) {
       const modal = document.getElementById('excal-save-modal');
       if (!modal) return;
+      // While leave Save is waiting, keep that drawing-save form. Switching it
+      // to a history metadata edit would let a later close approve the leave.
+      if (leaveSaveWaiter && metadataOnly) return;
       const rec = recordId ? (state.excalidrawRecords || []).find(r => r.id === recordId) : null;
       const kind = kindOverride ? leaveKind(kindOverride) : (rec ? recordKind(rec) : (ui.boardMode === 'offline' ? 'offline' : 'official'));
       modal.dataset.recordId = rec ? rec.id : '';
@@ -13436,14 +13449,25 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         const kind = modal?.dataset.kind || (ui.boardMode === 'offline' ? 'offline' : 'official');
         let scene = null;
         let board = null;
+        let savedPendingOfficial = false;
         if (!metadataOnly) {
           if (kind === 'offline') {
             const current = getBoard();
             board = cloneBoardSnapshot(current);
             board.name = name;
           } else {
-            scene = await currentExcalScene();
-            if (!scene) { toast('畫布尚未載入完成，請稍後再保存', 'error'); return false; }
+            // Leave confirmation treats a failed restore's pending scene as the
+            // unsaved official drawing. Persist that scene here, matching
+            // mode-switch auto-save, before the canvas can be replaced.
+            await settleOfficialCanvas();
+            const pending = pendingOfficialScene();
+            if (pending) {
+              scene = pending;
+              savedPendingOfficial = true;
+            } else {
+              scene = await currentExcalScene();
+              if (!scene) { toast('畫布尚未載入完成，請稍後再保存', 'error'); return false; }
+            }
           }
         }
         if (!Array.isArray(state.excalidrawRecords)) state.excalidrawRecords = [];
@@ -13484,7 +13508,15 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
             renderBoards();
           } else {
             const api = getExcalHost();
-            ui.excalSavedFingerprint = fingerprintLiveExcalScene(api, rec.scene);
+            ui.excalSavedFingerprint = savedPendingOfficial
+              ? sceneFingerprint(rec.scene || scene)
+              : fingerprintLiveExcalScene(api, rec.scene);
+            if (savedPendingOfficial) {
+              // The captured scene is now in history. Drop it so a later restore
+              // cannot put it back over the canvas this leave is about to replace.
+              pendingExcalRestore = null;
+              pendingExcalRestoreToken += 1;
+            }
           }
         }
         closeExcalSaveModal(true);
