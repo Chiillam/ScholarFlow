@@ -16,6 +16,8 @@
   const origText = new WeakMap();
   const origAttr = new WeakMap();
   const ATTRS = ['placeholder', 'title', 'aria-label', 'alt', 'aria-description'];
+  // Surfaces that render stored titles, names, tags, and record labels.
+  const USER_SURFACE = '[data-open-note], [data-pm-note], [data-open-excal], [data-filter-tag], [data-hist-tag], [data-rm-note-tag], [data-open-paper], [data-sel-node], [data-sel-proj], [data-tag], [data-keyword], [data-kn-view], [data-sf-user]';
 
   let lang = readLang();
   let applying = false;
@@ -247,7 +249,7 @@
     const mark = (node) => {
       if (node && node.setAttribute) node.setAttribute('data-sf-user', '');
     };
-    scope.querySelectorAll('[data-open-note] .font-semibold, [data-open-excal] .font-semibold').forEach(mark);
+    scope.querySelectorAll('[data-open-note] .font-semibold, [data-pm-note] .font-semibold, [data-open-excal] .font-semibold').forEach(mark);
     scope.querySelectorAll('[data-filter-tag], [data-rm-note-tag], [data-open-paper], [data-sel-node]').forEach(mark);
     scope.querySelectorAll('[data-sel-proj] span.truncate').forEach(mark);
     scope.querySelectorAll('#note-tag-preview span, #excal-history-tags button, #excal-history-list [data-filter-tag]').forEach(mark);
@@ -272,12 +274,9 @@
     });
     const markIfUserLabel = (el) => {
       if (!el || el.closest('#sf-lang-switch, #sf-switcher, #sf-sidebar, nav, [role="toolbar"]')) return;
-      if (el.closest('button, a, label') && !el.closest('[data-open-note], [data-open-excal], [data-filter-tag], [data-hist-tag], [data-open-paper], [data-sel-node], [data-sel-proj]')) return;
       const text = (el.textContent || '').trim();
       const bare = text.replace(/^#/, '');
-      const shortCatalog = bare.length <= 2 && !!lookup(bare);
-      const userSurface = el.closest('[data-open-note], [data-open-excal], [data-filter-tag], [data-hist-tag], [data-rm-note-tag], [data-open-paper], [data-sel-node], [data-sel-proj]');
-      if ((userStrings.has(text) || userStrings.has(bare)) && (!shortCatalog || userSurface)) mark(el);
+      if (keepStoredLabel(el, text, bare, userStrings)) mark(el);
     };
     scope.querySelectorAll('h1, h2, h3, h4, h5, p, span, div, li, td, strong').forEach((el) => {
       if (el.children.length > 3) return;
@@ -331,6 +330,20 @@
     return tag === 'BUTTON' || tag === 'A' || tag === 'LABEL' || tag === 'OPTION' || tag === 'TH' || tag === 'LEGEND';
   }
 
+  function isUserSurface(el) {
+    return !!(el && el.closest && el.closest(USER_SURFACE));
+  }
+
+  function keepStoredLabel(el, text, bare, userStrings) {
+    if (!el || !userStrings) return false;
+    if (!(userStrings.has(text) || userStrings.has(bare))) return false;
+    // Stored titles stay on every user surface, including short catalog matches.
+    if (isUserSurface(el)) return true;
+    // A matching chrome label, such as 寫作 or 無, can still translate.
+    if (isUiChrome(el) || el.closest('button, a, label')) return false;
+    return true;
+  }
+
   function applyTextNode(node) {
     const parent = node.parentElement;
     if (!parent || shouldSkipElement(parent) || parent.closest('[data-sf-user]')) return;
@@ -341,11 +354,8 @@
       const trimmed = String(current || '').trim();
       const bare = trimmed.replace(/^#/, '');
       const userStrings = collectUserStrings();
-      const userHit = userStrings.has(trimmed) || userStrings.has(bare);
-      const userSurface = parent.closest('[data-open-note], [data-open-excal], [data-filter-tag], [data-hist-tag], [data-rm-note-tag], [data-open-paper], [data-sel-node], [data-sel-proj], [data-sf-user]');
-      const shortCatalog = bare.length <= 2 && !!lookup(bare);
-      // A one- or two-character stored tag must not freeze the same UI label.
-      if (userHit && !(shortCatalog && !userSurface) && (!isUiChrome(parent) || userSurface)) {
+      // Short stored titles stay on user surfaces. Matching chrome labels still translate.
+      if (keepStoredLabel(parent, trimmed, bare, userStrings)) {
         return;
       }
       if (!origText.has(node)) origText.set(node, current);

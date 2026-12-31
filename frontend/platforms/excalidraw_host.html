@@ -48,6 +48,10 @@
     let languageSettling = false;
     let sceneEpoch = 0;
     let applyingRestore = false;
+    // API that last held the scene we intend to keep. A different API that
+    // comes up empty is a remount. The same API going empty is a user edit.
+    let confirmedApi = null;
+    let userGesture = false;
 
     function compactAppState(appState) {
       const src = appState || {};
@@ -90,6 +94,35 @@
       return scene;
     }
 
+    function confirmLiveScene(scene) {
+      confirmedApi = api;
+      return rememberScene(scene || readSceneFromApi());
+    }
+
+    function remountEmptiedCanvas() {
+      return !!(api && confirmedApi && api !== confirmedApi);
+    }
+
+    function userClearedCanvas() {
+      return !!(userGesture && api && api === confirmedApi);
+    }
+
+    function languageEmptiedCanvas(liveCount) {
+      return languageSettling && liveCount === 0 && visibleCount(lastGoodScene) > 0 && !userClearedCanvas();
+    }
+
+    function noteUserScene(elements) {
+      if (applyingRestore || !api) return;
+      const live = Array.isArray(elements) ? elements : [];
+      const liveCount = live.filter((el) => el && !el.isDeleted).length;
+      // Keep the pre-switch drawing when language remounts or rerenders empty.
+      // A clear on the API the user is editing updates lastGoodScene and sticks.
+      if (languageEmptiedCanvas(liveCount)) return;
+      try {
+        confirmLiveScene(readSceneFromApi());
+      } catch (err) {}
+    }
+
     function readScene() {
       if (!api) return lastGoodScene;
       try {
@@ -102,10 +135,11 @@
           appState: compactAppState(api.getAppState()),
           files: referencedFiles(elements, api.getFiles ? api.getFiles() : {})
         };
-        if (languageSettling && visibleCount(scene) === 0 && visibleCount(lastGoodScene) > 0) {
+        // Hide only a language remount that has not been restored yet. A user clear sticks.
+        if (languageEmptiedCanvas(visibleCount(scene))) {
           return lastGoodScene;
         }
-        return rememberScene(scene);
+        return confirmLiveScene(scene);
       } catch (err) {
         return lastGoodScene;
       }
@@ -143,7 +177,7 @@
       // scene to keep. Language restore must not look like that load.
       if (!applyingRestore) {
         sceneEpoch += 1;
-        rememberScene({
+        confirmLiveScene({
           type: "excalidraw",
           version: 2,
           source: "ScholarFlow",
@@ -151,6 +185,8 @@
           appState,
           files: referencedFiles(elements, data.files || {})
         });
+      } else {
+        confirmedApi = api;
       }
       return true;
     }
@@ -193,15 +229,21 @@
       root.render(React.createElement(Excalidraw, {
         theme,
         langCode: renderedLang,
+        onChange: (elements) => {
+          noteUserScene(elements);
+        },
         excalidrawAPI: (next) => {
+          if (next !== api) apiSerial += 1;
           api = next;
-          apiSerial += 1;
           if (boot) boot.remove();
           // A remount can attach an empty API after the first settle read.
           if (languageSettling && visibleCount(lastGoodScene) > 0) {
             let liveCount = 0;
             try { liveCount = visibleCount({ elements: next.getSceneElements() }); } catch (err) { liveCount = 0; }
-            if (liveCount === 0) restoreLanguageScene(lastGoodScene);
+            if (liveCount === 0 && !userClearedCanvas()) restoreLanguageScene(lastGoodScene);
+            else confirmLiveScene();
+          } else if (next && !confirmedApi) {
+            confirmedApi = next;
           }
         }
       }));
@@ -224,6 +266,8 @@
       if (nextLang === renderedLang) return;
       const captured = readScene() || lastGoodScene;
       if (captured) lastGoodScene = captured;
+      if (api) confirmedApi = api;
+      userGesture = false;
       const serialBefore = apiSerial;
       const epochBefore = sceneEpoch;
       const gen = ++langRenderGen;
@@ -260,11 +304,12 @@
           const keep = lastGoodScene || captured;
           const keepCount = visibleCount(keep);
           const liveCount = visibleCount(live);
-          // Restore only an emptied remount. A smaller record still has its own elements.
-          if (keepCount > 0 && liveCount === 0 && keep) {
+          // Restore only a language remount that emptied the canvas. A user clear
+          // or other edit updates lastGoodScene and must stay.
+          if (keepCount > 0 && liveCount === 0 && keep && !userClearedCanvas()) {
             restoreLanguageScene(keep);
-          } else if (live && liveCount > 0) {
-            try { rememberScene(readSceneFromApi()); } catch (err) {}
+          } else if (live) {
+            try { confirmLiveScene(readSceneFromApi()); } catch (err) {}
           }
           if (tries < 18) {
             setTimeout(() => settle(tries + 1), 40);
@@ -277,6 +322,12 @@
       };
       setTimeout(() => settle(0), 40);
     }
+
+    function markUserGesture() {
+      if (languageSettling) userGesture = true;
+    }
+    window.addEventListener("pointerdown", markUserGesture, true);
+    window.addEventListener("keydown", markUserGesture, true);
 
     window.addEventListener("sf-lang-change", rerenderForLanguage);
     window.addEventListener("storage", function (event) {
