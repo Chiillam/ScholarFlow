@@ -41,6 +41,11 @@
     let theme = "light";
     let React = null;
     let Excalidraw = null;
+    let renderedLang = null;
+    let langRenderGen = 0;
+    let lastGoodScene = null;
+    let apiSerial = 0;
+    let languageSettling = false;
 
     function compactAppState(appState) {
       const src = appState || {};
@@ -60,8 +65,8 @@
       return out;
     }
 
-    function readScene() {
-      if (!api) return null;
+    function readSceneFromApi() {
+      if (!api) return lastGoodScene;
       const elements = api.getSceneElements();
       return {
         type: "excalidraw",
@@ -71,6 +76,37 @@
         appState: compactAppState(api.getAppState()),
         files: referencedFiles(elements, api.getFiles ? api.getFiles() : {})
       };
+    }
+
+    function visibleCount(scene) {
+      const elements = scene && Array.isArray(scene.elements) ? scene.elements : [];
+      return elements.filter((el) => el && !el.isDeleted).length;
+    }
+
+    function rememberScene(scene) {
+      if (scene) lastGoodScene = scene;
+      return scene;
+    }
+
+    function readScene() {
+      if (!api) return lastGoodScene;
+      try {
+        const elements = api.getSceneElements();
+        const scene = {
+          type: "excalidraw",
+          version: 2,
+          source: "ScholarFlow",
+          elements,
+          appState: compactAppState(api.getAppState()),
+          files: referencedFiles(elements, api.getFiles ? api.getFiles() : {})
+        };
+        if (languageSettling && visibleCount(scene) === 0 && visibleCount(lastGoodScene) > 0) {
+          return lastGoodScene;
+        }
+        return rememberScene(scene);
+      } catch (err) {
+        return lastGoodScene;
+      }
     }
 
     let fitGeneration = 0;
@@ -138,26 +174,61 @@
 
     function renderEditor() {
       if (!root || !React || !Excalidraw) return;
+      renderedLang = currentLangCode();
       root.render(React.createElement(Excalidraw, {
         theme,
-        langCode: currentLangCode(),
+        langCode: renderedLang,
         excalidrawAPI: (next) => {
           api = next;
+          apiSerial += 1;
           if (boot) boot.remove();
         }
       }));
     }
 
     function rerenderForLanguage() {
-      const scene = readScene();
+      const nextLang = currentLangCode();
+      // sf-lang-change and the iframe storage event can both fire for one switch.
+      if (nextLang === renderedLang) return;
+      const captured = readScene() || lastGoodScene;
+      if (captured) lastGoodScene = captured;
+      const serialBefore = apiSerial;
+      const gen = ++langRenderGen;
+      languageSettling = true;
       renderEditor();
-      if (scene) {
-        const restore = () => {
-          if (api) applyScene(scene);
-          else setTimeout(restore, 40);
-        };
-        setTimeout(restore, 40);
-      }
+      const settle = (attempt) => {
+        if (gen !== langRenderGen) return;
+        const tries = attempt || 0;
+        const apiReplaced = api && apiSerial !== serialBefore;
+        // React may keep the same API when only langCode changes. Wait briefly
+        // for a replacement, then judge the live scene either way.
+        if ((!api || !apiReplaced) && tries < 8) {
+          setTimeout(() => settle(tries + 1), 40);
+          return;
+        }
+        if (!api) {
+          if (tries < 40) setTimeout(() => settle(tries + 1), 40);
+          else languageSettling = false;
+          return;
+        }
+        let live = null;
+        try {
+          live = { elements: api.getSceneElements() };
+        } catch (err) {
+          live = null;
+        }
+        const capturedCount = visibleCount(captured);
+        const liveCount = visibleCount(live);
+        // Keep the live drawing. Restore only when the remount dropped it.
+        if (capturedCount > 0 && liveCount < capturedCount && captured) {
+          applyScene(captured);
+          rememberScene(captured);
+        } else if (live) {
+          try { rememberScene(readSceneFromApi()); } catch (err) {}
+        }
+        languageSettling = false;
+      };
+      setTimeout(() => settle(0), 40);
     }
 
     window.addEventListener("sf-lang-change", rerenderForLanguage);
@@ -166,7 +237,7 @@
     });
 
     window.__sfExcal = {
-      get ready() { return !!api; },
+      get ready() { return !!api || !!lastGoodScene; },
       getScene: readScene,
       loadScene: applyScene,
       setTheme(next) {
