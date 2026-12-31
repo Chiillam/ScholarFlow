@@ -1047,6 +1047,8 @@
     const STYLE_PANEL_MIN_H = 156;
     const STYLE_PANEL_PAD = 8;
     let stylePanelReady = false;
+    let stylePanelClaimed = false;
+    let stylePanelPreferred = null;
 
     function stylePanelWrapSize() {
       return wrap.getBoundingClientRect();
@@ -1058,10 +1060,31 @@
       return { x: pr.left - wr.left, y: pr.top - wr.top, w: pr.width, h: pr.height };
     }
 
-    function applyStylePanelBox(box, persist) {
-      if (!stylePanel) return;
+    function rememberStylePanelPreferred(box) {
+      stylePanelPreferred = {
+        x: box.x,
+        y: box.y,
+        w: box.w,
+        h: box.h == null ? null : box.h
+      };
+    }
+
+    function persistStylePanelPreferred() {
+      if (!stylePanelPreferred) return;
+      try {
+        localStorage.setItem(STYLE_PANEL_KEY, JSON.stringify({
+          x: Math.round(stylePanelPreferred.x),
+          y: Math.round(stylePanelPreferred.y),
+          w: Math.round(stylePanelPreferred.w),
+          h: stylePanelPreferred.h == null ? null : Math.round(stylePanelPreferred.h)
+        }));
+      } catch {}
+    }
+
+    function applyStylePanelBox(box, persist, remember) {
+      if (!stylePanel) return null;
       const wr = stylePanelWrapSize();
-      if (wr.width < 40 || wr.height < 40) return;
+      if (wr.width < 40 || wr.height < 40) return null;
       const maxW = Math.max(STYLE_PANEL_MIN_W, wr.width - STYLE_PANEL_PAD * 2);
       const maxH = Math.max(STYLE_PANEL_MIN_H, wr.height - STYLE_PANEL_PAD * 2);
       const w = Math.min(maxW, Math.max(STYLE_PANEL_MIN_W, box.w));
@@ -1075,22 +1098,20 @@
       stylePanel.style.width = Math.round(w) + 'px';
       if (sizedH == null) stylePanel.style.height = '';
       else stylePanel.style.height = Math.round(sizedH) + 'px';
-      if (persist) {
-        try {
-          localStorage.setItem(STYLE_PANEL_KEY, JSON.stringify({
-            x: Math.round(x),
-            y: Math.round(y),
-            w: Math.round(w),
-            h: sizedH == null ? null : Math.round(sizedH)
-          }));
-        } catch {}
-      }
+      const shown = { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: sizedH == null ? null : Math.round(sizedH) };
+      if (remember) rememberStylePanelPreferred(shown);
+      if (persist) persistStylePanelPreferred();
+      return shown;
     }
 
     function clampStylePanel() {
       if (!stylePanel) return;
       const wr = stylePanelWrapSize();
       if (wr.width < 40 || wr.height < 40) return;
+      if (stylePanelPreferred) {
+        applyStylePanelBox(stylePanelPreferred, false, false);
+        return;
+      }
       const moved = !!(stylePanel.style.left || stylePanel.style.top || stylePanel.style.width || stylePanel.style.height);
       const box = stylePanelBox();
       const overflow = box.x < STYLE_PANEL_PAD || box.y < STYLE_PANEL_PAD
@@ -1102,22 +1123,28 @@
         y: box.y,
         w: box.w,
         h: stylePanel.style.height ? box.h : null
-      }, false);
+      }, false, false);
     }
 
     function restoreStylePanel() {
       if (!stylePanel) return;
       const wr = stylePanelWrapSize();
       if (wr.width < 40 || wr.height < 40) return;
+      if (stylePanelClaimed) {
+        clampStylePanel();
+        stylePanelReady = true;
+        return;
+      }
       let saved = null;
       try { saved = JSON.parse(localStorage.getItem(STYLE_PANEL_KEY) || 'null'); } catch {}
       if (saved && typeof saved.x === 'number' && typeof saved.y === 'number') {
-        applyStylePanelBox({
+        rememberStylePanelPreferred({
           x: saved.x,
           y: saved.y,
           w: Number(saved.w) || stylePanelBox().w,
           h: saved.h == null ? null : Number(saved.h)
-        }, false);
+        });
+        applyStylePanelBox(stylePanelPreferred, false, false);
       } else {
         clampStylePanel();
       }
@@ -1136,10 +1163,13 @@
         if (e.button != null && e.button !== 0) return;
         e.preventDefault();
         e.stopPropagation();
+        stylePanelClaimed = true;
+        stylePanelReady = true;
         const handle = e.currentTarget;
         const startBox = stylePanelBox();
         const origin = { x: e.clientX, y: e.clientY };
         const hadHeight = !!stylePanel.style.height;
+        const lockHeight = hadHeight || (mode === 'resize' && String(dir || '').indexOf('s') !== -1);
         handle.setPointerCapture(e.pointerId);
         stylePanel.classList.add('sf-style-panel-active');
         const onMove = ev => {
@@ -1151,7 +1181,7 @@
               y: startBox.y + dy,
               w: startBox.w,
               h: hadHeight ? startBox.h : null
-            }, false);
+            }, false, true);
             return;
           }
           let x = startBox.x;
@@ -1160,7 +1190,7 @@
           let h = startBox.h;
           if (dir.indexOf('e') !== -1) w = startBox.w + dx;
           if (dir.indexOf('s') !== -1) h = startBox.h + dy;
-          applyStylePanelBox({ x, y, w, h }, false);
+          applyStylePanelBox({ x, y, w, h: lockHeight ? h : null }, false, true);
         };
         const onUp = ev => {
           try { handle.releasePointerCapture(ev.pointerId); } catch {}
@@ -1173,8 +1203,8 @@
             x: box.x,
             y: box.y,
             w: box.w,
-            h: (mode === 'resize' || hadHeight) ? box.h : null
-          }, true);
+            h: lockHeight ? box.h : null
+          }, true, true);
         };
         handle.addEventListener('pointermove', onMove);
         handle.addEventListener('pointerup', onUp);
@@ -3482,6 +3512,7 @@
     renderBoards();
     bindStylePanelGestures();
     setBoardMode(window.__SF_DIRECT_MOUNT__ ? 'offline' : 'official', true);
+    ensureStylePanelLayout();
     if (ui.offlineSavedFingerprint == null) restoreOfflineBaseline();
   })();
   </script>
