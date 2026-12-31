@@ -537,7 +537,13 @@
     const value = next === EN ? EN : ZH;
     const unchanged = lang === value && readLang() === value;
     lang = value;
-    try { localStorage.setItem(STORAGE_KEY, value); } catch (_) {}
+    try {
+      localStorage.setItem(STORAGE_KEY, value);
+      if (window.__SF_MEM__) window.__SF_MEM__[STORAGE_KEY] = value;
+    } catch (_) {}
+    if (window.SFBackend && typeof window.SFBackend.syncKey === 'function') {
+      window.SFBackend.syncKey(STORAGE_KEY, value);
+    }
     applyDocument(document);
     if (unchanged) return;
     try {

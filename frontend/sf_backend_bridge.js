@@ -30,6 +30,9 @@
   let lastAppliedTs = {};
   let lastLocalWrite = {};
   let pollTimer = null;
+  let pollRunning = false;
+  let applyingRemote = false;
+  const inflightKeys = new Set();
   const WATCH_KEYS = [
     'scholarflow_state_v2',
     'scholarflow_unified_items_v1',
@@ -116,6 +119,7 @@
     if (syncingKeys.has(key)) clearTimeout(syncingKeys.get(key));
     const timer = setTimeout(async () => {
       syncingKeys.delete(key);
+      inflightKeys.add(key);
       try {
         let parsed = rawValue;
         try {
@@ -128,6 +132,9 @@
           timeoutMs: 10000,
         });
       } catch (_) {}
+      finally {
+        inflightKeys.delete(key);
+      }
     }, 400);
     syncingKeys.set(key, timer);
   }
@@ -192,9 +199,13 @@
         if (store[k] && store[k].updated_at) lastAppliedTs[k] = store[k].updated_at;
         if (prev !== str) {
           if (window.__SF_MEM__) window.__SF_MEM__[k] = str;
+          applyingRemote = true;
           try {
             localStorage.setItem(k, str);
           } catch (_) {}
+          finally {
+            applyingRemote = false;
+          }
           changed = true;
           changedKeys.push(k);
         }
@@ -793,11 +804,18 @@
     }
   }
 
-  function applyRemoteStore(store) {
+  function keyWritePending(key, startedAt) {
+    if (syncingKeys.has(key) || inflightKeys.has(key)) return true;
+    const wroteAt = Number(lastLocalWrite[key] || 0);
+    if (wroteAt && startedAt && wroteAt >= startedAt) return true;
+    if (Date.now() - wroteAt < 1200) return true;
+    return false;
+  }
+
+  function applyRemoteStore(store, startedAt) {
     const changedKeys = [];
     WATCH_KEYS.forEach((k) => {
-      if (syncingKeys.has(k)) return;
-      if (Date.now() - Number(lastLocalWrite[k] || 0) < 1200) return;
+      if (keyWritePending(k, startedAt)) return;
       const row = store[k];
       if (!row) return;
       const val = row.value;
@@ -809,9 +827,13 @@
       if (row.updated_at) lastAppliedTs[k] = row.updated_at;
       if (prev === str) return;
       if (window.__SF_MEM__) window.__SF_MEM__[k] = str;
+      applyingRemote = true;
       try {
         localStorage.setItem(k, str);
       } catch (_) {}
+      finally {
+        applyingRemote = false;
+      }
       changedKeys.push(k);
     });
     if (changedKeys.length) {
@@ -820,14 +842,33 @@
   }
 
   async function pollRemoteChanges() {
-    if (!connected) return;
+    if (!connected || pollRunning) return;
+    pollRunning = true;
+    const startedAt = Date.now();
     try {
       // Compare stored values. A browser clock that ran ahead can leave an
       // older server timestamp on a newer editor write, so timestamps alone
       // cannot decide whether the open hub should pull.
       const res = await apiJson('/api/store', { timeoutMs: 8000 });
-      applyRemoteStore(res.store || {});
+      applyRemoteStore(res.store || {}, startedAt);
     } catch (_) {}
+    finally {
+      pollRunning = false;
+    }
+  }
+
+  function watchLocalWrites() {
+    if (window.__sfStoreWriteHook) return;
+    window.__sfStoreWriteHook = true;
+    const proto = Object.getPrototypeOf(localStorage);
+    const nativeSetItem = proto.setItem;
+    proto.setItem = function (key, value) {
+      nativeSetItem.call(this, key, value);
+      if (this !== localStorage || applyingRemote) return;
+      const name = String(key || '');
+      if (!name.startsWith('scholarflow_') || name === BACKEND_URL_KEY) return;
+      syncKey(name, String(value));
+    };
   }
 
   function startRemotePoll() {
@@ -851,6 +892,7 @@
     apiUrl,
     checkHealth,
     syncKey,
+    watchLocalWrites,
     pushAllLocalToSqlite,
     hydrateFromSqlite,
     openControlCenter,
@@ -928,6 +970,7 @@
   };
 
   function boot() {
+    watchLocalWrites();
     injectHeaderPill();
     checkHealth(true);
   }
