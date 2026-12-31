@@ -219,15 +219,29 @@
         return false;
       }
     }
+    const FALLBACK_TOPICS = [
+      { id: 'top_slr', name: '系統性文獻回顧自動化' },
+      { id: 'top_kg', name: '學術知識圖譜與關聯分析' },
+      { id: 'top_write', name: 'AI 輔助學術寫作與潤飾' }
+    ];
     function loadTopics() {
       try {
-        const state = JSON.parse(localStorage.getItem(STATE_KEY) || '{}');
-        return Array.isArray(state.topics) ? state.topics : [];
+        const raw = localStorage.getItem(STATE_KEY);
+        if (raw) {
+          const state = JSON.parse(raw);
+          return Array.isArray(state.topics) ? state.topics : [];
+        }
       } catch { return []; }
+      return FALLBACK_TOPICS;
     }
     function topicName(id) {
       const topic = loadTopics().find(t => t.id === id);
       return topic ? topic.name : '未對應專案';
+    }
+    function ensureProjectOption(select, topicId) {
+      if (!select || !topicId) return;
+      if (Array.from(select.options).some(opt => opt.value === topicId)) return;
+      select.insertAdjacentHTML('beforeend', `<option value="${esc(topicId)}" data-sf-user>${esc(topicName(topicId))}</option>`);
     }
     function notes() {
       return loadItems().filter(item => item && item.itemType === 'note' && item.status !== 'archived');
@@ -241,6 +255,7 @@
       const keepFilter = filter.value;
       project.innerHTML = options;
       filter.innerHTML = `<option value="">全部專案</option><option value="__none__">未對應專案</option>` + topics.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
+      ensureProjectOption(project, keep);
       project.value = keep;
       filter.value = keepFilter || ui.project;
     }
@@ -349,9 +364,7 @@
       document.getElementById('note-tags').value = (note.tags || []).join(', ');
       document.getElementById('note-type').value = noteTypeOf(note);
       const projectEl = document.getElementById('note-project');
-      if (note.topicId && !Array.from(projectEl.options).some(opt => opt.value === note.topicId)) {
-        projectEl.insertAdjacentHTML('beforeend', `<option value="${esc(note.topicId)}" data-sf-user>${esc(topicName(note.topicId))}</option>`);
-      }
+      ensureProjectOption(projectEl, note.topicId || '');
       projectEl.value = note.topicId || '';
       renderTagPreview();
       renderList();

@@ -434,9 +434,6 @@
         return false;
       }
     }
-    try {
-      if (!localStorage.getItem(STORAGE_KEY)) persist();
-    } catch (e) {}
 
     const NOTES_KEY = 'scholarflow_unified_items_v1';
     const NOTE_TYPES = ['研究筆記', '會議紀錄', '文獻摘錄', '方法備忘', '靈感'];
