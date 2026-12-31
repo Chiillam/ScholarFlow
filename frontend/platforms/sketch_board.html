@@ -282,6 +282,18 @@
   </div>
   </div>
 
+  <div id="excal-leave-modal" class="hidden fixed inset-0 z-[65] flex items-center justify-center p-4 bg-black/40" role="dialog" aria-modal="true" aria-labelledby="excal-leave-title" aria-describedby="excal-leave-message">
+    <div class="w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--card)] shadow-xl p-4 space-y-3 text-xs">
+      <div class="font-bold text-sm" id="excal-leave-title">畫布尚未保存</div>
+      <p id="excal-leave-message" class="text-[var(--muted-foreground)] leading-relaxed">目前畫布尚未保存，仍要離開這張畫布嗎？</p>
+      <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
+        <button id="excal-leave-cancel" type="button" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">取消</button>
+        <button id="excal-leave-discard" type="button" class="px-3 py-1.5 rounded-lg border border-[var(--destructive)]/40 text-[var(--destructive)] hover:bg-[var(--content)]">不保存離開</button>
+        <button id="excal-leave-save" type="button" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">保存</button>
+      </div>
+    </div>
+  </div>
+
   <div id="excal-save-modal" class="hidden fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/40">
     <div class="w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--card)] shadow-xl p-4 space-y-3 text-xs">
       <div class="flex items-center justify-between gap-2">
@@ -2019,7 +2031,7 @@
     document.getElementById('inp-import-excal').addEventListener('change', e => {
       const f = e.target.files[0]; if (!f) return;
       const r = new FileReader();
-      r.onload = () => {
+      r.onload = async () => {
         try {
           const parsed = JSON.parse(String(r.result));
           const rawEls = Array.isArray(parsed.elements) ? parsed.elements.filter(x => !x.isDeleted) : [];
@@ -2047,8 +2059,9 @@
             saveState(); renderBoards(); drawAll(); renderExcalHistory();
             toast(`已匯入 ${imported.length} 個 Excalidraw 物件`, 'success');
           };
-          if (offlineLooksDirty()) {
-            if (!window.confirm('目前畫布尚未保存，仍要離開這張畫布嗎？')) return;
+          if (!(await confirmDiscardIfDirty('offline'))) {
+            e.target.value = '';
+            return;
           }
           applyImport();
         } catch { toast('無法解析 .excalidraw 檔案', 'error'); }
@@ -2610,35 +2623,90 @@
       return sceneFingerprint(scene) !== ui.excalSavedFingerprint;
     }
 
-    async function confirmDiscardIfDirty(kind) {
+    function leaveKind(kind) {
+      return kind ? (kind === 'offline' ? 'offline' : 'official') : (ui.boardMode === 'offline' ? 'offline' : 'official');
+    }
+
+    async function canvasNeedsLeaveConfirm(kind) {
       // Opening a record replaces that record's canvas, even when the page
       // reloaded into the other mode. Check the drawing that will be replaced.
-      const checkOffline = kind ? kind === 'offline' : ui.boardMode === 'offline';
-      if (checkOffline) {
-        if (!offlineLooksDirty()) return true;
-        return window.confirm('目前畫布尚未保存，仍要離開這張畫布嗎？');
-      }
+      const checkOffline = leaveKind(kind) === 'offline';
+      if (checkOffline) return offlineLooksDirty();
       // Hub offline mode does not load the Excalidraw host. Waiting for it here
       // stalls opening an official record for up to a minute. If the host was
       // never started, there is no live official drawing to discard.
       await settleOfficialCanvas();
       const pending = pendingOfficialScene();
-      if (pending) {
-        if (!canvasLooksDirty(pending)) return true;
-        return window.confirm('目前畫布尚未保存，仍要離開這張畫布嗎？');
-      }
+      if (pending) return canvasLooksDirty(pending);
       const frame = document.getElementById('excalidraw-frame');
-      if (!readExcalHostApi() && (!frame || !frame.getAttribute('src'))) return true;
+      if (!readExcalHostApi() && (!frame || !frame.getAttribute('src'))) return false;
       // A failed load can leave the frame marked busy if the iframe never
       // finishes. There is no live official drawing to protect in that case.
-      if (ui.excalHostLoadFailed && !pendingOfficialScene() && !readExcalHostApi()) return true;
+      if (ui.excalHostLoadFailed && !pendingOfficialScene() && !readExcalHostApi()) return false;
       const scene = await currentExcalScene();
       if (!scene) {
-        if (ui.excalHostLoadFailed && !pendingOfficialScene() && !readExcalHostApi()) return true;
-        return window.confirm('目前畫布尚未保存，仍要離開這張畫布嗎？');
+        if (ui.excalHostLoadFailed && !pendingOfficialScene() && !readExcalHostApi()) return false;
+        return true;
       }
-      if (!canvasLooksDirty(scene)) return true;
-      return window.confirm('目前畫布尚未保存，仍要離開這張畫布嗎？');
+      return canvasLooksDirty(scene);
+    }
+
+    let unsavedLeaveWaiter = null;
+
+    function finishUnsavedLeaveChoice(choice) {
+      const modal = document.getElementById('excal-leave-modal');
+      modal?.classList.add('hidden');
+      if (!unsavedLeaveWaiter) return;
+      const waiter = unsavedLeaveWaiter;
+      unsavedLeaveWaiter = null;
+      waiter.resolve(choice);
+    }
+
+    function promptUnsavedLeave() {
+      if (unsavedLeaveWaiter) return unsavedLeaveWaiter.promise;
+      const modal = document.getElementById('excal-leave-modal');
+      unsavedLeaveWaiter = {};
+      unsavedLeaveWaiter.promise = new Promise(resolve => {
+        unsavedLeaveWaiter.resolve = resolve;
+      });
+      modal?.classList.remove('hidden');
+      setTimeout(() => document.getElementById('excal-leave-save')?.focus(), 20);
+      return unsavedLeaveWaiter.promise;
+    }
+
+    let leaveSaveWaiter = null;
+
+    function finishLeaveSave(saved) {
+      if (!leaveSaveWaiter) return;
+      const waiter = leaveSaveWaiter;
+      leaveSaveWaiter = null;
+      waiter.resolve(!!saved);
+    }
+
+    function requestSaveBeforeLeave(kind) {
+      if (leaveSaveWaiter) return leaveSaveWaiter.promise;
+      leaveSaveWaiter = {};
+      leaveSaveWaiter.promise = new Promise(resolve => {
+        leaveSaveWaiter.resolve = resolve;
+      });
+      const saveKind = leaveKind(kind);
+      openExcalSaveModal(canvasRecordId(saveKind), false, saveKind);
+      return leaveSaveWaiter.promise;
+    }
+
+    let leaveConfirmInFlight = null;
+
+    async function confirmDiscardIfDirty(kind) {
+      if (leaveConfirmInFlight) return leaveConfirmInFlight;
+      leaveConfirmInFlight = (async () => {
+        if (!(await canvasNeedsLeaveConfirm(kind))) return true;
+        const choice = await promptUnsavedLeave();
+        if (choice === 'cancel') return false;
+        if (choice === 'discard') return true;
+        if (choice !== 'save') return false;
+        return await requestSaveBeforeLeave(kind);
+      })().finally(() => { leaveConfirmInFlight = null; });
+      return leaveConfirmInFlight;
     }
 
     function applyOfflineRecord(rec) {
@@ -2772,19 +2840,21 @@
       return true;
     }
 
-    function closeExcalSaveModal() {
+    function closeExcalSaveModal(saved) {
       document.getElementById('excal-save-modal')?.classList.add('hidden');
+      finishLeaveSave(!!saved);
     }
 
-    function openExcalSaveModal(recordId, metadataOnly) {
+    function openExcalSaveModal(recordId, metadataOnly, kindOverride) {
       const modal = document.getElementById('excal-save-modal');
       if (!modal) return;
       const rec = recordId ? (state.excalidrawRecords || []).find(r => r.id === recordId) : null;
+      const kind = kindOverride ? leaveKind(kindOverride) : (rec ? recordKind(rec) : (ui.boardMode === 'offline' ? 'offline' : 'official'));
       modal.dataset.recordId = rec ? rec.id : '';
       modal.dataset.metadataOnly = metadataOnly ? '1' : '';
-      modal.dataset.kind = rec ? recordKind(rec) : (ui.boardMode === 'offline' ? 'offline' : 'official');
+      modal.dataset.kind = kind;
       document.getElementById('excal-save-title').textContent = metadataOnly ? '編輯畫布資料' : (rec ? '更新這筆畫布紀錄' : '保存目前畫布');
-      const defaultName = rec ? (rec.name || '') : (ui.boardMode === 'offline' ? (getBoard().name || '') : '');
+      const defaultName = rec ? (rec.name || '') : (kind === 'offline' ? (getBoard().name || '') : '');
       document.getElementById('excal-save-name').value = defaultName;
       document.getElementById('excal-save-tags').value = rec ? (rec.tags || []).join(', ') : '';
       fillProjectSelect(document.getElementById('excal-save-project'), false);
@@ -2796,11 +2866,11 @@
     let excalSaveInFlight = false;
 
     async function commitExcalSave() {
-      if (excalSaveInFlight) return;
+      if (excalSaveInFlight) return false;
       const modal = document.getElementById('excal-save-modal');
       const confirmBtn = document.getElementById('excal-save-confirm');
       const name = (document.getElementById('excal-save-name')?.value || '').trim();
-      if (!name) { toast('請先填寫畫布名稱', 'error'); return; }
+      if (!name) { toast('請先填寫畫布名稱', 'error'); return false; }
       const tags = parseTags(document.getElementById('excal-save-tags')?.value || '');
       const topicId = document.getElementById('excal-save-project')?.value || '';
       const recordId = modal?.dataset.recordId || '';
@@ -2818,7 +2888,7 @@
             board.name = name;
           } else {
             scene = await currentExcalScene();
-            if (!scene) { toast('畫布尚未載入完成，請稍後再保存', 'error'); return; }
+            if (!scene) { toast('畫布尚未載入完成，請稍後再保存', 'error'); return false; }
           }
         }
         if (!Array.isArray(state.excalidrawRecords)) state.excalidrawRecords = [];
@@ -2844,7 +2914,7 @@
         if (!saveState()) {
           state.excalidrawRecords = previousRecords;
           toast('保存失敗，可能是瀏覽器儲存空間不足', 'error');
-          return;
+          return false;
         }
         if (!metadataOnly && recordKind(rec) === 'offline') {
           const current = getBoard();
@@ -2862,9 +2932,10 @@
             ui.excalSavedFingerprint = fingerprintLiveExcalScene(api, rec.scene);
           }
         }
-        closeExcalSaveModal();
+        closeExcalSaveModal(true);
         renderExcalHistory();
         toast(metadataOnly ? '已更新畫布資料' : '已保存畫布紀錄', 'success');
+        return true;
       } finally {
         excalSaveInFlight = false;
         if (confirmBtn) confirmBtn.disabled = false;
@@ -3026,11 +3097,25 @@
       ui.historyTagFilter = e.target.value || '';
       renderExcalHistory();
     });
-    document.getElementById('excal-save-close').addEventListener('click', closeExcalSaveModal);
-    document.getElementById('excal-save-cancel').addEventListener('click', closeExcalSaveModal);
+    document.getElementById('excal-leave-cancel').addEventListener('click', () => finishUnsavedLeaveChoice('cancel'));
+    document.getElementById('excal-leave-discard').addEventListener('click', () => finishUnsavedLeaveChoice('discard'));
+    document.getElementById('excal-leave-save').addEventListener('click', () => finishUnsavedLeaveChoice('save'));
+    document.getElementById('excal-leave-modal').addEventListener('click', e => {
+      if (e.target && e.target.id === 'excal-leave-modal') finishUnsavedLeaveChoice('cancel');
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Escape') return;
+      const leaveModal = document.getElementById('excal-leave-modal');
+      if (leaveModal && !leaveModal.classList.contains('hidden')) {
+        e.preventDefault();
+        finishUnsavedLeaveChoice('cancel');
+      }
+    });
+    document.getElementById('excal-save-close').addEventListener('click', () => closeExcalSaveModal(false));
+    document.getElementById('excal-save-cancel').addEventListener('click', () => closeExcalSaveModal(false));
     document.getElementById('excal-save-confirm').addEventListener('click', () => { commitExcalSave(); });
     document.getElementById('excal-save-modal').addEventListener('click', e => {
-      if (e.target && e.target.id === 'excal-save-modal') closeExcalSaveModal();
+      if (e.target && e.target.id === 'excal-save-modal') closeExcalSaveModal(false);
     });
     let pendingExcalRestore = null;
     let pendingExcalRestoreToken = 0;
