@@ -666,6 +666,10 @@ window.__SF_APPS__ = {
       if (content) content.value = '';
       const tags = document.getElementById('pm-note-tags');
       if (tags) tags.value = '';
+      const type = document.getElementById('pm-note-type');
+      if (type) type.value = '研究筆記';
+      const project = document.getElementById('pm-note-project');
+      if (project) project.value = form.getAttribute('data-topic-id') || '';
     }
     function resetPmNoteFilters() {
       ui.pmNoteQuery = '';
@@ -910,7 +914,8 @@ window.__SF_APPS__ = {
           return;
         }
         rememberLinkedProject(patch.topicId);
-        ui.pmNoteDraft = null;
+        if (!ui.pmNoteEditId) clearPmNoteEdit();
+        else ui.pmNoteDraft = null;
         render();
         toast('已保存筆記', 'success');
       });
