@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.9.7",
+  "schemaVersion": "1.9.8",
   "ecosystemName": "ScholarFlow 學術研究與寫作生態系",
   "sharedDataKey": "scholarflow_state_v2",
   "registryStorageKey": "scholarflow_platform_registry_v1",
@@ -82,6 +82,25 @@
       "metricKey": "boards"
     },
     {
+      "id": "notes_studio",
+      "name": "ScholarFlow 研究筆記台",
+      "subtitle": "管理全部筆記的標籤、對應專案與筆記類型",
+      "category": "資料與工具",
+      "status": "live",
+      "version": "v1.0",
+      "file": "notes_studio.html",
+      "stage": "plan_track",
+      "icon": "notes",
+      "colorVar": "--chart-4",
+      "description": "集中管理全部研究筆記。每則筆記可設定標籤、對應研究專案與筆記類型，並可用搜尋或篩選找出筆記。研究專案路線圖上的專案筆記讀寫同一份資料，兩邊的修改會互相出現。",
+      "features": [
+        "標籤、專案對應與筆記類型",
+        "搜尋與依專案、類型、標籤篩選",
+        "與研究專案路線圖共用同一份筆記"
+      ],
+      "metricKey": "notes"
+    },
+    {
       "id": "draft_architect",
       "name": "ScholarFlow 論文初稿架構台",
       "subtitle": "論文整體章節架構、8 大期刊格式範本、自訂範本庫與參考文獻健檢",
@@ -160,6 +179,11 @@
   ],
   "plannedSlots": [],
   "changelog": [
+    {
+      "date": "2026-12-30",
+      "version": "v2.20",
+      "summary": "新增研究筆記台，管理全部筆記的標籤、對應專案與筆記類型，並可搜尋或篩選。研究專案路線圖加入專案筆記，兩邊讀寫同一份筆記。"
+    },
     {
       "date": "2026-12-30",
       "version": "v2.19",

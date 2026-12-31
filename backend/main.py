@@ -560,6 +560,7 @@ PLATFORM_FILES = {
     "scholar_workbench.html",
     "pdf_reader.html",
     "sketch_board.html",
+    "notes_studio.html",
     "excalidraw_host.html",
     "draft_architect.html",
     "ai_writing_studio.html",
