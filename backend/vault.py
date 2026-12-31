@@ -333,12 +333,13 @@ def _extract_images(
     root: Path,
     written: Optional[Dict[str, str]] = None,
     keep: Optional[set] = None,
+    managed_before: Optional[set] = None,
 ) -> str:
     owner = safe_name(owner_id, fallback="note")
     folder = root / "attachments" / "images" / owner
     counter = {"n": 0}
 
-    def remember(dest: Path) -> None:
+    def remember(dest: Path, manage: bool = True) -> None:
         if not dest.is_file():
             return
         try:
@@ -347,7 +348,7 @@ def _extract_images(
             return
         if written is not None:
             written[rel] = _hash_bytes(dest.read_bytes())
-        if keep is not None:
+        if manage and keep is not None:
             keep.add(rel)
 
     def repl(match: re.Match[str]) -> str:
@@ -373,7 +374,8 @@ def _extract_images(
     def api_repl(match: re.Match[str]) -> str:
         rel = match.group(1)
         dest = _contained_path(root, rel) or (root / rel)
-        remember(dest)
+        # Linking a user image does not make the vault the owner of that file.
+        remember(dest, manage=bool(managed_before and rel in managed_before))
         return _rel_from(note_path, dest, root)
 
     return API_FILE_RE.sub(api_repl, text)
@@ -396,7 +398,8 @@ def _rewrite_links_for_app(body: str, file_path: Path, root: Path) -> str:
     return re.sub(r"(!?\[[^\]]*\]\()([^)]+)(\))", repl, body or "")
 
 
-def _remember_linked_images(root: Path, file_path: Path, text: str, imported_rels: set[str]) -> None:
+def _linked_image_rels(root: Path, file_path: Path, text: str) -> set[str]:
+    found: set[str] = set()
     for match in re.finditer(r"(!?\[[^\]]*\]\()([^)]+)(\))", text or ""):
         dest = match.group(2).strip()
         rel = ""
@@ -415,7 +418,21 @@ def _remember_linked_images(root: Path, file_path: Path, text: str, imported_rel
             continue
         path = _contained_path(root, rel)
         if path and path.is_file():
-            imported_rels.add(rel)
+            found.add(rel)
+    return found
+
+
+def _images_still_linked(root: Path, ignore: Optional[set] = None) -> set[str]:
+    linked: set[str] = set()
+    skipped = ignore or set()
+    for path in root.rglob("*.md"):
+        if not path.is_file() or CONFLICT_RE.search(path.name):
+            continue
+        rel = path.relative_to(root).as_posix()
+        if rel in skipped:
+            continue
+        linked.update(_linked_image_rels(root, path, _read_text(path)))
+    return linked
 
 
 def _retire_file(root: Path, rel: str, index: Dict[str, str], force_copy: bool = False) -> None:
@@ -604,6 +621,7 @@ def export_vault(root: Optional[Path] = None) -> Dict[str, Any]:
                     root,
                     written,
                     keep,
+                    managed_before,
                 )
                 meta = {
                     "id": item_id,
@@ -678,7 +696,7 @@ def export_vault(root: Optional[Path] = None) -> Dict[str, Any]:
                     cat_name = safe_name(cat.get("name") or card.get("categoryId") or "未分類")
                     rel = f"{folder}/knowledge/{cat_name}/{record_filename(str(card['id']), str(card.get('title') or card['id']))}"
                     card_path = root / rel
-                    summary = _extract_images(str(card.get("summary") or ""), str(card["id"]), card_path, root, written, keep)
+                    summary = _extract_images(str(card.get("summary") or ""), str(card["id"]), card_path, root, written, keep, managed_before)
                     extra = card.get("extraFields") if isinstance(card.get("extraFields"), list) else []
                     body_parts = [summary] if summary else []
                     if extra:
@@ -726,7 +744,7 @@ def export_vault(root: Optional[Path] = None) -> Dict[str, Any]:
                 if paper.get("aiOrganizedMarkdown"):
                     body_parts.extend(["## 精讀筆記", str(paper.get("aiOrganizedMarkdown")), ""])
                 paper_path = root / rel
-                body = _extract_images("\n".join(body_parts), str(paper.get("id")), paper_path, root, written, keep)
+                body = _extract_images("\n".join(body_parts), str(paper.get("id")), paper_path, root, written, keep, managed_before)
                 meta = {
                     "id": paper.get("id"),
                     "type": "paper",
@@ -911,6 +929,12 @@ def export_vault(root: Optional[Path] = None) -> Dict[str, Any]:
                         written[rel] = _hash_bytes(dest.read_bytes())
                         keep.add(rel)
 
+            # Ignore Markdown this export is about to remove, but keep an image another file still uses.
+            doomed_md = {rel for rel in managed_before if rel not in keep and rel.endswith(".md")}
+            for rel in _images_still_linked(root, doomed_md):
+                if rel in managed_before:
+                    keep.add(rel)
+
             # Remove only files this exporter previously managed and no longer keeps.
             for rel in managed_before:
                 if rel in keep or CONFLICT_RE.search(Path(rel).name) or rel.startswith(".scholarflow/"):
@@ -936,20 +960,23 @@ def _iter_md(root: Path, prefix: str) -> Iterable[Path]:
     return sorted(out)
 
 
-def _md_record_id(path: Path) -> str:
+def _md_record_id(root: Path, path: Path) -> str:
     meta, _ = parse_frontmatter(_read_text(path))
     if meta.get("id"):
         return str(meta.get("id"))
-    parts = path.stem.split("--")
-    if "07-calendar" in path.parts and len(parts) >= 3:
-        return parts[1]
-    return parts[0] if parts else path.stem
+    # A file without an id is its own record. A shared name segment is not an id.
+    return path.relative_to(root).as_posix()
+
+
+def _explicit_record_id(path: Path) -> str:
+    meta, _ = parse_frontmatter(_read_text(path))
+    return str(meta.get("id") or "")
 
 
 def _matching_record_files(root: Path, prefix: str, record_id: str) -> List[str]:
     matches = []
     for path in _iter_md(root, prefix):
-        if _md_record_id(path) == str(record_id):
+        if _md_record_id(root, path) == str(record_id):
             matches.append(path.relative_to(root).as_posix())
     return sorted(matches)
 
@@ -976,11 +1003,12 @@ def _export_record_rel(root: Path, prefix: str, record_id: str, canonical_rel: s
 def _retire_duplicate_records(root: Path, chosen_rel: str, prefix: str, record_id: str, index: Dict[str, str]) -> None:
     chosen = _contained_path(root, chosen_rel)
     kept = chosen.read_bytes() if chosen and chosen.is_file() else b""
-    for rel in _matching_record_files(root, prefix, record_id):
+    for path in _iter_md(root, prefix):
+        rel = path.relative_to(root).as_posix()
         if rel == chosen_rel:
             continue
-        path = _contained_path(root, rel)
-        if not path or not path.is_file():
+        # Only an explicit shared id is the same record. Do not delete a distinct file.
+        if _explicit_record_id(path) != str(record_id):
             continue
         try:
             differs = path.read_bytes() != kept
@@ -1025,7 +1053,7 @@ def import_vault(root: Optional[Path] = None, merge_previous: bool = True) -> Di
                 grouped: Dict[str, List[Path]] = {}
                 for path in _iter_md(root, folder):
                     meta, _body = parse_frontmatter(_read_text(path))
-                    item_id = str(meta.get("id") or _md_record_id(path))
+                    item_id = str(meta.get("id") or _md_record_id(root, path))
                     grouped.setdefault(item_id, []).append(path)
                 for item_id, paths in grouped.items():
                     if item_id in seen_ids:
@@ -1037,8 +1065,6 @@ def import_vault(root: Optional[Path] = None, merge_previous: bool = True) -> Di
                     imported_rels.add(chosen_rel)
                     title = str(meta.get("title") or path.stem)
                     content = _note_body_for_app(body.strip(), path, root)
-                    _remember_linked_images(root, path, body, imported_rels)
-                    _remember_linked_images(root, path, content, imported_rels)
                     item = {
                         "id": item_id,
                         "itemType": str(meta.get("type") or item_type),
@@ -1120,7 +1146,6 @@ def import_vault(root: Optional[Path] = None, merge_previous: bool = True) -> Di
                                 continue
                             imported_rels.add(card_path.relative_to(root).as_posix())
                             cmeta, cbody = parse_frontmatter(_read_text(card_path))
-                            _remember_linked_images(root, card_path, cbody, imported_rels)
                             cat_id = str(cmeta.get("categoryId") or "kc_ref")
                             cat_name = str(cmeta.get("category") or card_path.parent.name)
                             if cat_id not in seen_cats:
@@ -1175,7 +1200,7 @@ def import_vault(root: Optional[Path] = None, merge_previous: bool = True) -> Di
             paper_groups: Dict[str, List[Path]] = {}
             for path in _iter_md(root, "04-papers"):
                 meta, _body = parse_frontmatter(_read_text(path))
-                paper_id = str(meta.get("id") or _md_record_id(path))
+                paper_id = str(meta.get("id") or _md_record_id(root, path))
                 paper_groups.setdefault(paper_id, []).append(path)
             for paper_id, paths in paper_groups.items():
                 if paper_id in seen_papers:
@@ -1185,7 +1210,6 @@ def import_vault(root: Optional[Path] = None, merge_previous: bool = True) -> Di
                 path = root / chosen_rel
                 meta, body = parse_frontmatter(_read_text(path))
                 imported_rels.add(chosen_rel)
-                _remember_linked_images(root, path, body, imported_rels)
                 extract = {
                     "researchQuestion": "",
                     "methodology": "",
@@ -1244,7 +1268,7 @@ def import_vault(root: Optional[Path] = None, merge_previous: bool = True) -> Di
             para_groups: Dict[str, List[Path]] = {}
             for path in _iter_md(root, "05-writing/paragraphs"):
                 meta, _body = parse_frontmatter(_read_text(path))
-                para_id = str(meta.get("id") or _md_record_id(path))
+                para_id = str(meta.get("id") or _md_record_id(root, path))
                 para_groups.setdefault(para_id, []).append(path)
             for para_id, paths in para_groups.items():
                 if para_id in seen_paras:
@@ -1406,7 +1430,7 @@ def import_vault(root: Optional[Path] = None, merge_previous: bool = True) -> Di
             seen_events: set[str] = set()
             event_groups: Dict[str, List[Path]] = {}
             for path in _iter_md(root, "07-calendar"):
-                event_id = _md_record_id(path)
+                event_id = _md_record_id(root, path)
                 event_groups.setdefault(event_id, []).append(path)
             for event_id, paths in event_groups.items():
                 if event_id in seen_events:

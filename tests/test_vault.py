@@ -524,20 +524,19 @@ def test_calendar_file_without_id_stays_one_record(client: TestClient):
     event.write_text("---\ntype: calendar\ntitle: 開會\ndate: 2027-05-01\n---\n沒有 id 的日曆\n", encoding="utf-8")
     client.post("/api/vault/scan")
     state = client.get("/api/store/scholarflow_state_v2").json()["value"]
-    plain = [ev for ev in state["calendarEvents"] if ev.get("id") == "cev_plain"]
+    plain = [ev for ev in state["calendarEvents"] if "沒有 id 的日曆" in (ev.get("note") or "")]
     assert len(plain) == 1
     plain[0]["note"] = "平台改過日曆"
     client.put("/api/store/scholarflow_state_v2", json={"value": state})
-    files = [path for path in (root / "07-calendar").glob("*.md") if "cev_plain" in path.name or "cev_plain" in path.read_text(encoding="utf-8")]
-    assert len(files) == 1
-    assert files[0] == event
+    files = [path for path in (root / "07-calendar").glob("*.md") if path.name == event.name or "平台改過日曆" in path.read_text(encoding="utf-8")]
+    assert event.is_file()
     assert "平台改過日曆" in event.read_text(encoding="utf-8")
+    assert len([path for path in (root / "07-calendar").glob("*.md") if path.name.startswith("2027-05-01--cev_plain")]) == 1
     event.write_text(event.read_text(encoding="utf-8").replace("平台改過日曆", "資料夾再改日曆"), encoding="utf-8")
     client.post("/api/vault/scan")
     again = client.get("/api/store/scholarflow_state_v2").json()["value"]
-    refreshed = [ev for ev in again["calendarEvents"] if ev.get("id") == "cev_plain"]
+    refreshed = [ev for ev in again["calendarEvents"] if "資料夾再改日曆" in (ev.get("note") or "")]
     assert len(refreshed) == 1
-    assert "資料夾再改日曆" in (refreshed[0].get("note") or "")
 
 
 def test_scan_keeps_managed_images_until_note_is_removed(client: TestClient):
@@ -563,6 +562,96 @@ def test_scan_keeps_managed_images_until_note_is_removed(client: TestClient):
     client.put("/api/store/scholarflow_unified_items_v1", json={"value": kept})
     assert not image.is_file()
     assert unmanaged.is_file()
+
+
+def test_shared_filename_segment_does_not_delete_distinct_notes(client: TestClient):
+    _seed(client)
+    root = _create(client)
+    folder = root / "01-notes" / "_unassigned"
+    notes = folder / "meeting--notes.md"
+    agenda = folder / "meeting--agenda.md"
+    notes.write_text("# 會議筆記\n不要刪筆記\n", encoding="utf-8")
+    agenda.write_text("# 會議議程\n不要刪議程\n", encoding="utf-8")
+    older = time.time() - 30
+    os.utime(notes, (older, older))
+    client.post("/api/vault/scan")
+    items = client.get("/api/store/scholarflow_unified_items_v1").json()["value"]
+    todo = next(item for item in items if item.get("id") == "tdo_bb02")
+    todo["content"] = "待辦觸發寫回"
+    client.put("/api/store/scholarflow_unified_items_v1", json={"value": items})
+    assert notes.is_file()
+    assert agenda.is_file()
+    assert "不要刪筆記" in notes.read_text(encoding="utf-8")
+    assert "不要刪議程" in agenda.read_text(encoding="utf-8")
+
+
+def test_calendar_files_without_id_stay_distinct(client: TestClient):
+    _seed(client)
+    root = _create(client)
+    meeting = root / "07-calendar" / "2027-05-01--開會.md"
+    deadline = root / "07-calendar" / "2027-05-01--截止.md"
+    meeting.write_text("---\ntype: calendar\ntitle: 開會\ndate: 2027-05-01\n---\n開會備註\n", encoding="utf-8")
+    deadline.write_text("---\ntype: calendar\ntitle: 截止\ndate: 2027-05-01\n---\n截止備註\n", encoding="utf-8")
+    client.post("/api/vault/scan")
+    state = client.get("/api/store/scholarflow_state_v2").json()["value"]
+    notes = {ev.get("note") for ev in state["calendarEvents"]}
+    assert "開會備註" in notes
+    assert "截止備註" in notes
+    client.put("/api/store/scholarflow_state_v2", json={"value": state})
+    assert meeting.is_file()
+    assert deadline.is_file()
+    assert "開會備註" in meeting.read_text(encoding="utf-8")
+    assert "截止備註" in deadline.read_text(encoding="utf-8")
+
+
+def test_linked_user_image_stays_when_another_note_uses_it(client: TestClient):
+    _seed(client)
+    root = _create(client)
+    image = root / "attachments" / "images" / "user-drop" / "shared.png"
+    image.parent.mkdir(parents=True)
+    image.write_bytes(b"user-image")
+    note = next((root / "01-notes").rglob("nte_aa01--*.md"))
+    rel = os.path.relpath(image, start=note.parent).replace("\\", "/")
+    note.write_text(note.read_text(encoding="utf-8") + f"\n![共享]({rel})\n", encoding="utf-8")
+    other = root / "01-notes" / "_unassigned" / "also-uses-image.md"
+    other_rel = os.path.relpath(image, start=other.parent).replace("\\", "/")
+    other.write_text(f"# 另一則\n![共享]({other_rel})\n", encoding="utf-8")
+    client.post("/api/vault/scan")
+    from backend.config import get_data_dir
+
+    index = json.loads((get_data_dir() / "vault-index.json").read_text(encoding="utf-8"))
+    assert image.relative_to(root).as_posix() not in index["managed"]
+    items = client.get("/api/store/scholarflow_unified_items_v1").json()["value"]
+    note_item = next(item for item in items if item.get("id") == "nte_aa01")
+    note_item["content"] = "拿掉圖片"
+    note_item["notes"] = "拿掉圖片"
+    client.put("/api/store/scholarflow_unified_items_v1", json={"value": items})
+    assert image.is_file()
+    assert other.is_file()
+
+
+def test_calendar_parent_folder_does_not_change_note_ids(client: TestClient):
+    _seed(client)
+    parent = Path(str(client.vault_parent)) / "07-calendar"  # type: ignore[attr-defined]
+    parent.mkdir()
+    created = client.post("/api/vault/create", json={"user_name": "Nested", "location": str(parent)})
+    assert created.status_code == 200, created.text
+    root = Path(created.json()["path"])
+    assert root.parent.name == "07-calendar"
+    first = root / "01-notes" / "_unassigned" / "topic--part--one.md"
+    second = root / "01-notes" / "_unassigned" / "topic--part--two.md"
+    first.write_text("# 第一則\n祖先資料夾不該改 id\n", encoding="utf-8")
+    second.write_text("# 第二則\n另一則也要留下\n", encoding="utf-8")
+    client.post("/api/vault/scan")
+    items = client.get("/api/store/scholarflow_unified_items_v1").json()["value"]
+    texts = " ".join((item.get("content") or item.get("notes") or "") for item in items)
+    assert "祖先資料夾不該改 id" in texts
+    assert "另一則也要留下" in texts
+    todo = next(item for item in items if item.get("id") == "tdo_bb02")
+    todo["content"] = "待辦觸發寫回"
+    client.put("/api/store/scholarflow_unified_items_v1", json={"value": items})
+    assert first.is_file()
+    assert second.is_file()
 
 
 def test_bridge_does_not_push_local_storage_when_vault_active():
