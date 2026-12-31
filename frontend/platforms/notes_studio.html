@@ -220,10 +220,34 @@
       }
     }
     const FALLBACK_TOPICS = [
-      { id: 'top_slr', name: '系統性文獻回顧自動化' },
-      { id: 'top_kg', name: '學術知識圖譜與關聯分析' },
-      { id: 'top_write', name: 'AI 輔助學術寫作與潤飾' }
+      { id: 'top_slr', name: '系統性文獻回顧自動化', colorVar: '--chart-1', keywords: ['systematic review', 'screening', 'extraction', 'synthesis', '文獻回顧'], description: '探討自動化篩選、結構化提取與證據整合（範例主題）' },
+      { id: 'top_kg', name: '學術知識圖譜與關聯分析', colorVar: '--chart-2', keywords: ['knowledge graph', 'citation network', 'graph', '知識圖譜'], description: '研究文獻主題歸屬與跨域橋樑發現（範例主題）' },
+      { id: 'top_write', name: 'AI 輔助學術寫作與潤飾', colorVar: '--chart-3', keywords: ['academic writing', 'grammar', 'revision', '學術寫作', '語法'], description: '段落層級寫作、語法解釋與去 AI 味（範例主題）' }
     ];
+    function sampleWorkspace(topics) {
+      const now = Date.now();
+      return {
+        isSample: true,
+        citeStyle: 'apa',
+        aiConfig: { mode: 'local', endpoint: 'http://localhost:11434/v1/chat/completions', model: 'llama3.1', apiKey: '' },
+        topics,
+        papers: [
+          { id: 'p_1', citeKey: 'example_lin2024', title: '範例｜Automated Evidence Extraction in Doctoral Systematic Reviews', authors: ['Lin, Wei-Ting', 'Chen, Mei-Hua'], year: 2024, venue: 'Journal of Scholarly Workflows', doi: '', status: 'cited', topicIds: ['top_slr', 'top_kg'], tags: ['範例'], abstract: '', extract: { researchQuestion: '', methodology: '', keyFindings: '', limitations: '', researchGap: '', keyQuote: '' }, addedAt: now },
+          { id: 'p_2', citeKey: 'example_wang2025', title: '範例｜Paragraph-Level Academic Writing Feedback and Humanization', authors: ['Wang, Yi-Hsuan'], year: 2025, venue: 'Academic Writing Systems', doi: '', status: 'read', topicIds: ['top_write'], tags: ['範例'], abstract: '', extract: { researchQuestion: '', methodology: '', keyFindings: '', limitations: '', researchGap: '', keyQuote: '' }, addedAt: now }
+        ],
+        docs: [{
+          id: 'doc_s1', title: '博士論文段落草稿庫', updatedAt: now,
+          paragraphs: [
+            { id: 'para_1', label: 'P1｜研究背景與問題意識', role: '研究背景', topicId: 'top_slr', secondaryTopicIds: ['top_kg'], tags: ['範例', '引言'], status: '撰寫中', text: 'Doctoral researchers face substantial overhead when synthesizing literature across overlapping research themes [@example_lin2024].' },
+            { id: 'para_2', label: 'P2｜AI 段落潤飾機制', role: '文獻回顧', topicId: 'top_write', secondaryTopicIds: [], tags: ['範例', '待潤飾'], status: '已定稿', text: 'Paragraph-level feedback tools help doctoral writers tighten academic tone while preserving authorial voice [@example_wang2025].' }
+          ]
+        }],
+        activeDocId: 'doc_s1',
+        activeParaId: 'para_1',
+        projects: {},
+        rebuttals: []
+      };
+    }
     function loadTopics() {
       try {
         const raw = localStorage.getItem(STATE_KEY);
@@ -245,7 +269,7 @@
           const topics = FALLBACK_TOPICS.some(topic => topic.id === topicId)
             ? FALLBACK_TOPICS.slice()
             : FALLBACK_TOPICS.concat([known]);
-          localStorage.setItem(STATE_KEY, JSON.stringify({ isSample: true, topics, papers: [], docs: [], projects: {} }));
+          localStorage.setItem(STATE_KEY, JSON.stringify(sampleWorkspace(topics)));
           return;
         }
         const state = JSON.parse(raw);
