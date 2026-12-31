@@ -41,6 +41,7 @@ from __future__ import annotations
 import math
 import re
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from urllib.parse import quote
 
 import httpx
 
@@ -201,18 +202,49 @@ def parse_doi(value: str) -> str:
     text = (value or "").strip()
     if not text:
         return ""
-    text = re.sub(r"^doi:\s*", "", text, flags=re.I)
-    text = re.sub(r"^https?://(dx\.)?doi\.org/", "", text, flags=re.I)
-    text = re.sub(r"^(dx\.)?doi\.org/", "", text, flags=re.I)
-    match = re.search(r"(10\.\d{4,9}/\S+)", text, flags=re.I)
-    if not match:
-        return ""
-    return match.group(1).rstrip(").,;")
+    text = re.sub(r"^doi:\s*", "", text, flags=re.I).strip()
+    text = re.sub(r"^https?://(dx\.)?doi\.org/", "", text, flags=re.I).strip()
+    text = re.sub(r"^(dx\.)?doi\.org/", "", text, flags=re.I).strip()
+    # A title that merely mentions a DOI is not itself a DOI query.
+    candidate = text.rstrip(").;")
+    if candidate.endswith(","):
+        candidate = candidate[:-1]
+    if re.fullmatch(r"10\.\d{4,9}/\S+", candidate, flags=re.I):
+        return candidate
+    return ""
 
 
 def _doi_lookup_missing(exc: BaseException) -> bool:
     message = str(exc)
-    return "HTTP 404" in message or "HTTP 400" in message or "HTTP 410" in message
+    return any(code in message for code in ("HTTP 400", "HTTP 403", "HTTP 404", "HTTP 410"))
+
+
+async def lookup_work_by_doi(client: httpx.AsyncClient, doi: str) -> Optional[Dict[str, Any]]:
+    encoded = quote(doi, safe="/")
+    try:
+        data = await _fetch_json(client, f"{API}/works/https://doi.org/{encoded}", {"select": SELECT_SEED})
+        work = normalize_work(data)
+        if work.get("id"):
+            return work
+    except Exception as exc:
+        if not _doi_lookup_missing(exc):
+            raise
+    # Singleton DOI paths can reject a comma; the quoted filter form accepts it.
+    quoted = doi.replace('"', "")
+    try:
+        data = await _fetch_json(
+            client,
+            f"{API}/works",
+            {"filter": f'doi:"{quoted}"', "per-page": 1, "select": SELECT_SEED},
+        )
+    except Exception as exc:
+        if _doi_lookup_missing(exc):
+            return None
+        raise
+    results = data.get("results") or []
+    if not results:
+        return None
+    return normalize_work(results[0])
 
 
 def parse_arxiv_id(query: str) -> Optional[str]:
@@ -363,12 +395,11 @@ async def resolve_seed_id(
     doi_candidate = parse_doi(doi) or parse_doi(q)
     if doi_candidate:
         try:
-            data = await _fetch_json(client, f"{API}/works/https://doi.org/{doi_candidate}", {"select": SELECT_SEED})
-            work = normalize_work(data)
-            if work.get("id"):
+            work = await lookup_work_by_doi(client, doi_candidate)
+            if work and work.get("id"):
                 return work["id"], [work]
         except Exception as exc:
-            # Only a missing or invalid DOI should fall through. Timeouts, 429s,
+            # Only a missing or rejected DOI should fall through. Timeouts, 429s,
             # and 5xx must not resolve a different paper from the title.
             if not _doi_lookup_missing(exc):
                 raise

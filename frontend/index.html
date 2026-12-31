@@ -7870,13 +7870,7 @@ window.__SF_APPS__ = {
       if (!/^W\d+$/i.test(seedId)) {
         const doiId = oaExtractDoi(opts.doi) || oaExtractDoi(q);
         if (doiId) {
-          try {
-            const work = oaNormalizeWork(await oaFetchJson(`${OA_API}/works/https://doi.org/${doiId}?select=${OA_SELECT_SEED}`));
-            if (work.id) seedId = work.id;
-          } catch (err) {
-            const msg = String(err && err.message || err);
-            if (!/OpenAlex HTTP 40[04]|OpenAlex HTTP 410/.test(msg)) throw err;
-          }
+          seedId = await oaLookupDoi(doiId);
         }
       }
       if (!/^W\d+$/i.test(seedId)) {
@@ -7967,9 +7961,31 @@ window.__SF_APPS__ = {
     function oaExtractDoi(value) {
       let text = String(value || '').trim();
       if (!text) return '';
-      text = text.replace(/^doi:\s*/i, '').replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '').replace(/^(?:dx\.)?doi\.org\//i, '');
-      const match = text.match(/(10\.\d{4,9}\/\S+)/i);
-      return match ? match[1].replace(/[).,;]+$/, '') : '';
+      text = text.replace(/^doi:\s*/i, '').replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '').replace(/^(?:dx\.)?doi\.org\//i, '').trim();
+      text = text.replace(/[).;]+$/, '');
+      if (text.endsWith(',')) text = text.slice(0, -1);
+      return /^10\.\d{4,9}\/\S+$/i.test(text) ? text : '';
+    }
+
+    function oaDoiLookupMissing(err) {
+      return /OpenAlex HTTP 40[034]|OpenAlex HTTP 410/.test(String(err && err.message || err));
+    }
+
+    async function oaLookupDoi(doiId) {
+      try {
+        const work = oaNormalizeWork(await oaFetchJson(`${OA_API}/works/https://doi.org/${encodeURIComponent(doiId)}?select=${OA_SELECT_SEED}`));
+        if (work.id) return work.id;
+      } catch (err) {
+        if (!oaDoiLookupMissing(err)) throw err;
+      }
+      try {
+        const data = await oaFetchJson(`${OA_API}/works?filter=${encodeURIComponent('doi:"' + String(doiId).replace(/"/g, '') + '"')}&per-page=1&select=id`);
+        const hit = (data.results || [])[0];
+        return hit ? oaBare(hit.id) : '';
+      } catch (err) {
+        if (!oaDoiLookupMissing(err)) throw err;
+        return '';
+      }
     }
 
     function graphPapersLicenseHref() {

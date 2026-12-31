@@ -98,6 +98,8 @@ def test_title_search_helpers_match_graphpapers():
     assert parse_doi("doi:10.48550/arXiv.1706.03762") == "10.48550/arXiv.1706.03762"
     assert parse_doi("doi.org/10.48550/arXiv.1706.03762") == "10.48550/arXiv.1706.03762"
     assert parse_doi("https://doi.org/10.48550/arXiv.1706.03762") == "10.48550/arXiv.1706.03762"
+    assert parse_doi("10.5675/hywa_2012,4_3") == "10.5675/hywa_2012,4_3"
+    assert parse_doi("A note on 10.1038/nature12373 and later work") == ""
 
 
 def test_select_work_includes_abstract_for_neighbour_nodes():
@@ -114,6 +116,8 @@ def test_failed_doi_falls_back_to_title_search(monkeypatch):
         if "doi.org" in url:
             raise RuntimeError("OpenAlex HTTP 404")
         filt = str((params or {}).get("filter") or "")
+        if filt.startswith("doi:"):
+            return {"results": []}
         if filt.startswith("title_and_abstract.search:"):
             return {
                 "results": [
@@ -189,3 +193,71 @@ def test_transient_doi_lookup_error_does_not_fall_back_to_title(monkeypatch):
     except RuntimeError as exc:
         assert "HTTP 503" in str(exc)
     assert calls == [("https://api.openalex.org/works/https://doi.org/10.48550/arXiv.1706.03762", {"select": SELECT_SEED})]
+
+
+def test_title_containing_doi_is_searched_as_title(monkeypatch):
+    import asyncio
+
+    calls = []
+
+    async def fake_fetch(_client, url, params=None):
+        calls.append((url, params or {}))
+        filt = str((params or {}).get("filter") or "")
+        if filt.startswith("title_and_abstract.search:"):
+            return {
+                "results": [
+                    {
+                        "id": "https://openalex.org/W111",
+                        "display_name": "A note on 10.1038/nature12373 and later work",
+                        "cited_by_count": 1,
+                    }
+                ]
+            }
+        raise AssertionError((url, params))
+
+    monkeypatch.setattr("backend.similarity_graph._fetch_json", fake_fetch)
+    work_id, _matches = asyncio.run(
+        resolve_seed_id(
+            None,
+            query="A note on 10.1038/nature12373 and later work",
+            title="A note on 10.1038/nature12373 and later work",
+        )
+    )
+    assert work_id == "W111"
+    assert all("doi.org" not in url for url, _ in calls)
+
+
+def test_rejected_comma_doi_lookup_falls_back_to_title(monkeypatch):
+    import asyncio
+
+    calls = []
+
+    async def fake_fetch(_client, url, params=None):
+        calls.append((url, params or {}))
+        if "doi.org" in url or (params or {}).get("filter", "").startswith("doi:"):
+            raise RuntimeError("OpenAlex HTTP 403")
+        filt = str((params or {}).get("filter") or "")
+        if filt.startswith("title_and_abstract.search:"):
+            return {
+                "results": [
+                    {
+                        "id": "https://openalex.org/W2426935937",
+                        "display_name": "Comma DOI paper",
+                        "cited_by_count": 1,
+                    }
+                ]
+            }
+        raise AssertionError((url, params))
+
+    monkeypatch.setattr("backend.similarity_graph._fetch_json", fake_fetch)
+    work_id, _matches = asyncio.run(
+        resolve_seed_id(
+            None,
+            query="10.5675/hywa_2012,4_3",
+            doi="10.5675/hywa_2012,4_3",
+            title="Comma DOI paper",
+        )
+    )
+    assert work_id == "W2426935937"
+    assert any("doi.org" in url for url, _ in calls)
+    assert any(str((params or {}).get("filter") or "").startswith("doi:") for _, params in calls)
