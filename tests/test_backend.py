@@ -263,6 +263,34 @@ def test_similarity_graph_endpoint_requires_query(client: TestClient):
     assert "DOI" in (body.get("error") or "") or "標題" in (body.get("error") or "")
 
 
+def test_similarity_graph_relations_offline_endpoint(client: TestClient):
+    r = client.post(
+        "/api/academic/similarity-graph/relations",
+        json={
+            "nodes": [
+                {"id": "W1", "title": "Seed transformers", "year": 2017, "keywords": ["transformer"], "referenced_works": ["W2"]},
+                {"id": "W2", "title": "Earlier sequence model", "year": 2014, "keywords": ["transformer", "sequence"]},
+            ],
+            "edges": [{"source": "W1", "target": "W2", "sim": 0.4}],
+            "citation_edges": [{"from": "W1", "to": "W2"}],
+        },
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert body["ok"] is True
+    assert body["engine"] == "offline_heuristic"
+    assert any(e["from"] == "W1" and e["to"] == "W2" for e in body["citation_edges"])
+    assert body["relation_edges"]
+
+
+def test_similarity_graph_relations_requires_two_nodes(client: TestClient):
+    r = client.post("/api/academic/similarity-graph/relations", json={"nodes": [{"id": "W1", "title": "Only"}]})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["ok"] is False
+    assert body["relation_edges"] == []
+
+
 def test_static_frontend_serving_and_security(client: TestClient):
     assert client.get("/").status_code == 200
     assert client.get("/sf_backend_bridge.js").status_code == 200
