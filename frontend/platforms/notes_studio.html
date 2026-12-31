@@ -234,6 +234,28 @@
       } catch { return []; }
       return FALLBACK_TOPICS;
     }
+    function rememberLinkedProject(topicId) {
+      if (!topicId) return;
+      const known = loadTopics().find(topic => topic && topic.id === topicId)
+        || FALLBACK_TOPICS.find(topic => topic.id === topicId)
+        || { id: topicId, name: topicId };
+      try {
+        const raw = localStorage.getItem(STATE_KEY);
+        if (!raw) {
+          const topics = FALLBACK_TOPICS.some(topic => topic.id === topicId)
+            ? FALLBACK_TOPICS.slice()
+            : FALLBACK_TOPICS.concat([known]);
+          localStorage.setItem(STATE_KEY, JSON.stringify({ isSample: true, topics, papers: [], docs: [], projects: {} }));
+          return;
+        }
+        const state = JSON.parse(raw);
+        if (!state || typeof state !== 'object') return;
+        if (!Array.isArray(state.topics)) state.topics = [];
+        if (state.topics.some(topic => topic && topic.id === topicId)) return;
+        state.topics.push(known);
+        localStorage.setItem(STATE_KEY, JSON.stringify(state));
+      } catch {}
+    }
     function topicName(id) {
       const topic = loadTopics().find(t => t.id === id);
       return topic ? topic.name : '未對應專案';
@@ -418,6 +440,8 @@
         toast('儲存空間不足，筆記沒有寫入。請縮小圖片或刪除部分資料後再存。', 'error');
         return;
       }
+      rememberLinkedProject(payload.topicId);
+      fillProjectSelects();
       openNote(ui.activeId);
       toast('已保存筆記', 'success');
     }

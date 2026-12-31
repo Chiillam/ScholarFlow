@@ -451,6 +451,21 @@
         return false;
       }
     }
+    function rememberLinkedProject(topicId) {
+      if (!topicId) return;
+      let saved = null;
+      try { saved = localStorage.getItem(STORAGE_KEY); } catch (e) {}
+      if (!saved) {
+        if (!state.topics.some(topic => topic.id === topicId)) {
+          state.topics.push({ id: topicId, name: topicId, colorVar: CHART_VARS[state.topics.length % CHART_VARS.length], keywords: [], description: '' });
+        }
+        persist();
+        return;
+      }
+      if (state.topics.some(topic => topic.id === topicId)) return;
+      state.topics.push({ id: topicId, name: topicNameOf(topicId) || topicId, colorVar: CHART_VARS[state.topics.length % CHART_VARS.length], keywords: [], description: '' });
+      persist();
+    }
     function noteTypeOf(item) {
       return NOTE_TYPES.includes(item && item.noteType) ? item.noteType : '研究筆記';
     }
@@ -700,6 +715,7 @@
           toast('儲存空間不足，筆記沒有寫入。請縮小圖片或刪除部分資料後再存。', 'error');
           return;
         }
+        rememberLinkedProject(topic.id);
         ui.pmNoteEditId = id;
         ui.pmNoteDraft = null;
         render();
@@ -763,6 +779,7 @@
           toast('儲存空間不足，筆記沒有寫入。請縮小圖片或刪除部分資料後再存。', 'error');
           return;
         }
+        rememberLinkedProject(patch.topicId);
         ui.pmNoteDraft = null;
         render();
         toast('已保存筆記', 'success');
