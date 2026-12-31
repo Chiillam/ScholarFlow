@@ -63,6 +63,16 @@ curl -s -X PUT http://127.0.0.1:8000/api/editor/language \
 
 既有 `/api/store` 同步路由仍無須權杖，因為瀏覽器要用它們做本機同步。新的 AI 編輯路由已加上權杖。若把服務綁到 `0.0.0.0`，舊的 store 寫入仍然沒有保護。
 
+## Markdown 資料夾帳戶
+
+研究紀錄以本機資料夾裡的 Markdown 為來源。啟動後端後，在控制中心開啟 **Markdown 資料夾**：
+
+1. **新建帳戶**：填寫使用者名稱，再填本機位置。平台會在該位置建立 `ScholarFlow-使用者名稱/`，並寫入 `00-inbox`、`01-notes`、`02-todos`、`03-projects`、`04-papers`、`05-writing`、`06-rebuttals`、`07-calendar` 與 `attachments/`。
+2. **開啟既有資料夾**：填寫已有資料夾路徑。若資料夾是空的，會先快照目前資料再匯出。若資料夾已有 Markdown，以資料夾為準，不會用舊的瀏覽器資料覆蓋。
+3. 之後平台依這個資料夾即時更新。平台裡的修改寫回同一批檔案。兩邊同時改同一個檔案時，會留下 `.conflict-` 副本。
+
+附件依 `images`、`pdfs`、`canvases`、`method-flows`、`other` 分類，再依所屬筆記或專案分子資料夾。密鑰、介面設定與圖譜快取留在 `backend/data/`，不會寫進資料夾。目前使用的資料夾路徑也記在後端，不寫進資料夾裡的密鑰檔。雲端硬碟只要先同步成一個本機路徑，就可以用同一套開啟與監看。
+
 ## 相似文獻圖譜的引用補齊與關係識別
 
 文獻工作台的 **OpenAlex 相似圖譜** 仍以 GraphPapers 的書目耦合＋共被引計算相似邊。圖譜建立後，前端會呼叫 `POST /api/academic/similarity-graph/relations`：
@@ -143,7 +153,7 @@ ScholarFlow/
 node scripts/bundle_hub.js
 
 # 執行完整後端測試套件
-pytest -v tests/test_backend.py
+pytest -v tests/test_backend.py tests/test_vault.py
 
 # 檢查筆記 Markdown 編譯與消毒
 node tests/test_notes_md.js

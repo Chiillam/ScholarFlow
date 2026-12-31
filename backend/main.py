@@ -22,6 +22,8 @@ from .config import PROJECT_ROOT, get_public_settings, load_settings, save_setti
 from .editor_api import router as editor_router
 from .editor_api import sync_status
 from .editor_auth import get_editor_token, token_path
+from .vault import is_active, resume_if_configured, stop_watcher, vault_status
+from .vault_api import router as vault_router
 from .database import (
     create_snapshot,
     get_conn,
@@ -60,9 +62,11 @@ async def lifespan(_app: FastAPI):
     init_db()
     get_editor_token()
     scheduler.start()
+    resume_if_configured()
     try:
         yield
     finally:
+        stop_watcher()
         await scheduler.stop()
 
 
@@ -82,6 +86,7 @@ app.add_middleware(
 )
 
 app.include_router(editor_router)
+app.include_router(vault_router)
 
 
 # -------------------- Pydantic Schemas --------------------
@@ -165,6 +170,8 @@ def api_health() -> Dict[str, Any]:
             "fts5_rag": True,
             "ics_calendar": True,
             "scheduler": True,
+            "markdown_vault": True,
+            "vault_active": is_active(),
             "ai_mode": pub.get("ai_mode", "local"),
             "llm_model": pub.get("llm_model", ""),
             "has_llm_api_key": pub.get("has_llm_api_key", False),
@@ -172,6 +179,11 @@ def api_health() -> Dict[str, Any]:
         },
         "stats": get_db_stats(),
         "rag": get_rag_stats(),
+        "vault": {
+            "active": vault_status().get("active"),
+            "user_name": vault_status().get("user_name"),
+            "path": vault_status().get("path"),
+        },
     }
 
 

@@ -200,6 +200,12 @@ def kv_put(key: str, value: Any, updated_at: Optional[int] = None) -> int:
                 """,
                 (key, serialized, ts),
             )
+    try:
+        from .vault import on_store_write
+
+        on_store_write(key)
+    except Exception:
+        pass
     return ts
 
 
@@ -219,6 +225,13 @@ def kv_bulk_put(items: Dict[str, Any]) -> int:
                     """,
                     (k, serialized, ts),
                 )
+    try:
+        from .vault import on_store_write
+
+        if any(str(k) in {"scholarflow_state_v2", "scholarflow_unified_items_v1", "scholarflow_inbox_v1", "scholarflow_calendar_v1"} for k in items):
+            on_store_write("scholarflow_state_v2")
+    except Exception:
+        pass
     return ts
 
 
@@ -317,6 +330,12 @@ def restore_snapshot(snap_id: str) -> Optional[Dict[str, Any]]:
                     "INSERT INTO kv_store(key, value_json, updated_at) VALUES (?, ?, ?)",
                     (k, serialized, ts),
                 )
+    try:
+        from .vault import on_store_write
+
+        on_store_write("scholarflow_state_v2")
+    except Exception:
+        pass
     return {"restored_id": snap_id, "label": r["label"], "key_count": len(store), "restored_at": ts}
 
 
