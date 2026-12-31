@@ -27,6 +27,19 @@
   let syncingKeys = new Map();
   let hydrated = false;
   let activeModalTab = 'sync';
+  let lastAppliedTs = {};
+  let lastLocalWrite = {};
+  let pollTimer = null;
+  let pollRunning = false;
+  let applyingRemote = false;
+  const inflightKeys = new Set();
+  const WATCH_KEYS = [
+    'scholarflow_state_v2',
+    'scholarflow_unified_items_v1',
+    'scholarflow_inbox_v1',
+    'scholarflow_lang_v1',
+    'scholarflow_calendar_v1',
+  ];
 
   function apiUrl(path) {
     return (baseUrl ? baseUrl : '') + path;
@@ -102,9 +115,11 @@
   function syncKey(key, rawValue) {
     if (!connected || !key || !String(key).startsWith('scholarflow_')) return;
     if (key === BACKEND_URL_KEY) return;
+    lastLocalWrite[key] = Date.now();
     if (syncingKeys.has(key)) clearTimeout(syncingKeys.get(key));
     const timer = setTimeout(async () => {
       syncingKeys.delete(key);
+      inflightKeys.add(key);
       try {
         let parsed = rawValue;
         try {
@@ -113,10 +128,13 @@
         await apiJson(`/api/store/${encodeURIComponent(key)}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ value: parsed, updated_at: Date.now() }),
+          body: JSON.stringify({ value: parsed }),
           timeoutMs: 10000,
         });
       } catch (_) {}
+      finally {
+        inflightKeys.delete(key);
+      }
     }, 400);
     syncingKeys.set(key, timer);
   }
@@ -169,6 +187,7 @@
         return false;
       }
       let changed = false;
+      const changedKeys = [];
       serverKeys.forEach((k) => {
         if (!k.startsWith('scholarflow_') || k === BACKEND_URL_KEY) return;
         const val = store[k].value;
@@ -177,17 +196,23 @@
         try {
           prev = localStorage.getItem(k);
         } catch (_) {}
+        if (store[k] && store[k].updated_at) lastAppliedTs[k] = store[k].updated_at;
         if (prev !== str) {
           if (window.__SF_MEM__) window.__SF_MEM__[k] = str;
+          applyingRemote = true;
           try {
             localStorage.setItem(k, str);
           } catch (_) {}
+          finally {
+            applyingRemote = false;
+          }
           changed = true;
+          changedKeys.push(k);
         }
       });
       hydrated = true;
       if (changed) {
-        window.dispatchEvent(new CustomEvent('sf-backend-hydrated', { detail: { keys: serverKeys } }));
+        window.dispatchEvent(new CustomEvent('sf-backend-hydrated', { detail: { keys: changedKeys } }));
       }
       return changed;
     } catch (_) {
@@ -205,11 +230,13 @@
         if (!hydrated) {
           await hydrateFromSqlite();
         }
+        startRemotePoll();
         return true;
       }
     } catch (_) {}
     connected = false;
     healthInfo = null;
+    stopRemotePoll();
     updateStatusPills();
     if (!silent) showToast('無法連線至 Python FastAPI 後端，目前維持純前端離線模式', 'error');
     return false;
@@ -777,6 +804,84 @@
     }
   }
 
+  function keyWritePending(key, startedAt) {
+    if (syncingKeys.has(key) || inflightKeys.has(key)) return true;
+    const wroteAt = Number(lastLocalWrite[key] || 0);
+    if (wroteAt && startedAt && wroteAt >= startedAt) return true;
+    if (Date.now() - wroteAt < 1200) return true;
+    return false;
+  }
+
+  function applyRemoteStore(store, startedAt) {
+    const changedKeys = [];
+    WATCH_KEYS.forEach((k) => {
+      if (keyWritePending(k, startedAt)) return;
+      const row = store[k];
+      if (!row) return;
+      const val = row.value;
+      const str = typeof val === 'string' ? val : JSON.stringify(val);
+      let prev = null;
+      try {
+        prev = localStorage.getItem(k);
+      } catch (_) {}
+      if (row.updated_at) lastAppliedTs[k] = row.updated_at;
+      if (prev === str) return;
+      if (window.__SF_MEM__) window.__SF_MEM__[k] = str;
+      applyingRemote = true;
+      try {
+        localStorage.setItem(k, str);
+      } catch (_) {}
+      finally {
+        applyingRemote = false;
+      }
+      changedKeys.push(k);
+    });
+    if (changedKeys.length) {
+      window.dispatchEvent(new CustomEvent('sf-backend-hydrated', { detail: { keys: changedKeys, source: 'remote-poll' } }));
+    }
+  }
+
+  async function pollRemoteChanges() {
+    if (!connected || pollRunning) return;
+    pollRunning = true;
+    const startedAt = Date.now();
+    try {
+      // Compare stored values. A browser clock that ran ahead can leave an
+      // older server timestamp on a newer editor write, so timestamps alone
+      // cannot decide whether the open hub should pull.
+      const res = await apiJson('/api/store', { timeoutMs: 8000 });
+      applyRemoteStore(res.store || {}, startedAt);
+    } catch (_) {}
+    finally {
+      pollRunning = false;
+    }
+  }
+
+  function watchLocalWrites() {
+    if (window.__sfStoreWriteHook) return;
+    window.__sfStoreWriteHook = true;
+    const proto = Object.getPrototypeOf(localStorage);
+    const nativeSetItem = proto.setItem;
+    proto.setItem = function (key, value) {
+      nativeSetItem.call(this, key, value);
+      if (this !== localStorage || applyingRemote) return;
+      const name = String(key || '');
+      if (!name.startsWith('scholarflow_') || name === BACKEND_URL_KEY) return;
+      syncKey(name, String(value));
+    };
+  }
+
+  function startRemotePoll() {
+    if (pollTimer) return;
+    pollTimer = setInterval(pollRemoteChanges, 1200);
+  }
+
+  function stopRemotePoll() {
+    if (!pollTimer) return;
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
+
   // -------------------- Public SFBackend API --------------------
 
   window.SFBackend = {
@@ -787,6 +892,7 @@
     apiUrl,
     checkHealth,
     syncKey,
+    watchLocalWrites,
     pushAllLocalToSqlite,
     hydrateFromSqlite,
     openControlCenter,
@@ -873,6 +979,7 @@
   };
 
   function boot() {
+    watchLocalWrites();
     injectHeaderPill();
     checkHealth(true);
   }

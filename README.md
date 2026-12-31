@@ -35,6 +35,36 @@ docker compose up -d
 
 ---
 
+## 本機 AI 紀錄編輯 API
+
+外部 AI 請走紀錄層 HTTP API，不要直接 `PUT /api/store/{key}` 覆寫整包 JSON。伺服器預設只綁 `127.0.0.1`。
+
+1. 啟動 `python run_server.py`。
+2. 讀取權杖：環境變數 `SCHOLARFLOW_EDITOR_TOKEN`，若未設定則讀 `backend/data/editor_token`（伺服器啟動時會印出路徑）。
+3. 每個 `/api/editor/*` 請求都要帶 `Authorization: Bearer <token>` 或 `X-ScholarFlow-Token: <token>`。缺少或錯誤權杖會回 `401`。
+
+```bash
+TOKEN=$(cat backend/data/editor_token)
+curl -s http://127.0.0.1:8000/api/editor/projects -H "Authorization: Bearer $TOKEN"
+curl -s -X POST http://127.0.0.1:8000/api/editor/items \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"itemType":"note","title":"API 筆記","content":"由外部 AI 寫入","tags":["方法"]}'
+curl -s -X PATCH http://127.0.0.1:8000/api/editor/projects/<topic_id> \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"notes":"更新專案備註"}'
+curl -s -X PUT http://127.0.0.1:8000/api/editor/language \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"lang":"en"}'
+```
+
+可編輯的紀錄：研究專案／主題、路線圖里程碑、方法流程、筆記／待辦／收件匣、畫布、標籤、語言、文獻、寫作段落、初稿、審稿回覆、自訂行程。每次寫入只改一筆紀錄，寫入前會建立 SQLite 快照。`scholarflow_ai_config_v1` 與 `scholarflow_gist_sync_v1` 不會出現在編輯 API。
+
+已開啟的整合首頁約每 1.2 秒讀取共用紀錄，若內容和瀏覽器不同就把變更拉回 `localStorage` 並刷新目前畫面。語言變更只改 `scholarflow_lang_v1`，不會重寫畫布或研究資料。儲存時間戳由伺服器寫入，瀏覽器時鐘不會讓之後的編輯被當成較舊版本。
+
+既有 `/api/store` 同步路由仍無須權杖，因為瀏覽器要用它們做本機同步。新的 AI 編輯路由已加上權杖。若把服務綁到 `0.0.0.0`，舊的 store 寫入仍然沒有保護。
+
+---
+
 ## 5 大後端核心優化（`backend/`）
 
 | 模組 | 檔案 | 核心能力 |

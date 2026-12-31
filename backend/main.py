@@ -18,6 +18,9 @@ from .similarity_graph import build_similarity_graph
 from .ai_proxy import ai_chat, ai_chat_stream, ai_organize_parsed_pdf
 from .calendar_service import collect_all_events, generate_ics_feed
 from .config import PROJECT_ROOT, get_public_settings, load_settings, save_settings
+from .editor_api import router as editor_router
+from .editor_api import sync_status
+from .editor_auth import get_editor_token, token_path
 from .database import (
     create_snapshot,
     get_conn,
@@ -54,6 +57,7 @@ from .scheduler_service import (
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
+    get_editor_token()
     scheduler.start()
     try:
         yield
@@ -75,6 +79,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(editor_router)
 
 
 # -------------------- Pydantic Schemas --------------------
@@ -174,6 +180,12 @@ def api_put_settings(patch: Dict[str, Any]) -> Dict[str, Any]:
 
 
 # -------------------- 1. SQLite KV Sync & Versioned Snapshots --------------------
+
+@app.get("/api/sync/status")
+def api_sync_status() -> Dict[str, Any]:
+    """Revision timestamps for the open hub. Values and secret keys are omitted."""
+    return sync_status()
+
 
 @app.get("/api/store")
 def api_store_get_all() -> Dict[str, Any]:
