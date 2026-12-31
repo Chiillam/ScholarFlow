@@ -3538,5 +3538,11 @@ window.SF_I18N_EN = {
   "儲存空間不足，筆記沒有寫入。請縮小圖片或刪除部分資料後再存。": "Not enough storage. The note was not saved. Use a smaller image or remove some data, then save again.",
   "儲存空間不足，研究資料沒有寫入。請縮小圖片或刪除部分資料後再存。": "Not enough storage. The research note was not saved. Use a smaller image or remove some data, then save again.",
   "儲存空間不足，筆記沒有刪除。": "Not enough storage. The note was not deleted.",
-  "可用 Markdown 撰寫，例如 **粗體**、[連結](https://)、![圖片](https://)": "Write in Markdown, for example **bold**, [link](https://), ![image](https://)"
+  "可用 Markdown 撰寫，例如 **粗體**、[連結](https://)、![圖片](https://)": "Write in Markdown, for example **bold**, [link](https://), ![image](https://)",
+  "選擇既有類型，或直接輸入新類型": "Choose an existing type, or type a new one",
+  "選擇既有專案，或輸入新專案名稱": "Choose an existing project, or type a new project name",
+  "研究專案沒有寫入": "The research project was not saved",
+  "儲存空間不足，研究專案沒有寫入。": "Not enough storage. The research project was not saved.",
+  "已自動建立研究專案並保存筆記": "Created the project and saved the note",
+  "已自動建立研究專案並儲存修改": "Created the project and saved the changes"
 };
