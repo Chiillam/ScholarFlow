@@ -6206,7 +6206,9 @@ window.__SF_APPS__ = {
       oaRelEngine: '',
       oaRelNote: '',
       oaHover: null,
-      oaNeedFit: false
+      oaNeedFit: false,
+      oaPointerBusy: false,
+      oaRelRenderPending: false
     };
     let matrixUI = { query: '', topicId: 'all', selectedIds: new Set() };
     let writeUI = { sideTab: 'grammar', grammarCat: 'all', phraseLang: 'zh', ignoredIds: new Set(), showFullPreview: false, citeSearch: '', paraQuery: '', paraTopic: 'all', paraTag: 'all', paraStatus: 'all' };
@@ -8195,6 +8197,7 @@ window.__SF_APPS__ = {
         }
         if (kind) rels.push({ source: src, target: dst, kind, reason, confidence: conf, origin: 'offline' });
       });
+      rels.sort((a, b) => (b.confidence || 0) - (a.confidence || 0));
       return {
         ok: true,
         engine: 'browser_offline',
@@ -8352,6 +8355,10 @@ window.__SF_APPS__ = {
         graphUI.oaRelStatus = 'ready';
       }
       if (seq !== graphUI.oaLoadSeq) return;
+      if (graphUI.oaPointerBusy) {
+        graphUI.oaRelRenderPending = true;
+        return;
+      }
       if (activeTab === 'graph' && graphUI.view === 'openalex') renderGraph();
     }
 
@@ -8593,7 +8600,7 @@ window.__SF_APPS__ = {
             </g>
           </svg>
           <div id="oa-hover-card" class="oa-hover-card hidden"></div>`;
-        const sel = nodes.find(n => n.id === selected) || data.seed;
+        const sel = selected ? nodes.find(n => n.id === selected) : null;
         if (sel) {
           const related = (data.edges || []).filter(e => e.source === sel.id || e.target === sel.id).map(e => {
             const oid = e.source === sel.id ? e.target : e.source;
@@ -8773,8 +8780,23 @@ window.__SF_APPS__ = {
 
       if (svg) {
         const screenToSvg = ev => {
-          const rect = svg.getBoundingClientRect();
-          return { x: ((ev.clientX - rect.left) / Math.max(1, rect.width)) * W, y: ((ev.clientY - rect.top) / Math.max(1, rect.height)) * H };
+          const pt = svg.createSVGPoint();
+          pt.x = ev.clientX;
+          pt.y = ev.clientY;
+          const ctm = svg.getScreenCTM();
+          if (!ctm) {
+            const rect = svg.getBoundingClientRect();
+            return { x: ((ev.clientX - rect.left) / Math.max(1, rect.width)) * W, y: ((ev.clientY - rect.top) / Math.max(1, rect.height)) * H };
+          }
+          const mapped = pt.matrixTransform(ctm.inverse());
+          return { x: mapped.x, y: mapped.y };
+        };
+        const finishPointerGesture = () => {
+          graphUI.oaPointerBusy = false;
+          if (!graphUI.oaRelRenderPending) return false;
+          graphUI.oaRelRenderPending = false;
+          if (activeTab === 'graph' && graphUI.view === 'openalex') renderGraph();
+          return true;
         };
         const refreshEdges = nid => {
           svg.querySelectorAll('[data-edge-from]').forEach(line => {
@@ -8828,6 +8850,7 @@ window.__SF_APPS__ = {
           g.addEventListener('pointerdown', ev => {
             ev.stopPropagation();
             dragNode = nid; moved = false;
+            graphUI.oaPointerBusy = true;
             startPt = screenToSvg(ev);
             g.setPointerCapture?.(ev.pointerId);
           });
@@ -8835,6 +8858,7 @@ window.__SF_APPS__ = {
         svg.addEventListener('pointerdown', ev => {
           if (ev.target.closest('[data-oa-node]')) return;
           panning = true; moved = false;
+          graphUI.oaPointerBusy = true;
           startPt = screenToSvg(ev);
           startPan = { x: graphUI.oaPanX, y: graphUI.oaPanY };
           svg.setPointerCapture?.(ev.pointerId);
@@ -8860,10 +8884,25 @@ window.__SF_APPS__ = {
         const endPointer = () => {
           if (dragNode) {
             const nid = dragNode; dragNode = null;
-            if (!moved) oaSelectNode(nid, false);
+            if (!moved) {
+              graphUI.oaPointerBusy = false;
+              graphUI.oaRelRenderPending = false;
+              oaSelectNode(nid, false);
+              return;
+            }
+            finishPointerGesture();
           } else if (panning) {
             panning = false;
-            if (!moved && graphUI.oaSelected) { graphUI.oaSelected = null; renderGraph(); }
+            if (!moved && graphUI.oaSelected) {
+              graphUI.oaSelected = null;
+              graphUI.oaPointerBusy = false;
+              graphUI.oaRelRenderPending = false;
+              renderGraph();
+              return;
+            }
+            finishPointerGesture();
+          } else {
+            finishPointerGesture();
           }
         };
         svg.addEventListener('pointerup', endPointer);

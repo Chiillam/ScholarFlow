@@ -12,6 +12,7 @@ from backend.graph_relations import (
     complete_citations_offline,
     infer_relations_offline,
     merge_citations,
+    merge_relations,
 )
 from backend.similarity_graph import serialize_node
 
@@ -129,6 +130,22 @@ def test_llm_failure_falls_back_to_offline(monkeypatch):
     assert result["engine"] == "offline_fallback"
     assert "LLM" in result["fallback_note"]
     assert result["citation_edges"]
+
+
+def test_merge_relations_keeps_distinct_kinds_for_the_same_pair():
+    merged = merge_relations(
+        [{"source": "W1", "target": "W2", "kind": "same_authors", "origin": "offline", "confidence": 0.7, "reason": "shared author"}],
+        [{"source": "W2", "target": "W1", "kind": "extends", "origin": "ai", "confidence": 0.86, "reason": "extends"}],
+    )
+    kinds = {(e["kind"], e["origin"]) for e in merged}
+    assert ("same_authors", "offline") in kinds
+    assert ("extends", "ai") in kinds
+    same_kind = merge_relations(
+        [{"source": "W1", "target": "W2", "kind": "extends", "origin": "offline", "confidence": 0.5}],
+        [{"source": "W1", "target": "W2", "kind": "extends", "origin": "ai", "confidence": 0.9, "reason": "model"}],
+    )
+    assert len(same_kind) == 1
+    assert same_kind[0]["origin"] == "ai"
 
 
 def test_merge_citations_dedupes_openalex_and_ai():

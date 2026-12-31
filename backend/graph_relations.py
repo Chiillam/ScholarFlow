@@ -353,7 +353,7 @@ def merge_relations(base: Sequence[Dict[str, Any]], extra: Sequence[Dict[str, An
         kind = str(edge.get("kind") or "")
         if not src or not dst or src == dst or kind not in RELATION_KINDS:
             continue
-        key = _pair_key(src, dst)
+        key = _pair_key(src, dst) + "|" + kind
         if key in seen:
             continue
         seen.add(key)
