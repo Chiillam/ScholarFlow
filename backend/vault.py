@@ -112,13 +112,32 @@ def load_managed() -> List[str]:
     return []
 
 
-def save_index(files: Dict[str, str], managed: Optional[Iterable[str]] = None) -> None:
+def save_index(
+    files: Dict[str, str],
+    managed: Optional[Iterable[str]] = None,
+    vault_path: Optional[Path] = None,
+) -> None:
     payload: Dict[str, Any] = {"files": files}
     if managed is None:
         payload["managed"] = load_managed()
     else:
         payload["managed"] = sorted({str(rel) for rel in managed})
+    previous = _load_index_payload()
+    if vault_path is not None:
+        payload["vault"] = str(vault_path.resolve())
+    elif previous.get("vault"):
+        payload["vault"] = previous.get("vault")
     _index_path().write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _index_is_for(root: Path) -> bool:
+    saved = _load_index_payload().get("vault")
+    if not saved:
+        return False
+    try:
+        return Path(str(saved)).resolve() == root.resolve()
+    except OSError:
+        return False
 
 
 def _hash_tree(root: Path) -> Dict[str, str]:
@@ -377,6 +396,52 @@ def _rewrite_links_for_app(body: str, file_path: Path, root: Path) -> str:
     return re.sub(r"(!?\[[^\]]*\]\()([^)]+)(\))", repl, body or "")
 
 
+def _remember_linked_images(root: Path, file_path: Path, text: str, imported_rels: set[str]) -> None:
+    for match in re.finditer(r"(!?\[[^\]]*\]\()([^)]+)(\))", text or ""):
+        dest = match.group(2).strip()
+        rel = ""
+        if dest.startswith("/api/vault/file?rel="):
+            rel = dest.split("rel=", 1)[1]
+        elif dest.startswith(("http://", "https://", "data:")):
+            continue
+        else:
+            candidate = (file_path.parent / dest).resolve()
+            try:
+                rel = candidate.relative_to(root.resolve()).as_posix()
+            except ValueError:
+                continue
+        rel = rel.replace("\\", "/").lstrip("/")
+        if not rel.startswith("attachments/images/") or CONFLICT_RE.search(Path(rel).name):
+            continue
+        path = _contained_path(root, rel)
+        if path and path.is_file():
+            imported_rels.add(rel)
+
+
+def _retire_file(root: Path, rel: str, index: Dict[str, str], force_copy: bool = False) -> None:
+    path = _contained_path(root, rel)
+    if not path or not path.is_file():
+        return
+    try:
+        raw = path.read_bytes()
+    except OSError:
+        return
+    digest = _hash_bytes(raw)
+    last = index.get(rel)
+    newer_external = bool(last and digest != last)
+    if force_copy or newer_external:
+        stamp = int(time.time() * 1000)
+        conflict = path.with_name(f"{path.stem}.conflict-{stamp}{path.suffix}")
+        try:
+            conflict.write_bytes(raw)
+        except OSError:
+            return
+    try:
+        path.unlink()
+    except OSError:
+        pass
+
+
 def _note_body_for_app(text: str, file_path: Path, root: Path) -> str:
     return _rewrite_links_for_app(text, file_path, root)
 
@@ -531,7 +596,6 @@ def export_vault(root: Optional[Path] = None) -> Dict[str, Any]:
                     and Path(rel).parent.as_posix() != rel_dir
                 ):
                     rel = canonical
-                _drop_canonical_duplicate(root, rel, canonical, item_id)
                 note_path = root / rel
                 body = _extract_images(
                     str(item.get("content") or item.get("notes") or ""),
@@ -557,6 +621,7 @@ def export_vault(root: Optional[Path] = None) -> Dict[str, Any]:
                 }
                 _write_file(root, rel, dump_frontmatter(meta, body), index, written)
                 keep.add(rel)
+                _retire_duplicate_records(root, rel, search_prefix, item_id, index)
 
             for topic_id, topic in topics.items():
                 proj = state.get("projects", {}).get(topic_id) if isinstance(state.get("projects"), dict) else {}
@@ -643,7 +708,6 @@ def export_vault(root: Optional[Path] = None) -> Dict[str, Any]:
                 cite = str(paper.get("citeKey") or paper.get("id"))
                 canonical = f"04-papers/{record_filename(cite, str(paper.get('title') or cite))}"
                 rel = _export_record_rel(root, "04-papers", str(paper.get("id")), canonical)
-                _drop_canonical_duplicate(root, rel, canonical, str(paper.get("id")))
                 extract = paper.get("extract") if isinstance(paper.get("extract"), dict) else {}
                 body_parts = []
                 if paper.get("abstract"):
@@ -678,6 +742,7 @@ def export_vault(root: Optional[Path] = None) -> Dict[str, Any]:
                 }
                 _write_file(root, rel, dump_frontmatter(meta, body), index, written)
                 keep.add(rel)
+                _retire_duplicate_records(root, rel, "04-papers", str(paper.get("id")), index)
 
             for doc in state.get("docs") or []:
                 if not isinstance(doc, dict):
@@ -687,7 +752,6 @@ def export_vault(root: Optional[Path] = None) -> Dict[str, Any]:
                         continue
                     canonical = f"05-writing/paragraphs/{record_filename(str(para['id']), str(para.get('label') or para['id']))}"
                     rel = _export_record_rel(root, "05-writing/paragraphs", str(para["id"]), canonical)
-                    _drop_canonical_duplicate(root, rel, canonical, str(para["id"]))
                     meta = {
                         "id": para.get("id"),
                         "type": "paragraph",
@@ -702,6 +766,7 @@ def export_vault(root: Optional[Path] = None) -> Dict[str, Any]:
                     }
                     _write_file(root, rel, dump_frontmatter(meta, str(para.get("text") or "")), index, written)
                     keep.add(rel)
+                    _retire_duplicate_records(root, rel, "05-writing/paragraphs", str(para["id"]), index)
 
             for ms in state.get("manuscripts") or []:
                 if not isinstance(ms, dict) or not ms.get("id"):
@@ -796,7 +861,6 @@ def export_vault(root: Optional[Path] = None) -> Dict[str, Any]:
                     date = "undated"
                 canonical = f"07-calendar/{date}--{record_filename(str(ev['id']), str(ev.get('title') or ev['id']))}"
                 rel = _export_record_rel(root, "07-calendar", str(ev["id"]), canonical)
-                _drop_canonical_duplicate(root, rel, canonical, str(ev["id"]))
                 meta = {
                     "id": ev.get("id"),
                     "type": "calendar",
@@ -810,6 +874,7 @@ def export_vault(root: Optional[Path] = None) -> Dict[str, Any]:
                 }
                 _write_file(root, rel, dump_frontmatter(meta, str(ev.get("note") or "")), index, written)
                 keep.add(rel)
+                _retire_duplicate_records(root, rel, "07-calendar", str(ev["id"]), index)
 
             for board in state.get("boards") or []:
                 if not isinstance(board, dict) or not board.get("id"):
@@ -850,16 +915,11 @@ def export_vault(root: Optional[Path] = None) -> Dict[str, Any]:
             for rel in managed_before:
                 if rel in keep or CONFLICT_RE.search(Path(rel).name) or rel.startswith(".scholarflow/"):
                     continue
-                path = _contained_path(root, rel)
-                if path and path.is_file():
-                    try:
-                        path.unlink()
-                    except OSError:
-                        pass
+                _retire_file(root, rel, index)
 
             if ai_config is not None:
                 state["aiConfig"] = ai_config
-            save_index(_hash_tree(root), managed=keep)
+            save_index(_hash_tree(root), managed=keep, vault_path=root)
             return {"ok": True, "files": len(keep), "path": str(root), "kept_external": _kept_external}
         finally:
             _writing = False
@@ -873,12 +933,17 @@ def _iter_md(root: Path, prefix: str) -> Iterable[Path]:
     for path in folder.rglob("*.md"):
         if path.is_file() and not CONFLICT_RE.search(path.name) and path.name != "README.md":
             out.append(path)
-    return out
+    return sorted(out)
 
 
 def _md_record_id(path: Path) -> str:
     meta, _ = parse_frontmatter(_read_text(path))
-    return str(meta.get("id") or path.stem.split("--")[0])
+    if meta.get("id"):
+        return str(meta.get("id"))
+    parts = path.stem.split("--")
+    if "07-calendar" in path.parts and len(parts) >= 3:
+        return parts[1]
+    return parts[0] if parts else path.stem
 
 
 def _matching_record_files(root: Path, prefix: str, record_id: str) -> List[str]:
@@ -889,23 +954,39 @@ def _matching_record_files(root: Path, prefix: str, record_id: str) -> List[str]
     return sorted(matches)
 
 
+def _prefer_record_rel(root: Path, matches: List[str]) -> str:
+    def sort_key(rel: str) -> Tuple[float, str]:
+        path = _contained_path(root, rel)
+        try:
+            mtime = path.stat().st_mtime if path and path.is_file() else 0.0
+        except OSError:
+            mtime = 0.0
+        return (-mtime, rel)
+
+    return sorted(matches, key=sort_key)[0]
+
+
 def _export_record_rel(root: Path, prefix: str, record_id: str, canonical_rel: str) -> str:
     matches = _matching_record_files(root, prefix, record_id)
     if not matches:
         return canonical_rel
-    user_named = [rel for rel in matches if rel != canonical_rel]
-    return user_named[0] if user_named else matches[0]
+    return _prefer_record_rel(root, matches)
 
 
-def _drop_canonical_duplicate(root: Path, chosen_rel: str, canonical_rel: str, record_id: str) -> None:
-    if chosen_rel == canonical_rel:
-        return
-    path = _contained_path(root, canonical_rel)
-    if path and path.is_file() and _md_record_id(path) == str(record_id):
+def _retire_duplicate_records(root: Path, chosen_rel: str, prefix: str, record_id: str, index: Dict[str, str]) -> None:
+    chosen = _contained_path(root, chosen_rel)
+    kept = chosen.read_bytes() if chosen and chosen.is_file() else b""
+    for rel in _matching_record_files(root, prefix, record_id):
+        if rel == chosen_rel:
+            continue
+        path = _contained_path(root, rel)
+        if not path or not path.is_file():
+            continue
         try:
-            path.unlink()
+            differs = path.read_bytes() != kept
         except OSError:
-            pass
+            continue
+        _retire_file(root, rel, index, force_copy=differs)
 
 
 def import_vault(root: Optional[Path] = None, merge_previous: bool = True) -> Dict[str, Any]:
@@ -941,15 +1022,23 @@ def import_vault(root: Optional[Path] = None, merge_previous: bool = True) -> Di
             seen_ids: set[str] = set()
 
             for folder, item_type in [("00-inbox", "inbox"), ("01-notes", "note"), ("02-todos", "todo")]:
+                grouped: Dict[str, List[Path]] = {}
                 for path in _iter_md(root, folder):
-                    meta, body = parse_frontmatter(_read_text(path))
-                    item_id = str(meta.get("id") or path.stem.split("--")[0])
+                    meta, _body = parse_frontmatter(_read_text(path))
+                    item_id = str(meta.get("id") or _md_record_id(path))
+                    grouped.setdefault(item_id, []).append(path)
+                for item_id, paths in grouped.items():
                     if item_id in seen_ids:
                         continue
                     seen_ids.add(item_id)
-                    imported_rels.add(path.relative_to(root).as_posix())
+                    chosen_rel = _prefer_record_rel(root, [path.relative_to(root).as_posix() for path in paths])
+                    path = root / chosen_rel
+                    meta, body = parse_frontmatter(_read_text(path))
+                    imported_rels.add(chosen_rel)
                     title = str(meta.get("title") or path.stem)
                     content = _note_body_for_app(body.strip(), path, root)
+                    _remember_linked_images(root, path, body, imported_rels)
+                    _remember_linked_images(root, path, content, imported_rels)
                     item = {
                         "id": item_id,
                         "itemType": str(meta.get("type") or item_type),
@@ -1031,6 +1120,7 @@ def import_vault(root: Optional[Path] = None, merge_previous: bool = True) -> Di
                                 continue
                             imported_rels.add(card_path.relative_to(root).as_posix())
                             cmeta, cbody = parse_frontmatter(_read_text(card_path))
+                            _remember_linked_images(root, card_path, cbody, imported_rels)
                             cat_id = str(cmeta.get("categoryId") or "kc_ref")
                             cat_name = str(cmeta.get("category") or card_path.parent.name)
                             if cat_id not in seen_cats:
@@ -1082,13 +1172,20 @@ def import_vault(root: Optional[Path] = None, merge_previous: bool = True) -> Di
                 "精讀筆記": "aiOrganizedMarkdown",
             }
             seen_papers: set[str] = set()
+            paper_groups: Dict[str, List[Path]] = {}
             for path in _iter_md(root, "04-papers"):
-                meta, body = parse_frontmatter(_read_text(path))
-                paper_id = str(meta.get("id") or path.stem.split("--")[0])
+                meta, _body = parse_frontmatter(_read_text(path))
+                paper_id = str(meta.get("id") or _md_record_id(path))
+                paper_groups.setdefault(paper_id, []).append(path)
+            for paper_id, paths in paper_groups.items():
                 if paper_id in seen_papers:
                     continue
                 seen_papers.add(paper_id)
-                imported_rels.add(path.relative_to(root).as_posix())
+                chosen_rel = _prefer_record_rel(root, [path.relative_to(root).as_posix() for path in paths])
+                path = root / chosen_rel
+                meta, body = parse_frontmatter(_read_text(path))
+                imported_rels.add(chosen_rel)
+                _remember_linked_images(root, path, body, imported_rels)
                 extract = {
                     "researchQuestion": "",
                     "methodology": "",
@@ -1144,13 +1241,19 @@ def import_vault(root: Optional[Path] = None, merge_previous: bool = True) -> Di
 
             docs: Dict[str, Dict[str, Any]] = {}
             seen_paras: set[str] = set()
+            para_groups: Dict[str, List[Path]] = {}
             for path in _iter_md(root, "05-writing/paragraphs"):
-                meta, body = parse_frontmatter(_read_text(path))
-                para_id = str(meta.get("id") or path.stem.split("--")[0])
+                meta, _body = parse_frontmatter(_read_text(path))
+                para_id = str(meta.get("id") or _md_record_id(path))
+                para_groups.setdefault(para_id, []).append(path)
+            for para_id, paths in para_groups.items():
                 if para_id in seen_paras:
                     continue
                 seen_paras.add(para_id)
-                imported_rels.add(path.relative_to(root).as_posix())
+                chosen_rel = _prefer_record_rel(root, [path.relative_to(root).as_posix() for path in paths])
+                path = root / chosen_rel
+                meta, body = parse_frontmatter(_read_text(path))
+                imported_rels.add(chosen_rel)
                 doc_id = str(meta.get("docId") or "doc_main")
                 doc = docs.setdefault(doc_id, {"id": doc_id, "title": meta.get("docTitle") or "寫作段落庫", "paragraphs": []})
                 para = {
@@ -1301,13 +1404,18 @@ def import_vault(root: Optional[Path] = None, merge_previous: bool = True) -> Di
                     state["rebuttals"].append(rnd)
 
             seen_events: set[str] = set()
+            event_groups: Dict[str, List[Path]] = {}
             for path in _iter_md(root, "07-calendar"):
-                meta, body = parse_frontmatter(_read_text(path))
-                event_id = str(meta.get("id") or (path.stem.split("--")[1] if "--" in path.stem else path.stem))
+                event_id = _md_record_id(path)
+                event_groups.setdefault(event_id, []).append(path)
+            for event_id, paths in event_groups.items():
                 if event_id in seen_events:
                     continue
                 seen_events.add(event_id)
-                imported_rels.add(path.relative_to(root).as_posix())
+                chosen_rel = _prefer_record_rel(root, [path.relative_to(root).as_posix() for path in paths])
+                path = root / chosen_rel
+                meta, body = parse_frontmatter(_read_text(path))
+                imported_rels.add(chosen_rel)
                 event = {
                     "id": event_id,
                     "title": meta.get("title") or path.stem,
@@ -1358,7 +1466,14 @@ def import_vault(root: Optional[Path] = None, merge_previous: bool = True) -> Di
                         imported_rels.add(pdf.relative_to(root).as_posix())
             if (root / "README.md").is_file():
                 imported_rels.add("README.md")
-            save_index(_hash_tree(root), managed=imported_rels)
+            if _index_is_for(root):
+                for rel in load_managed():
+                    if not rel.startswith("attachments/images/") or CONFLICT_RE.search(Path(rel).name):
+                        continue
+                    path = _contained_path(root, rel)
+                    if path and path.is_file():
+                        imported_rels.add(rel)
+            save_index(_hash_tree(root), managed=imported_rels, vault_path=root)
             return {"ok": True, "items": len(items), "topics": len(state["topics"]), "path": str(root)}
         finally:
             _applying = False

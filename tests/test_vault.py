@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -482,6 +484,85 @@ def test_cleared_color_in_folder_updates_platform(client: TestClient):
     loaded = client.get("/api/store/scholarflow_state_v2").json()["value"]
     assert not loaded["topics"][0].get("colorVar")
     assert not loaded["calendarEvents"][0].get("colorVar")
+
+
+def test_duplicate_record_keeps_newer_canonical_edit(client: TestClient):
+    _seed(client)
+    root = _create(client)
+    canonical = next((root / "01-notes").rglob("nte_aa01--*.md"))
+    duplicate = canonical.with_name("aaa-older-copy.md")
+    duplicate.write_text(
+        "---\nid: nte_aa01\ntype: note\ntitle: 篩選筆記\nstatus: open\n---\n較舊的重複檔\n",
+        encoding="utf-8",
+    )
+    older = time.time() - 30
+    os.utime(duplicate, (older, older))
+    canonical.write_text(
+        canonical.read_text(encoding="utf-8").replace("第一版筆記內容", "正本較新的外部修改"),
+        encoding="utf-8",
+    )
+    newer = time.time()
+    os.utime(canonical, (newer, newer))
+    client.post("/api/vault/scan")
+    items = client.get("/api/store/scholarflow_unified_items_v1").json()["value"]
+    note = next(item for item in items if item.get("id") == "nte_aa01")
+    assert "正本較新的外部修改" in (note.get("content") or note.get("notes") or "")
+    todo = next(item for item in items if item.get("id") == "tdo_bb02")
+    todo["content"] = "待辦觸發寫回"
+    client.put("/api/store/scholarflow_unified_items_v1", json={"value": items})
+    assert canonical.is_file()
+    assert "正本較新的外部修改" in canonical.read_text(encoding="utf-8")
+    copies = list(canonical.parent.glob("aaa-older-copy.conflict-*.md"))
+    assert copies
+    assert "較舊的重複檔" in copies[0].read_text(encoding="utf-8")
+
+
+def test_calendar_file_without_id_stays_one_record(client: TestClient):
+    _seed(client)
+    root = _create(client)
+    event = root / "07-calendar" / "2027-05-01--cev_plain--開會.md"
+    event.write_text("---\ntype: calendar\ntitle: 開會\ndate: 2027-05-01\n---\n沒有 id 的日曆\n", encoding="utf-8")
+    client.post("/api/vault/scan")
+    state = client.get("/api/store/scholarflow_state_v2").json()["value"]
+    plain = [ev for ev in state["calendarEvents"] if ev.get("id") == "cev_plain"]
+    assert len(plain) == 1
+    plain[0]["note"] = "平台改過日曆"
+    client.put("/api/store/scholarflow_state_v2", json={"value": state})
+    files = [path for path in (root / "07-calendar").glob("*.md") if "cev_plain" in path.name or "cev_plain" in path.read_text(encoding="utf-8")]
+    assert len(files) == 1
+    assert files[0] == event
+    assert "平台改過日曆" in event.read_text(encoding="utf-8")
+    event.write_text(event.read_text(encoding="utf-8").replace("平台改過日曆", "資料夾再改日曆"), encoding="utf-8")
+    client.post("/api/vault/scan")
+    again = client.get("/api/store/scholarflow_state_v2").json()["value"]
+    refreshed = [ev for ev in again["calendarEvents"] if ev.get("id") == "cev_plain"]
+    assert len(refreshed) == 1
+    assert "資料夾再改日曆" in (refreshed[0].get("note") or "")
+
+
+def test_scan_keeps_managed_images_until_note_is_removed(client: TestClient):
+    _seed(client)
+    png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    items = client.get("/api/store/scholarflow_unified_items_v1").json()["value"]
+    items[0]["content"] = f"圖如下\n\n![點](data:image/png;base64,{png})"
+    items[0]["notes"] = items[0]["content"]
+    client.put("/api/store/scholarflow_unified_items_v1", json={"value": items})
+    root = _create(client)
+    image = next((root / "attachments" / "images").rglob("*.png"))
+    unmanaged = root / "attachments" / "images" / "user-drop" / "keep.png"
+    unmanaged.parent.mkdir(parents=True)
+    unmanaged.write_bytes(image.read_bytes())
+    client.post("/api/vault/scan")
+    from backend.config import get_data_dir
+
+    index = json.loads((get_data_dir() / "vault-index.json").read_text(encoding="utf-8"))
+    rel = image.relative_to(root).as_posix()
+    assert rel in index["managed"]
+    assert unmanaged.relative_to(root).as_posix() not in index["managed"]
+    kept = [item for item in client.get("/api/store/scholarflow_unified_items_v1").json()["value"] if item.get("id") != "nte_aa01"]
+    client.put("/api/store/scholarflow_unified_items_v1", json={"value": kept})
+    assert not image.is_file()
+    assert unmanaged.is_file()
 
 
 def test_bridge_does_not_push_local_storage_when_vault_active():
