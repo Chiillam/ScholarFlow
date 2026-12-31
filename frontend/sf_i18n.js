@@ -339,7 +339,10 @@
     if (!(userStrings.has(text) || userStrings.has(bare))) return false;
     // Stored titles stay on every user surface, including short catalog matches.
     if (isUserSurface(el)) return true;
-    // A matching chrome label, such as 寫作 or 無, can still translate.
+    const shortCatalog = String(bare || '').length <= 2 && !!lookup(bare);
+    // A short catalog label, such as empty-state 無, still translates off user surfaces.
+    if (shortCatalog) return false;
+    // A matching chrome label can still translate.
     if (isUiChrome(el) || el.closest('button, a, label')) return false;
     return true;
   }

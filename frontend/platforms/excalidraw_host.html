@@ -49,9 +49,8 @@
     let sceneEpoch = 0;
     let applyingRestore = false;
     // API that last held the scene we intend to keep. A different API that
-    // comes up empty is a remount. The same API going empty is a user edit.
+    // comes up empty is a remount. The same API going empty is the live scene.
     let confirmedApi = null;
-    let userGesture = false;
 
     function compactAppState(appState) {
       const src = appState || {};
@@ -71,16 +70,17 @@
       return out;
     }
 
-    function readSceneFromApi() {
-      if (!api) return lastGoodScene;
-      const elements = api.getSceneElements();
+    function readSceneFromApi(source) {
+      const editor = source || api;
+      if (!editor) return lastGoodScene;
+      const elements = editor.getSceneElements();
       return {
         type: "excalidraw",
         version: 2,
         source: "ScholarFlow",
         elements,
-        appState: compactAppState(api.getAppState()),
-        files: referencedFiles(elements, api.getFiles ? api.getFiles() : {})
+        appState: compactAppState(editor.getAppState()),
+        files: referencedFiles(elements, editor.getFiles ? editor.getFiles() : {})
       };
     }
 
@@ -99,25 +99,28 @@
       return rememberScene(scene || readSceneFromApi());
     }
 
-    function remountEmptiedCanvas() {
+    function remountPending() {
       return !!(api && confirmedApi && api !== confirmedApi);
     }
 
-    function userClearedCanvas() {
-      return !!(userGesture && api && api === confirmedApi);
-    }
-
-    function languageEmptiedCanvas(liveCount) {
-      return languageSettling && liveCount === 0 && visibleCount(lastGoodScene) > 0 && !userClearedCanvas();
+    function outgoingScene(previous) {
+      if (!previous || previous === api) return null;
+      try {
+        return readSceneFromApi(previous);
+      } catch (err) {
+        return null;
+      }
     }
 
     function noteUserScene(elements) {
       if (applyingRestore || !api) return;
       const live = Array.isArray(elements) ? elements : [];
       const liveCount = live.filter((el) => el && !el.isDeleted).length;
-      // Keep the pre-switch drawing when language remounts or rerenders empty.
-      // A clear on the API the user is editing updates lastGoodScene and sticks.
-      if (languageEmptiedCanvas(liveCount)) return;
+      // A new API can report an empty scene before the drawing is restored.
+      // The same API reporting empty is the live scene, including a user clear.
+      if (languageSettling && liveCount === 0 && visibleCount(lastGoodScene) > 0 && remountPending()) {
+        return;
+      }
       try {
         confirmLiveScene(readSceneFromApi());
       } catch (err) {}
@@ -135,8 +138,8 @@
           appState: compactAppState(api.getAppState()),
           files: referencedFiles(elements, api.getFiles ? api.getFiles() : {})
         };
-        // Hide only a language remount that has not been restored yet. A user clear sticks.
-        if (languageEmptiedCanvas(visibleCount(scene))) {
+        // Hide only a remount that has not been restored yet. The current API's empty scene sticks.
+        if (languageSettling && visibleCount(scene) === 0 && visibleCount(lastGoodScene) > 0 && remountPending()) {
           return lastGoodScene;
         }
         return confirmLiveScene(scene);
@@ -233,18 +236,29 @@
           noteUserScene(elements);
         },
         excalidrawAPI: (next) => {
+          const previous = api;
           if (next !== api) apiSerial += 1;
           api = next;
           if (boot) boot.remove();
-          // A remount can attach an empty API after the first settle read.
-          if (languageSettling && visibleCount(lastGoodScene) > 0) {
+          if (!next) return;
+          // langCode updates in place and keeps this API. A new API is a remount.
+          if (previous && next !== previous) {
+            const outgoing = outgoingScene(previous);
+            // If the outgoing editor is already empty, the user cleared it.
+            // Do not put the pre-clear drawing back onto the replacement API.
+            if (outgoing && visibleCount(outgoing) === 0) {
+              lastGoodScene = outgoing;
+              confirmedApi = next;
+              return;
+            }
             let liveCount = 0;
             try { liveCount = visibleCount({ elements: next.getSceneElements() }); } catch (err) { liveCount = 0; }
-            if (liveCount === 0 && !userClearedCanvas()) restoreLanguageScene(lastGoodScene);
+            const keep = (outgoing && visibleCount(outgoing) > 0) ? outgoing : lastGoodScene;
+            if (liveCount === 0 && visibleCount(keep) > 0) restoreLanguageScene(keep);
             else confirmLiveScene();
-          } else if (next && !confirmedApi) {
-            confirmedApi = next;
+            return;
           }
+          if (!confirmedApi) confirmedApi = next;
         }
       }));
     }
@@ -264,10 +278,14 @@
       const nextLang = currentLangCode();
       // sf-lang-change and the iframe storage event can both fire for one switch.
       if (nextLang === renderedLang) return;
-      const captured = readScene() || lastGoodScene;
+      // Prefer an in-place langCode update. root.render keeps the same editor
+      // when React does not replace the Excalidraw instance.
+      let captured = lastGoodScene;
+      try {
+        if (api) captured = readSceneFromApi();
+      } catch (err) {}
       if (captured) lastGoodScene = captured;
       if (api) confirmedApi = api;
-      userGesture = false;
       const serialBefore = apiSerial;
       const epochBefore = sceneEpoch;
       const gen = ++langRenderGen;
@@ -304,9 +322,9 @@
           const keep = lastGoodScene || captured;
           const keepCount = visibleCount(keep);
           const liveCount = visibleCount(live);
-          // Restore only a language remount that emptied the canvas. A user clear
-          // or other edit updates lastGoodScene and must stay.
-          if (keepCount > 0 && liveCount === 0 && keep && !userClearedCanvas()) {
+          // Restore only when a replacement API came up empty. An in-place
+          // language update, a click, or a user clear stays on the live scene.
+          if (keepCount > 0 && liveCount === 0 && keep && remountPending()) {
             restoreLanguageScene(keep);
           } else if (live) {
             try { confirmLiveScene(readSceneFromApi()); } catch (err) {}
@@ -322,12 +340,6 @@
       };
       setTimeout(() => settle(0), 40);
     }
-
-    function markUserGesture() {
-      if (languageSettling) userGesture = true;
-    }
-    window.addEventListener("pointerdown", markUserGesture, true);
-    window.addEventListener("keydown", markUserGesture, true);
 
     window.addEventListener("sf-lang-change", rerenderForLanguage);
     window.addEventListener("storage", function (event) {
