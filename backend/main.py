@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from . import __version__
 from .academic_service import lookup_paper, search_openalex, zotero_pull
 from .similarity_graph import build_similarity_graph
+from .graph_relations import build_graph_relations
 from .ai_proxy import ai_chat, ai_chat_stream, ai_organize_parsed_pdf
 from .calendar_service import collect_all_events, generate_ics_feed
 from .config import PROJECT_ROOT, get_public_settings, load_settings, save_settings
@@ -136,6 +137,12 @@ class ReportGeneratePayload(BaseModel):
 class ZoteroPullPayload(BaseModel):
     limit: int = 50
     merge_into_state: bool = True
+
+
+class GraphRelationsPayload(BaseModel):
+    nodes: List[Dict[str, Any]] = Field(default_factory=list)
+    edges: List[Dict[str, Any]] = Field(default_factory=list)
+    citation_edges: List[Dict[str, Any]] = Field(default_factory=list)
 
 
 class TestNotifyPayload(BaseModel):
@@ -505,6 +512,15 @@ async def api_academic_similarity_graph(
     cap: int = Query(40, ge=2, le=40),
 ) -> Dict[str, Any]:
     return await build_similarity_graph(query=q, doi=doi, title=title, openalex_id=openalex_id, cap=cap)
+
+
+@app.post("/api/academic/similarity-graph/relations")
+async def api_academic_similarity_graph_relations(payload: GraphRelationsPayload) -> Dict[str, Any]:
+    return await build_graph_relations(
+        nodes=payload.nodes,
+        edges=payload.edges,
+        citation_edges=payload.citation_edges,
+    )
 
 
 @app.post("/api/academic/zotero/pull")

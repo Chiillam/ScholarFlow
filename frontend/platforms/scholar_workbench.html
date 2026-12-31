@@ -40,6 +40,28 @@
     .graph-node { cursor: grab; transition: opacity 150ms ease; }
     .graph-node:active { cursor: grabbing; }
     .graph-edge { transition: opacity 150ms ease, stroke-width 150ms ease; }
+    .oa-sim-node { cursor: grab; }
+    .oa-sim-node:active { cursor: grabbing; }
+    .oa-graph-shell.oa-fullscreen {
+      position: fixed; inset: 0; z-index: 90;
+      background: var(--background);
+      padding: 12px 14px 10px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .oa-graph-shell.oa-fullscreen .oa-graph-stage { flex: 1; min-height: 0; }
+    .oa-graph-shell.oa-fullscreen .oa-graph-canvas,
+    .oa-graph-shell.oa-fullscreen #oa-sim-svg { height: 100% !important; min-height: 0; }
+    .oa-graph-canvas {
+      position: relative;
+      background-color: var(--background);
+      background-image: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--border) 80%, transparent) 1px, transparent 0);
+      background-size: 18px 18px;
+    }
+    .oa-hover-card {
+      position: absolute; z-index: 5; max-width: 280px; pointer-events: none;
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 8px 10px; box-shadow: 0 8px 24px color-mix(in srgb, var(--foreground) 10%, transparent);
+    }
   </style>
 <style id="sf-theme-vars">
     :root[data-sf-theme="light"] {
@@ -565,7 +587,15 @@
       oaZoom: 1,
       oaPanX: 0,
       oaPanY: 0,
-      oaShowCites: false
+      oaShowCites: false,
+      oaShowAiRels: true,
+      oaShowSim: true,
+      oaFullscreen: false,
+      oaRelStatus: 'idle',
+      oaRelEngine: '',
+      oaRelNote: '',
+      oaHover: null,
+      oaNeedFit: false
     };
     let matrixUI = { query: '', topicId: 'all', selectedIds: new Set() };
     let writeUI = { sideTab: 'grammar', grammarCat: 'all', phraseLang: 'zh', ignoredIds: new Set(), showFullPreview: false, citeSearch: '', paraQuery: '', paraTopic: 'all', paraTag: 'all', paraStatus: 'all' };
@@ -2360,6 +2390,9 @@
         oa_pdf_url: ((work.open_access || {}).oa_url) || loc.pdf_url || '',
         abstract: reconstructOpenAlexAbstract(work.abstract_inverted_index),
         referenced_works: work.referenced_works || [],
+        keywords: (work.keywords || []).map(k => (k && (k.display_name || k.keyword)) || k).filter(Boolean).slice(0, 8),
+        concepts: (work.concepts || []).map(k => (k && k.display_name) || k).filter(Boolean).slice(0, 8),
+        primary_topic: (work.primary_topic && work.primary_topic.display_name) || '',
         is_seed: work.id === seedId,
         score: Number(score || 0),
         openalex_id: work.id || ''
@@ -2442,7 +2475,7 @@
             }
           };
         }),
-        citation_edges: graph.nodes.flatMap(n => (n.referenced_works || []).filter(ref => byId.has(ref) && ref !== n.id).map(ref => ({ from: n.id, to: ref }))),
+        citation_edges: graph.nodes.flatMap(n => (n.referenced_works || []).filter(ref => byId.has(ref) && ref !== n.id).map(ref => ({ from: n.id, to: ref, origin: 'openalex' }))),
         pool: { size: pool.length, refs_fetched: refs.length, citers_fetched: citers.length, seed_reference_count: (seed.referenced_works || []).length, seed_cited_by_count: seed.cited_by_count || 0 },
         graph_cap: OA_GRAPH_CAP
       };
@@ -2470,6 +2503,116 @@
         if (r.ok) return await r.json();
       } catch (e) {}
       return buildSimilarityGraphInBrowser(payload);
+    }
+
+    function oaNameList(values) {
+      return (values || []).map(v => (v && (v.display_name || v.keyword || v.name)) || v).map(v => String(v || '').trim()).filter(Boolean);
+    }
+    function oaTokens(text) {
+      return new Set(String(text || '').toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, ' ').split(/\s+/).filter(w => w.length > 2));
+    }
+    function oaNodeTerms(node) {
+      const terms = oaTokens(node.title || '');
+      oaNameList(node.keywords).concat(oaNameList(node.concepts), [node.primary_topic || '']).forEach(name => oaTokens(name).forEach(t => terms.add(t)));
+      return terms;
+    }
+    function oaJaccard(a, b) {
+      if (!a.size || !b.size) return 0;
+      let inter = 0; a.forEach(x => { if (b.has(x)) inter++; });
+      return inter / (a.size + b.size - inter);
+    }
+    function oaTitleNeedles(title) {
+      const cleaned = String(title || '').toLowerCase().replace(/\s+/g, ' ').trim();
+      const words = cleaned.replace(/[^a-z0-9\u4e00-\u9fff]+/g, ' ').split(/\s+/).filter(Boolean);
+      const needles = [];
+      if (cleaned.length >= 18) needles.push(cleaned);
+      if (words.length >= 4) { needles.push(words.slice(0, 5).join(' ')); needles.push(words.slice(-4).join(' ')); }
+      return [...new Set(needles.filter(n => n.length >= 12))];
+    }
+    function oaOfflineRelations(data) {
+      const nodes = data.nodes || [];
+      const byId = new Map(nodes.map(n => [n.id, n]));
+      const cites = [];
+      const seenC = new Set();
+      const addCite = (src, dst, origin, reason) => {
+        if (!src || !dst || src === dst || !byId.has(src) || !byId.has(dst)) return;
+        const key = src + '->' + dst;
+        if (seenC.has(key)) return;
+        seenC.add(key);
+        cites.push(reason ? { from: src, to: dst, origin, reason } : { from: src, to: dst, origin });
+      };
+      (data.citation_edges || []).forEach(e => addCite(e.from, e.to, e.origin || 'openalex', e.reason));
+      nodes.forEach(n => (n.referenced_works || []).forEach(ref => addCite(n.id, ref, 'openalex')));
+      nodes.forEach(src => {
+        const abstract = String(src.abstract || '').toLowerCase();
+        if (!abstract) return;
+        nodes.forEach(dst => {
+          if (src.id === dst.id) return;
+          if (src.year && dst.year && Number(src.year) < Number(dst.year)) return;
+          if (oaTitleNeedles(dst.title).some(n => abstract.includes(n))) addCite(src.id, dst.id, 'inferred', '摘要提到對方標題');
+        });
+      });
+      const citeSet = new Set(cites.map(e => e.from + '->' + e.to));
+      const rels = [];
+      const seenP = new Set();
+      const consider = [];
+      (data.edges || []).forEach(e => consider.push([e.source, e.target, Number(e.sim || 0)]));
+      cites.forEach(e => consider.push([e.from, e.to, 0]));
+      consider.forEach(([a, b, sim]) => {
+        if (!byId.has(a) || !byId.has(b) || a === b) return;
+        const key = a < b ? a + '|' + b : b + '|' + a;
+        if (seenP.has(key)) return;
+        seenP.add(key);
+        const na = byId.get(a), nb = byId.get(b);
+        const termsA = oaNodeTerms(na), termsB = oaNodeTerms(nb);
+        const topic = oaJaccard(termsA, termsB);
+        const authA = new Set((na.authors || []).map(x => String(x).toLowerCase()));
+        const sharedAuth = (nb.authors || []).map(x => String(x).toLowerCase()).filter(x => authA.has(x));
+        let kind = '', reason = '', conf = 0.4, src = a, dst = b;
+        if (sharedAuth.length && (topic >= 0.08 || sim >= 0.05)) {
+          kind = 'same_authors'; reason = '共同作者：' + sharedAuth.slice(0, 3).join('、'); conf = 0.7;
+        } else if ((citeSet.has(a + '->' + b) || citeSet.has(b + '->' + a)) && na.year && nb.year && na.year !== nb.year) {
+          const later = Number(na.year) > Number(nb.year) ? a : b;
+          const earlier = later === a ? b : a;
+          kind = 'extends'; reason = '後續文獻延續或引用較早工作'; conf = 0.62; src = earlier; dst = later;
+        } else if (topic >= 0.22) {
+          kind = 'shared_topic'; reason = '主題詞重疊'; conf = 0.55;
+        } else if (topic >= 0.12 && sim >= 0.08) {
+          kind = 'method'; reason = '書目相近且方法／主題詞部分重疊'; conf = 0.5;
+        } else if (topic <= 0.04 && sim >= 0.12) {
+          kind = 'contrasts'; reason = '書目耦合存在，但主題詞幾乎不重疊'; conf = 0.4;
+        }
+        if (kind) rels.push({ source: src, target: dst, kind, reason, confidence: conf, origin: 'offline' });
+      });
+      return {
+        ok: true,
+        engine: 'browser_offline',
+        citation_edges: cites,
+        relation_edges: rels.slice(0, 80),
+        fallback_note: '後端關係分析不可用，已在瀏覽器以本機規則補齊引用與其他關係。'
+      };
+    }
+
+    async function fetchGraphRelations(data) {
+      const payload = {
+        nodes: data.nodes || [],
+        edges: data.edges || [],
+        citation_edges: data.citation_edges || []
+      };
+      try {
+        if (window.SFBackend && typeof window.SFBackend.similarityGraphRelations === 'function' && window.SFBackend.isConnected && window.SFBackend.isConnected()) {
+          return await window.SFBackend.similarityGraphRelations(payload);
+        }
+      } catch (e) {}
+      try {
+        const r = await fetch('/api/academic/similarity-graph/relations', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (r.ok) return await r.json();
+      } catch (e) {}
+      return oaOfflineRelations(data);
     }
 
     function oaExtractDoi(value) {
@@ -2540,6 +2683,9 @@
         graphUI.oaPositions = {};
         graphUI.oaStatus = 'idle';
         graphUI.oaError = '';
+        graphUI.oaRelStatus = 'idle';
+        graphUI.oaRelEngine = '';
+        graphUI.oaRelNote = '';
         if (activeTab === 'graph') renderGraph();
         return;
       }
@@ -2557,11 +2703,42 @@
         graphUI.oaSelected = data.seed && data.seed.id;
         graphUI.oaPositions = {};
         graphUI.oaZoom = 1; graphUI.oaPanX = 0; graphUI.oaPanY = 0;
+        graphUI.oaRelStatus = 'loading';
+        graphUI.oaRelEngine = '';
+        graphUI.oaRelNote = '';
       } catch (err) {
         if (seq !== graphUI.oaLoadSeq) return;
         graphUI.oaGraph = null;
         graphUI.oaStatus = 'error';
         graphUI.oaError = err && err.message ? err.message : String(err);
+        graphUI.oaRelStatus = 'idle';
+      }
+      if (seq !== graphUI.oaLoadSeq) return;
+      if (activeTab === 'graph' && graphUI.view === 'openalex') renderGraph();
+      if (graphUI.oaGraph && seq === graphUI.oaLoadSeq) enrichOpenAlexRelations(seq);
+    }
+
+    async function enrichOpenAlexRelations(seq) {
+      const data = graphUI.oaGraph;
+      if (!data || !(data.nodes || []).length) return;
+      graphUI.oaRelStatus = 'loading';
+      try {
+        const rel = await fetchGraphRelations(data);
+        if (seq !== graphUI.oaLoadSeq) return;
+        if (!rel || rel.ok === false) throw new Error((rel && rel.error) || '關係分析失敗');
+        data.citation_edges = rel.citation_edges || data.citation_edges || [];
+        data.relation_edges = rel.relation_edges || [];
+        graphUI.oaRelEngine = rel.engine || '';
+        graphUI.oaRelNote = rel.fallback_note || '';
+        graphUI.oaRelStatus = 'ready';
+      } catch (err) {
+        if (seq !== graphUI.oaLoadSeq) return;
+        const fallback = oaOfflineRelations(data);
+        data.citation_edges = fallback.citation_edges;
+        data.relation_edges = fallback.relation_edges;
+        graphUI.oaRelEngine = fallback.engine;
+        graphUI.oaRelNote = fallback.fallback_note;
+        graphUI.oaRelStatus = 'ready';
       }
       if (seq !== graphUI.oaLoadSeq) return;
       if (activeTab === 'graph' && graphUI.view === 'openalex') renderGraph();
@@ -2606,12 +2783,12 @@
       const xs = nodes.map(n => n.x), ys = nodes.map(n => n.y);
       const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
       const spanX = Math.max(1, maxX - minX), spanY = Math.max(1, maxY - minY);
-      const scale = Math.min((W - 90) / spanX, (H - 90) / spanY);
-      const offsetX = (W - spanX * scale) / 2;
-      const offsetY = (H - spanY * scale) / 2;
+      // Fill the canvas on both axes so a tall cluster does not sit in a narrow strip.
+      const scaleX = (W - 90) / spanX;
+      const scaleY = (H - 90) / spanY;
       nodes.forEach(n => {
-        n.x = offsetX + (n.x - minX) * scale;
-        n.y = offsetY + (n.y - minY) * scale;
+        n.x = 45 + (n.x - minX) * scaleX;
+        n.y = 45 + (n.y - minY) * scaleY;
         n.x = Math.max(28, Math.min(W - 28, n.x));
         n.y = Math.max(28, Math.min(H - 28, n.y));
         graphUI.oaPositions[n.id] = { x: n.x, y: n.y };
@@ -2656,69 +2833,166 @@
       showToast(`已將「${node.title.slice(0, 28)}」加入文獻庫`, 'success');
     }
 
+    function oaKindLabel(kind) {
+      return ({
+        shared_topic: '共同主題',
+        method: '方法相近',
+        extends: '延伸／後續',
+        contrasts: '對照／分歧',
+        same_authors: '共同作者'
+      })[kind] || kind;
+    }
+    function oaKindStroke(kind) {
+      return ({
+        shared_topic: 'var(--chart-5)',
+        method: 'var(--chart-3)',
+        extends: 'var(--chart-2)',
+        contrasts: 'var(--error)',
+        same_authors: 'var(--chart-6)'
+      })[kind] || 'var(--chart-4)';
+    }
+    function oaEngineLabel(engine) {
+      return ({
+        backend_llm: '後端模型',
+        offline_heuristic: '本機規則（未啟用外部模型）',
+        offline_fallback: '本機規則（模型連線失敗）',
+        browser_offline: '瀏覽器本機規則'
+      })[engine] || engine || '';
+    }
+    function oaPreparedNodes(data, W, H) {
+      const years = data.nodes.map(n => n.year).filter(Boolean);
+      const yMin = years.length ? Math.min(...years) : 0, yMax = years.length ? Math.max(...years) : 0;
+      const cites = data.nodes.map(n => Math.sqrt(n.citations || 0));
+      const cLo = Math.min(...cites), cHi = Math.max(...cites);
+      const nodes = data.nodes.map(n => {
+        const v = Math.sqrt(n.citations || 0);
+        const t = cHi === cLo ? 0.5 : (v - cLo) / (cHi - cLo);
+        return Object.assign({}, n, { r: Math.max(7 + t * 16, n.is_seed ? 16 : 0) });
+      });
+      let laidOut = false;
+      if (!nodes.every(n => graphUI.oaPositions[n.id])) { layoutOpenAlexGraph(nodes, data.edges || [], W, H); laidOut = true; }
+      else nodes.forEach(n => { n.x = graphUI.oaPositions[n.id].x; n.y = graphUI.oaPositions[n.id].y; });
+      return { nodes, yMin, yMax, laidOut };
+    }
+    function oaFitView(W, H) {
+      const ids = Object.keys(graphUI.oaPositions || {});
+      if (!ids.length) { graphUI.oaZoom = 1; graphUI.oaPanX = 0; graphUI.oaPanY = 0; return; }
+      const xs = ids.map(id => graphUI.oaPositions[id].x);
+      const ys = ids.map(id => graphUI.oaPositions[id].y);
+      const minX = Math.min(...xs), maxX = Math.max(...xs);
+      const minY = Math.min(...ys), maxY = Math.max(...ys);
+      const spanX = Math.max(1, maxX - minX), spanY = Math.max(1, maxY - minY);
+      const zoom = Math.max(0.45, Math.min(2.8, Math.min((W - 88) / spanX, (H - 88) / spanY)));
+      graphUI.oaZoom = zoom;
+      graphUI.oaPanX = W / 2 - zoom * (minX + maxX) / 2;
+      graphUI.oaPanY = H / 2 - zoom * (minY + maxY) / 2;
+    }
+    function oaNeighbourIds(data, id) {
+      const connected = new Set();
+      if (!id) return connected;
+      connected.add(id);
+      (data.edges || []).forEach(e => { if (e.source === id) connected.add(e.target); if (e.target === id) connected.add(e.source); });
+      if (graphUI.oaShowCites) (data.citation_edges || []).forEach(e => { if (e.from === id) connected.add(e.to); if (e.to === id) connected.add(e.from); });
+      if (graphUI.oaShowAiRels) (data.relation_edges || []).forEach(e => { if (e.source === id) connected.add(e.target); if (e.target === id) connected.add(e.source); });
+      return connected;
+    }
+    function oaSelectNode(id, focus) {
+      graphUI.oaSelected = id;
+      if (focus && id && graphUI.oaPositions[id]) {
+        const W = 920, H = graphUI.oaFullscreen ? 720 : 560;
+        graphUI.oaPanX = W / 2 - graphUI.oaPositions[id].x * graphUI.oaZoom;
+        graphUI.oaPanY = H / 2 - graphUI.oaPositions[id].y * graphUI.oaZoom;
+      }
+      renderGraph();
+    }
+    function oaRebuildAround(node) {
+      if (!node) return;
+      graphUI.oaOpenAlexId = node.id;
+      graphUI.oaQuery = node.title || node.id;
+      graphUI.oaDoi = node.doi || '';
+      graphUI.oaTitle = node.title || '';
+      graphUI.oaPaperId = '';
+      loadOpenAlexSimilarityGraph();
+    }
+
     function renderOpenAlexSimilarityGraph() {
       const root = document.getElementById('view-graph');
       const data = graphUI.oaGraph;
       const seedTitle = data && data.seed ? data.seed.title : '';
       const paperOpts = state.papers.map(p => `<option value="${esc(p.id)}" ${graphUI.oaPaperId === p.id ? 'selected' : ''}>${esc((p.title || '').slice(0, 72))}</option>`).join('');
+      const relReady = graphUI.oaRelStatus === 'ready' && data;
+      const relBit = graphUI.oaRelStatus === 'loading' ? ' · 正在補齊引用並識別其他關係…'
+        : relReady ? ` · 引用 ${(data.citation_edges || []).length} · AI／規則關係 ${(data.relation_edges || []).length}${graphUI.oaRelEngine ? ' · ' + oaEngineLabel(graphUI.oaRelEngine) : ''}`
+        : '';
       const statusText = graphUI.oaStatus === 'loading' ? '正在向 OpenAlex 取得參考文獻與被引文獻，並以書目耦合＋共被引計算相似度…'
         : graphUI.oaStatus === 'error' ? graphUI.oaError
-        : data ? `種子文獻：${seedTitle} · 節點 ${data.nodes.length} · 相似邊 ${data.edges.length} · 候選池 ${((data.pool || {}).size) || 0}（參考 ${(data.pool || {}).refs_fetched || 0}＋被引 ${(data.pool || {}).citers_fetched || 0}）`
+        : data ? `種子文獻：${seedTitle} · 節點 ${data.nodes.length} · 相似邊 ${data.edges.length} · 候選池 ${((data.pool || {}).size) || 0}（參考 ${(data.pool || {}).refs_fetched || 0}＋被引 ${(data.pool || {}).citers_fetched || 0}）${relBit}`
         : '選擇文獻庫中的一篇論文，或輸入 DOI／標題。圖譜節點來自 OpenAlex 書目耦合與共被引，不是關鍵詞重疊。';
 
+      const W = 920, H = graphUI.oaFullscreen ? 720 : 560;
       let canvasHtml = `<div class="h-[480px] flex items-center justify-center text-xs text-[var(--muted-foreground)] px-6 text-center">${esc(statusText)}</div>`;
-      let inspector = `<div class="text-xs text-[var(--muted-foreground)] space-y-2"><p>點選節點可查看摘要、相似度分數，以及把該篇加入文獻庫或以它重建圖譜。</p><p>連線代表書目耦合或共被引，不一定互相引用。節點大小為引用數，顏色為出版年。</p></div>`;
+      let inspector = `<div class="text-xs text-[var(--muted-foreground)] space-y-2"><p>點選節點可查看摘要、相似度分數，以及把該篇加入文獻庫或以它重建圖譜。拖曳節點可調整位置，空白處拖曳可平移，滾輪可縮放。</p><p>連線代表書目耦合或共被引，不一定互相引用。節點大小為引用數，顏色為出版年。後端會補齊引用，並另外標出共同主題、方法、延伸、對照與共同作者。</p></div>`;
+      let nodes = [];
+      let nMap = new Map();
 
       if (data && data.nodes && data.nodes.length) {
-        const W = 920, H = 560;
-        const years = data.nodes.map(n => n.year).filter(Boolean);
-        const yMin = years.length ? Math.min(...years) : 0, yMax = years.length ? Math.max(...years) : 0;
-        const cites = data.nodes.map(n => Math.sqrt(n.citations || 0));
-        const cLo = Math.min(...cites), cHi = Math.max(...cites);
-        const nodes = data.nodes.map(n => {
-          const v = Math.sqrt(n.citations || 0);
-          const t = cHi === cLo ? 0.5 : (v - cLo) / (cHi - cLo);
-          return Object.assign({}, n, { r: Math.max(7 + t * 16, n.is_seed ? 16 : 0) });
-        });
-        if (!nodes.every(n => graphUI.oaPositions[n.id])) layoutOpenAlexGraph(nodes, data.edges || [], W, H);
-        else nodes.forEach(n => { n.x = graphUI.oaPositions[n.id].x; n.y = graphUI.oaPositions[n.id].y; });
-        const nMap = new Map(nodes.map(n => [n.id, n]));
+        const prepared = oaPreparedNodes(data, W, H);
+        if (prepared.laidOut || graphUI.oaNeedFit) { oaFitView(W, H); graphUI.oaNeedFit = false; }
+        nodes = prepared.nodes;
+        nMap = new Map(nodes.map(n => [n.id, n]));
         const selected = graphUI.oaSelected;
-        const connected = new Set();
-        if (selected) {
-          connected.add(selected);
-          (data.edges || []).forEach(e => { if (e.source === selected) connected.add(e.target); if (e.target === selected) connected.add(e.source); });
-        }
+        const connected = oaNeighbourIds(data, selected);
         const citeEdges = graphUI.oaShowCites ? (data.citation_edges || []) : [];
+        const relEdges = graphUI.oaShowAiRels ? (data.relation_edges || []) : [];
+        const simEdges = graphUI.oaShowSim ? (data.edges || []) : [];
         canvasHtml = `
-          <svg id="oa-sim-svg" viewBox="0 0 ${W} ${H}" class="w-full h-[480px] sm:h-[540px] select-none touch-none cursor-grab active:cursor-grabbing">
+          <svg id="oa-sim-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" class="w-full ${graphUI.oaFullscreen ? 'h-full' : 'h-[480px] sm:h-[540px]'} select-none touch-none cursor-grab active:cursor-grabbing">
+            <defs>
+              <marker id="oa-cite-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--muted-foreground)"></path>
+              </marker>
+            </defs>
             <g id="oa-sim-viewport" transform="translate(${graphUI.oaPanX}, ${graphUI.oaPanY}) scale(${graphUI.oaZoom})">
-              ${(data.edges || []).map(e => {
+              ${simEdges.map(e => {
                 const a = nMap.get(e.source), b = nMap.get(e.target); if (!a || !b) return '';
                 const dim = selected && !(e.source === selected || e.target === selected);
-                return `<line class="oa-sim-edge" data-edge-from="${e.source}" data-edge-to="${e.target}" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="var(--link)" stroke-width="${Math.max(1.2, Math.min(4.2, (e.sim || 0) * 4))}" opacity="${dim ? 0.12 : 0.7}" />`;
+                return `<line class="oa-sim-edge" data-oa-edge="sim" data-edge-from="${e.source}" data-edge-to="${e.target}" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="var(--link)" stroke-width="${Math.max(1.2, Math.min(4.2, (e.sim || 0) * 4))}" opacity="${dim ? 0.12 : 0.72}" />`;
               }).join('')}
               ${citeEdges.map(e => {
                 const a = nMap.get(e.from), b = nMap.get(e.to); if (!a || !b) return '';
-                return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="var(--muted-foreground)" stroke-dasharray="3 3" stroke-width="1" opacity="0.45" />`;
+                const dim = selected && !(e.from === selected || e.to === selected);
+                return `<line class="oa-cite-edge" data-oa-edge="cite" data-edge-from="${e.from}" data-edge-to="${e.to}" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="var(--muted-foreground)" stroke-dasharray="4 3" stroke-width="1.15" opacity="${dim ? 0.1 : 0.55}" marker-end="url(#oa-cite-arrow)" />`;
+              }).join('')}
+              ${relEdges.map(e => {
+                const a = nMap.get(e.source), b = nMap.get(e.target); if (!a || !b) return '';
+                const dim = selected && !(e.source === selected || e.target === selected);
+                return `<line class="oa-rel-edge" data-oa-edge="rel" data-edge-kind="${esc(e.kind || '')}" data-edge-from="${e.source}" data-edge-to="${e.target}" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${oaKindStroke(e.kind)}" stroke-width="1.7" stroke-dasharray="${e.kind === 'contrasts' ? '2 3' : '7 3'}" opacity="${dim ? 0.1 : 0.82}" />`;
               }).join('')}
               ${nodes.map(n => {
                 const dim = selected && !connected.has(n.id);
-                const fill = yearColor(n.year, yMin, yMax);
+                const fill = yearColor(n.year, prepared.yMin, prepared.yMax);
                 const label = ((n.authors && n.authors[0]) ? n.authors[0].split(' ').pop() : (n.title || '')).slice(0, 16);
                 const showLabel = n.is_seed || selected === n.id || connected.has(n.id);
-                return `<g class="oa-sim-node" data-oa-node="${n.id}" transform="translate(${n.x}, ${n.y})" opacity="${dim ? 0.22 : 1}" style="cursor:pointer">
-                  <title>${esc(n.title || '')}</title>
+                return `<g class="oa-sim-node" data-oa-node="${n.id}" transform="translate(${n.x}, ${n.y})" opacity="${dim ? 0.22 : 1}">
                   ${n.is_seed ? `<circle r="${n.r + 5}" fill="none" stroke="var(--primary)" stroke-width="3" />` : ''}
                   <circle r="${n.r}" fill="${fill}" stroke="${selected === n.id ? 'var(--foreground)' : 'var(--card)'}" stroke-width="${selected === n.id ? 2.4 : 1.2}" />
                   ${showLabel ? `<text y="${n.r + 12}" text-anchor="middle" fill="var(--foreground)" font-size="10">${esc(label)}${n.year ? ' (' + n.year + ')' : ''}</text>` : ''}
                 </g>`;
               }).join('')}
             </g>
-          </svg>`;
+          </svg>
+          <div id="oa-hover-card" class="oa-hover-card hidden"></div>`;
         const sel = nodes.find(n => n.id === selected) || data.seed;
         if (sel) {
           const related = (data.edges || []).filter(e => e.source === sel.id || e.target === sel.id).map(e => {
+            const oid = e.source === sel.id ? e.target : e.source;
+            return { edge: e, node: nMap.get(oid) };
+          }).filter(x => x.node);
+          const citesOf = (data.citation_edges || []).filter(e => e.from === sel.id || e.to === sel.id).map(e => {
+            const oid = e.from === sel.id ? e.to : e.from;
+            return { edge: e, node: nMap.get(oid), outgoing: e.from === sel.id };
+          }).filter(x => x.node);
+          const relOf = (data.relation_edges || []).filter(e => e.source === sel.id || e.target === sel.id).map(e => {
             const oid = e.source === sel.id ? e.target : e.source;
             return { edge: e, node: nMap.get(oid) };
           }).filter(x => x.node);
@@ -2732,6 +3006,7 @@
               <div class="flex flex-wrap gap-1.5">
                 <button id="oa-rebuild" class="px-2.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">以此篇重建圖譜</button>
                 <button id="oa-import" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)]">加入文獻庫</button>
+                <button id="oa-follow" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)]">跟隨此篇</button>
                 ${sel.url ? `<a href="${esc(sel.url)}" target="_blank" rel="noopener" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] text-[var(--link)]">OpenAlex / DOI ↗</a>` : ''}
               </div>
               <div class="pt-2 border-t border-[var(--border)] space-y-1.5">
@@ -2742,19 +3017,38 @@
                     <div class="text-[var(--muted-foreground)] mt-0.5">${item.edge.evidence && item.edge.evidence.shared_refs && item.edge.evidence.shared_refs.count ? `共同參考 ${item.edge.evidence.shared_refs.count} 篇` : ''}${item.edge.evidence && item.edge.evidence.co_cite && item.edge.evidence.co_cite.count ? ` · 共被引 ${item.edge.evidence.co_cite.count}` : ''}</div>
                   </button>`).join('') : '<p class="text-[var(--muted-foreground)]">此節點在圖上沒有相似邊。</p>'}
               </div>
+              <div class="pt-2 border-t border-[var(--border)] space-y-1.5">
+                <div class="font-semibold">引用關係</div>
+                ${citesOf.length ? citesOf.slice(0, 8).map(item => `
+                  <button data-oa-pick="${item.node.id}" class="w-full text-left p-2 rounded bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)]">
+                    <div class="font-medium truncate">${item.outgoing ? '引用 → ' : '被引 ← '}${esc(item.node.title)}</div>
+                    <div class="text-[var(--muted-foreground)] mt-0.5">${esc(item.edge.origin === 'ai' ? '模型補齊' : item.edge.origin === 'inferred' ? '摘要推得' : 'OpenAlex')}${item.edge.reason ? ' · ' + esc(item.edge.reason) : ''}</div>
+                  </button>`).join('') : '<p class="text-[var(--muted-foreground)]">此節點在圖上沒有引用邊。</p>'}
+              </div>
+              <div class="pt-2 border-t border-[var(--border)] space-y-1.5">
+                <div class="font-semibold">其他關係</div>
+                ${relOf.length ? relOf.slice(0, 8).map(item => `
+                  <button data-oa-pick="${item.node.id}" class="w-full text-left p-2 rounded bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)]">
+                    <div class="flex items-center justify-between gap-2"><span class="font-medium truncate">${esc(item.node.title)}</span><span class="text-[var(--link)]">${esc(oaKindLabel(item.edge.kind))}</span></div>
+                    <div class="text-[var(--muted-foreground)] mt-0.5">${esc(item.edge.reason || '')}</div>
+                  </button>`).join('') : `<p class="text-[var(--muted-foreground)]">${graphUI.oaRelStatus === 'loading' ? '正在識別其他關係…' : '此節點目前沒有其他關係。'}</p>`}
+              </div>
             </div>`;
         }
       }
 
+      const fs = graphUI.oaFullscreen;
       root.innerHTML = `
+        <div id="oa-graph-shell" class="oa-graph-shell ${fs ? 'oa-fullscreen' : 'space-y-3'}">
         <div class="flex flex-wrap items-end justify-between gap-3 pb-3 border-b border-[var(--border)]">
           <div>
             <h2 class="text-xl font-bold tracking-tight">OpenAlex 相似文獻圖譜</h2>
-            <p class="text-xs text-[var(--muted-foreground)] mt-1">沿用 GraphPapers 做法：以 OpenAlex 書目耦合與共被引找出種子文獻周圍最相近的 40 篇，邊表示相似而非引用。</p>
+            <p class="text-xs text-[var(--muted-foreground)] mt-1">沿用 GraphPapers 做法：以 OpenAlex 書目耦合與共被引找出種子文獻周圍最相近的 40 篇。相似邊維持不變；引用與其他關係由後端補齊或識別。</p>
           </div>
           <div class="flex flex-wrap gap-2">
             <button data-gr-view="library" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium">庫內主題圖譜</button>
             <button data-gr-view="openalex" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium">OpenAlex 相似圖譜</button>
+            <button id="oa-fullscreen" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium">${fs ? '離開全螢幕' : '全螢幕'}</button>
           </div>
         </div>
         <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 flex flex-wrap items-center gap-2 text-xs">
@@ -2765,27 +3059,52 @@
           <input id="oa-q" type="search" value="${esc(graphUI.oaQuery)}" placeholder="DOI、OpenAlex ID、arXiv 或標題" class="min-w-[200px] flex-[2] px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--content)]" />
           <button id="oa-build" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">建立圖譜</button>
           <button id="oa-demo" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)]">示範：Attention Is All You Need</button>
-          <label class="flex items-center gap-1.5 cursor-pointer"><input id="oa-cites" type="checkbox" ${graphUI.oaShowCites ? 'checked' : ''} class="accent-[var(--primary)]" /><span>疊加真實引用</span></label>
+          <label class="flex items-center gap-1.5 cursor-pointer"><input id="oa-sim" type="checkbox" ${graphUI.oaShowSim ? 'checked' : ''} class="accent-[var(--primary)]" /><span>相似邊</span></label>
+          <label class="flex items-center gap-1.5 cursor-pointer"><input id="oa-cites" type="checkbox" ${graphUI.oaShowCites ? 'checked' : ''} class="accent-[var(--primary)]" /><span>疊加引用（含補齊）</span></label>
+          <label class="flex items-center gap-1.5 cursor-pointer"><input id="oa-rels" type="checkbox" ${graphUI.oaShowAiRels ? 'checked' : ''} class="accent-[var(--primary)]" /><span>其他關係</span></label>
         </div>
         <p class="text-xs ${graphUI.oaStatus === 'error' ? 'text-[var(--error)]' : 'text-[var(--muted-foreground)]'}">${esc(statusText)}</p>
-        <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
-          <div class="xl:col-span-8 bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden">
+        ${graphUI.oaRelNote ? `<p class="text-[11px] text-[var(--muted-foreground)]">${esc(graphUI.oaRelNote)}</p>` : ''}
+        <div class="oa-graph-stage grid grid-cols-1 ${fs ? 'xl:grid-cols-12 flex-1 min-h-0' : 'xl:grid-cols-12'} gap-4 items-stretch">
+          <div class="${fs ? 'xl:col-span-8 min-h-0 flex flex-col' : 'xl:col-span-8'} bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden">
             <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-[var(--border)] bg-[var(--sidebar)] text-xs text-[var(--muted-foreground)]">
-              <span>圓圈外框＝種子文獻 · 大小＝引用數 · 顏色＝年份</span>
+              <span>圓圈外框＝種子文獻 · 大小＝引用數 · 顏色＝年份 · 實線＝相似 · 虛線箭頭＝引用 · 彩線＝其他關係</span>
               <div class="flex items-center gap-1">
+                <span id="oa-zoom-lbl" class="mono-num px-1">${Math.round(graphUI.oaZoom * 100)}%</span>
                 <button id="oa-zoom-out" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)]">−</button>
                 <button id="oa-zoom-in" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)]">＋</button>
                 <button id="oa-fit" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)]">適應視窗</button>
               </div>
             </div>
-            <div class="bg-[var(--background)]">${canvasHtml}</div>
+            <div class="oa-graph-canvas ${fs ? 'flex-1 min-h-0' : ''}">${canvasHtml}</div>
+            <div class="px-3 py-2 border-t border-[var(--border)] bg-[var(--sidebar)] text-[11px] text-[var(--muted-foreground)] flex flex-wrap gap-x-3 gap-y-1">
+              <span><i class="inline-block w-3 h-0.5 align-middle mr-1" style="background:var(--link)"></i>相似邊</span>
+              <span><i class="inline-block w-3 h-0.5 align-middle mr-1" style="background:var(--muted-foreground)"></i>引用關係</span>
+              <span><i class="inline-block w-3 h-0.5 align-middle mr-1" style="background:var(--chart-5)"></i>共同主題</span>
+              <span><i class="inline-block w-3 h-0.5 align-middle mr-1" style="background:var(--chart-3)"></i>方法相近</span>
+              <span><i class="inline-block w-3 h-0.5 align-middle mr-1" style="background:var(--chart-2)"></i>延伸／後續</span>
+              <span><i class="inline-block w-3 h-0.5 align-middle mr-1" style="background:var(--error)"></i>對照／分歧</span>
+              <span><i class="inline-block w-3 h-0.5 align-middle mr-1" style="background:var(--chart-6)"></i>共同作者</span>
+            </div>
           </div>
-          <aside class="xl:col-span-4 bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 max-h-[585px] overflow-y-auto scrollbar-thin">${inspector}</aside>
+          <aside class="${fs ? 'xl:col-span-4 min-h-0' : 'xl:col-span-4'} bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 ${fs ? 'overflow-y-auto' : 'max-h-[585px] overflow-y-auto'} scrollbar-thin">${inspector}</aside>
         </div>
         <p class="text-[11px] text-[var(--muted-foreground)]">相似圖方法來自 <a class="text-[var(--link)] hover:underline" href="https://github.com/OddThumb/GraphPapers" target="_blank" rel="noopener">GraphPapers</a>（MIT，Copyright (c) 2026 Sangin Kim, Sehwan Cheon）。資料來自 OpenAlex。<a class="text-[var(--link)] hover:underline" href="${graphPapersLicenseHref()}" target="_blank" rel="noopener">授權全文</a></p>
+        </div>
       `;
 
-      root.querySelectorAll('[data-gr-view]').forEach(b => b.addEventListener('click', () => { graphUI.view = b.getAttribute('data-gr-view'); renderGraph(); }));
+      if (!graphUI.oaKeysBound) {
+        graphUI.oaKeysBound = true;
+        document.addEventListener('keydown', ev => {
+          if (ev.key === 'Escape' && graphUI.oaFullscreen && graphUI.view === 'openalex') {
+            graphUI.oaFullscreen = false;
+            graphUI.oaNeedFit = true;
+            renderGraph();
+          }
+        });
+      }
+
+      root.querySelectorAll('[data-gr-view]').forEach(b => b.addEventListener('click', () => { graphUI.view = b.getAttribute('data-gr-view'); if (graphUI.view !== 'openalex') graphUI.oaFullscreen = false; renderGraph(); }));
       document.getElementById('oa-paper').addEventListener('change', e => {
         const pid = e.target.value;
         if (!pid) return;
@@ -2809,43 +3128,139 @@
         loadOpenAlexSimilarityGraph();
       });
       document.getElementById('oa-cites').addEventListener('change', e => { graphUI.oaShowCites = e.target.checked; renderGraph(); });
-      document.getElementById('oa-zoom-in')?.addEventListener('click', () => { graphUI.oaZoom = Math.min(2.4, graphUI.oaZoom + 0.15); renderGraph(); });
-      document.getElementById('oa-zoom-out')?.addEventListener('click', () => { graphUI.oaZoom = Math.max(0.45, graphUI.oaZoom - 0.15); renderGraph(); });
-      document.getElementById('oa-fit')?.addEventListener('click', () => { graphUI.oaZoom = 1; graphUI.oaPanX = 0; graphUI.oaPanY = 0; renderGraph(); });
-      root.querySelectorAll('[data-oa-pick]').forEach(b => b.addEventListener('click', () => { graphUI.oaSelected = b.getAttribute('data-oa-pick'); renderGraph(); }));
-      const selNode = data && (data.nodes || []).find(n => n.id === graphUI.oaSelected);
-      document.getElementById('oa-rebuild')?.addEventListener('click', () => {
-        if (!selNode) return;
-        graphUI.oaOpenAlexId = selNode.id;
-        graphUI.oaQuery = selNode.title || selNode.id;
-        graphUI.oaDoi = selNode.doi || '';
-        graphUI.oaTitle = selNode.title || '';
-        graphUI.oaPaperId = '';
-        loadOpenAlexSimilarityGraph();
-      });
-      document.getElementById('oa-import')?.addEventListener('click', () => { if (selNode) importOpenAlexNode(selNode); });
-      root.querySelectorAll('[data-oa-node]').forEach(g => g.addEventListener('click', ev => { ev.stopPropagation(); graphUI.oaSelected = g.getAttribute('data-oa-node'); renderGraph(); }));
+      document.getElementById('oa-rels').addEventListener('change', e => { graphUI.oaShowAiRels = e.target.checked; renderGraph(); });
+      document.getElementById('oa-sim').addEventListener('change', e => { graphUI.oaShowSim = e.target.checked; renderGraph(); });
+      document.getElementById('oa-fullscreen')?.addEventListener('click', () => { graphUI.oaFullscreen = !graphUI.oaFullscreen; graphUI.oaNeedFit = true; renderGraph(); });
 
       const svg = document.getElementById('oa-sim-svg');
+      const vp = document.getElementById('oa-sim-viewport');
+      const zoomLbl = document.getElementById('oa-zoom-lbl');
+      const hoverCard = document.getElementById('oa-hover-card');
+      const updateViewport = () => {
+        if (vp) vp.setAttribute('transform', `translate(${graphUI.oaPanX}, ${graphUI.oaPanY}) scale(${graphUI.oaZoom})`);
+        if (zoomLbl) zoomLbl.textContent = `${Math.round(graphUI.oaZoom * 100)}%`;
+      };
+      const setZoomAt = (next, sx, sy) => {
+        const z0 = graphUI.oaZoom;
+        const z1 = Math.max(0.45, Math.min(2.8, next));
+        const wx = (sx - graphUI.oaPanX) / z0;
+        const wy = (sy - graphUI.oaPanY) / z0;
+        graphUI.oaZoom = z1;
+        graphUI.oaPanX = sx - wx * z1;
+        graphUI.oaPanY = sy - wy * z1;
+        updateViewport();
+      };
+      document.getElementById('oa-zoom-in')?.addEventListener('click', () => setZoomAt(graphUI.oaZoom + 0.15, W / 2, H / 2));
+      document.getElementById('oa-zoom-out')?.addEventListener('click', () => setZoomAt(graphUI.oaZoom - 0.15, W / 2, H / 2));
+      document.getElementById('oa-fit')?.addEventListener('click', () => { oaFitView(W, H); updateViewport(); });
+
+      root.querySelectorAll('[data-oa-pick]').forEach(b => b.addEventListener('click', () => oaSelectNode(b.getAttribute('data-oa-pick'), true)));
+      const selNode = data && (data.nodes || []).find(n => n.id === graphUI.oaSelected);
+      document.getElementById('oa-rebuild')?.addEventListener('click', () => oaRebuildAround(selNode));
+      document.getElementById('oa-import')?.addEventListener('click', () => { if (selNode) importOpenAlexNode(selNode); });
+      document.getElementById('oa-follow')?.addEventListener('click', () => { if (selNode) oaSelectNode(selNode.id, true); });
+
       if (svg) {
-        let panning = false, start = null, pan0 = null;
+        const screenToSvg = ev => {
+          const rect = svg.getBoundingClientRect();
+          return { x: ((ev.clientX - rect.left) / Math.max(1, rect.width)) * W, y: ((ev.clientY - rect.top) / Math.max(1, rect.height)) * H };
+        };
+        const refreshEdges = nid => {
+          svg.querySelectorAll('[data-edge-from]').forEach(line => {
+            const from = line.getAttribute('data-edge-from'), to = line.getAttribute('data-edge-to');
+            if (from !== nid && to !== nid) return;
+            const a = graphUI.oaPositions[from], b = graphUI.oaPositions[to];
+            if (!a || !b) return;
+            line.setAttribute('x1', a.x); line.setAttribute('y1', a.y);
+            line.setAttribute('x2', b.x); line.setAttribute('y2', b.y);
+          });
+        };
+        const showHover = (nid, ev) => {
+          if (!hoverCard || !data) return;
+          const node = (data.nodes || []).find(n => n.id === nid);
+          if (!node) { hoverCard.classList.add('hidden'); return; }
+          const canvas = svg.parentElement;
+          const rect = canvas.getBoundingClientRect();
+          hoverCard.innerHTML = `<div class="text-[11px] font-semibold leading-snug">${esc(node.title || '')}</div>
+            <div class="text-[10px] text-[var(--muted-foreground)] mt-1">${esc(((node.authors || [])[0] || ''))}${node.year ? ' · ' + node.year : ''} · ${node.citations || 0} 引用</div>
+            <div class="text-[10px] text-[var(--muted-foreground)] mt-1">${esc((node.abstract || '').slice(0, 140))}${(node.abstract || '').length > 140 ? '…' : ''}</div>`;
+          hoverCard.classList.remove('hidden');
+          const left = Math.min(rect.width - 290, Math.max(8, ev.clientX - rect.left + 12));
+          const top = Math.min(rect.height - 110, Math.max(8, ev.clientY - rect.top + 12));
+          hoverCard.style.left = left + 'px';
+          hoverCard.style.top = top + 'px';
+        };
+        const applyHover = hid => {
+          if (graphUI.oaSelected) return;
+          const nbrs = oaNeighbourIds(data, hid);
+          svg.querySelectorAll('.oa-sim-node').forEach(g => {
+            const id = g.getAttribute('data-oa-node');
+            g.style.opacity = !hid ? 1 : (nbrs.has(id) ? 1 : 0.22);
+          });
+          svg.querySelectorAll('[data-edge-from]').forEach(line => {
+            const f = line.getAttribute('data-edge-from'), t = line.getAttribute('data-edge-to');
+            line.style.opacity = !hid ? '' : ((f === hid || t === hid) ? 0.95 : 0.1);
+          });
+        };
+
+        let dragNode = null, panning = false, startPt = null, startPan = null, moved = false;
+        svg.querySelectorAll('[data-oa-node]').forEach(g => {
+          const nid = g.getAttribute('data-oa-node');
+          g.addEventListener('pointerenter', ev => { applyHover(nid); showHover(nid, ev); });
+          g.addEventListener('pointermove', ev => { if (!dragNode) showHover(nid, ev); });
+          g.addEventListener('pointerleave', () => { applyHover(null); if (hoverCard) hoverCard.classList.add('hidden'); });
+          g.addEventListener('dblclick', ev => {
+            ev.stopPropagation();
+            const node = (data.nodes || []).find(n => n.id === nid);
+            oaRebuildAround(node);
+          });
+          g.addEventListener('pointerdown', ev => {
+            ev.stopPropagation();
+            dragNode = nid; moved = false;
+            startPt = screenToSvg(ev);
+            g.setPointerCapture?.(ev.pointerId);
+          });
+        });
         svg.addEventListener('pointerdown', ev => {
           if (ev.target.closest('[data-oa-node]')) return;
-          panning = true; start = { x: ev.clientX, y: ev.clientY }; pan0 = { x: graphUI.oaPanX, y: graphUI.oaPanY };
+          panning = true; moved = false;
+          startPt = screenToSvg(ev);
+          startPan = { x: graphUI.oaPanX, y: graphUI.oaPanY };
           svg.setPointerCapture?.(ev.pointerId);
         });
         svg.addEventListener('pointermove', ev => {
-          if (!panning) return;
-          graphUI.oaPanX = pan0.x + (ev.clientX - start.x);
-          graphUI.oaPanY = pan0.y + (ev.clientY - start.y);
-          const vp = document.getElementById('oa-sim-viewport');
-          if (vp) vp.setAttribute('transform', `translate(${graphUI.oaPanX}, ${graphUI.oaPanY}) scale(${graphUI.oaZoom})`);
+          const pt = screenToSvg(ev);
+          if (dragNode) {
+            if (Math.abs(pt.x - startPt.x) + Math.abs(pt.y - startPt.y) > 3) moved = true;
+            const worldX = (pt.x - graphUI.oaPanX) / graphUI.oaZoom;
+            const worldY = (pt.y - graphUI.oaPanY) / graphUI.oaZoom;
+            graphUI.oaPositions[dragNode] = { x: worldX, y: worldY };
+            const g = svg.querySelector(`[data-oa-node="${dragNode}"]`);
+            if (g) g.setAttribute('transform', `translate(${worldX}, ${worldY})`);
+            refreshEdges(dragNode);
+            if (hoverCard) hoverCard.classList.add('hidden');
+          } else if (panning) {
+            if (Math.abs(pt.x - startPt.x) + Math.abs(pt.y - startPt.y) > 3) moved = true;
+            graphUI.oaPanX = startPan.x + (pt.x - startPt.x);
+            graphUI.oaPanY = startPan.y + (pt.y - startPt.y);
+            updateViewport();
+          }
         });
-        svg.addEventListener('pointerup', () => { panning = false; });
+        const endPointer = () => {
+          if (dragNode) {
+            const nid = dragNode; dragNode = null;
+            if (!moved) oaSelectNode(nid, false);
+          } else if (panning) {
+            panning = false;
+            if (!moved && graphUI.oaSelected) { graphUI.oaSelected = null; renderGraph(); }
+          }
+        };
+        svg.addEventListener('pointerup', endPointer);
+        svg.addEventListener('pointercancel', endPointer);
         svg.addEventListener('wheel', ev => {
           ev.preventDefault();
-          graphUI.oaZoom = Math.max(0.45, Math.min(2.4, graphUI.oaZoom + (ev.deltaY < 0 ? 0.1 : -0.1)));
-          renderGraph();
+          const pt = screenToSvg(ev);
+          setZoomAt(graphUI.oaZoom + (ev.deltaY < 0 ? 0.12 : -0.12), pt.x, pt.y);
         }, { passive: false });
       }
     }
@@ -4427,8 +4842,8 @@
         const btn = document.getElementById("sf-theme-btn");
         if (btn) btn.textContent = (document.documentElement.getAttribute("data-sf-theme") === "dark") ? "☀ 亮色" : "☾ 暗色";
       }
-      const initT = getT();
-      if (initT) applyT(initT);
+      const initT = getT() || ((window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light");
+      applyT(initT);
       window.addEventListener("message", e => {
         if (e && e.data && e.data.type === "sf-theme") applyT(e.data.theme);
       });

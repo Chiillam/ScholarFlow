@@ -63,6 +63,17 @@ curl -s -X PUT http://127.0.0.1:8000/api/editor/language \
 
 既有 `/api/store` 同步路由仍無須權杖，因為瀏覽器要用它們做本機同步。新的 AI 編輯路由已加上權杖。若把服務綁到 `0.0.0.0`，舊的 store 寫入仍然沒有保護。
 
+## 相似文獻圖譜的引用補齊與關係識別
+
+文獻工作台的 **OpenAlex 相似圖譜** 仍以 GraphPapers 的書目耦合＋共被引計算相似邊。圖譜建立後，前端會呼叫 `POST /api/academic/similarity-graph/relations`：
+
+- 保留 OpenAlex 節點之間已有的引用邊，並可用摘要標題提及補上缺漏引用
+- 另外標出共同主題、方法相近、延伸／後續、對照／分歧、共同作者
+- 若 `SCHOLARFLOW_AI_MODE=api` 且已設定 `SCHOLARFLOW_LLM_ENDPOINT`（與可選的 `SCHOLARFLOW_LLM_API_KEY`），後端會把節點標題、摘要與關鍵詞交給同一個 OpenAI 相容模型
+- 模型未設定或連線失敗時，自動改用本機啟發式規則，圖譜仍可操作
+
+設定方式與其他 AI 功能相同：複製 `.env.example` 為 `.env`，或在後端控制中心切換 AI 模式。不要把金鑰寫進前端。
+
 ---
 
 ## 5 大後端核心優化（`backend/`）

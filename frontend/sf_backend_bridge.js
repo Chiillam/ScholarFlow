@@ -976,6 +976,19 @@
       if (opts.openalexId) qs.set('openalex_id', opts.openalexId);
       return apiJson(`/api/academic/similarity-graph?${qs.toString()}`, { timeoutMs: 60000 });
     },
+
+    async similarityGraphRelations(payload = {}) {
+      return apiJson('/api/academic/similarity-graph/relations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          nodes: payload.nodes || [],
+          edges: payload.edges || [],
+          citation_edges: payload.citation_edges || [],
+        }),
+        timeoutMs: 70000,
+      });
+    },
   };
 
   function boot() {

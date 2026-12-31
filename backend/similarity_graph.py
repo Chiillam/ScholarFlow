@@ -291,10 +291,28 @@ def _authors(work: Dict[str, Any]) -> List[str]:
     return names
 
 
+def _named_items(values: Any, limit: int = 8) -> List[str]:
+    names: List[str] = []
+    seen: Set[str] = set()
+    for item in values or []:
+        if isinstance(item, dict):
+            name = str(item.get("display_name") or item.get("keyword") or "").strip()
+        else:
+            name = str(item or "").strip()
+        key = name.lower()
+        if name and key not in seen:
+            seen.add(key)
+            names.append(name)
+        if len(names) >= limit:
+            break
+    return names
+
+
 def serialize_node(work: Dict[str, Any], *, seed_id: str, score: float = 0.0) -> Dict[str, Any]:
     loc = work.get("primary_location") or {}
     src = loc.get("source") or {}
     doi = re.sub(r"^https?://doi\.org/", "", str(work.get("doi") or ""), flags=re.I)
+    topic = work.get("primary_topic") if isinstance(work.get("primary_topic"), dict) else {}
     return {
         "id": work.get("id") or "",
         "title": work.get("display_name") or work.get("title") or "",
@@ -307,6 +325,9 @@ def serialize_node(work: Dict[str, Any], *, seed_id: str, score: float = 0.0) ->
         "oa_pdf_url": (work.get("open_access") or {}).get("oa_url") or loc.get("pdf_url") or "",
         "abstract": _reconstruct_openalex_abstract(work.get("abstract_inverted_index")),
         "referenced_works": list(work.get("referenced_works") or []),
+        "keywords": _named_items(work.get("keywords")),
+        "concepts": _named_items(work.get("concepts")),
+        "primary_topic": (topic or {}).get("display_name") or "",
         "is_seed": work.get("id") == seed_id,
         "score": round(float(score), 6),
         "openalex_id": work.get("id") or "",
