@@ -316,7 +316,8 @@
 
     function currentLangCode() {
       try {
-        return localStorage.getItem("scholarflow_lang_v1") === "en" ? "en" : "zh-TW";
+        const saved = localStorage.getItem("scholarflow_lang_v1");
+        return saved === "en" || saved === "en-US" ? "en" : "zh-TW";
       } catch (err) {
         return "zh-TW";
       }
