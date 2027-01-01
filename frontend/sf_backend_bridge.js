@@ -28,6 +28,7 @@
   let hydrated = false;
   let initialHydrateDone = false;
   let storeReplacementPending = false;
+  let vaultLocalModePending = false;
   let hydrateChain = Promise.resolve();
   let lastUserModeWriteAt = 0;
   let hydrationModeWriteDepth = 0;
@@ -290,7 +291,8 @@
         await pushAllLocalToSqlite();
         hydrated = true;
         initialHydrateDone = true;
-        abortedModeUpload = false;
+        if (ctx && ctx.keepLocalMode) vaultLocalModePending = false;
+        else abortedModeUpload = false;
         return false;
       }
       let changed = false;
@@ -332,7 +334,10 @@
       });
       hydrated = true;
       initialHydrateDone = true;
-      abortedModeUpload = false;
+      // A vault hydrate keeps the local mode, so it must not drop a mode
+      // upload that another in-flight restore or pull already cancelled.
+      if (ctx && ctx.keepLocalMode) vaultLocalModePending = false;
+      else abortedModeUpload = false;
       if (changed) {
         window.dispatchEvent(new CustomEvent('sf-backend-hydrated', { detail: { keys: changedKeys, initial } }));
       }
@@ -351,7 +356,13 @@
         healthInfo = data;
         updateStatusPills();
         if (!hydrated) {
-          await hydrateFromSqlite();
+          // A failed vault read must retry with the same mode rule as the
+          // switch. Otherwise SQLite replaces the mode the folder left alone.
+          if (vaultLocalModePending) {
+            await hydrateFromSqlite({ initial: false, replaceStore: true, keepLocalMode: true });
+          } else {
+            await hydrateFromSqlite();
+          }
         }
         startRemotePoll();
         return true;
@@ -480,6 +491,7 @@
 
   async function applyVaultSwitch() {
     hydrated = false;
+    vaultLocalModePending = true;
     // Vault folders do not store the interface mode. Keep the current choice
     // and send any upload that was cancelled before the switch.
     rescheduleAbortedModeUpload();
