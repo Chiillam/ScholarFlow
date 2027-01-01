@@ -23311,6 +23311,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
     let activeCat = '全部';
     let searchQ = '';
     let selectedStage = '';
+    let workflowRevealSelected = false;
 
     function loadRegistry() {
       try {
@@ -28522,9 +28523,9 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         toast(dueDate ? `已新增待辦並同步至研究行程日曆 (${dueDate})` : '已新增待辦並同步至研究專案路線圖', 'success', true);
       });
       root.querySelectorAll('[data-cat]').forEach(b => b.addEventListener('click', () => { activeCat = b.getAttribute('data-cat'); render(); }));
-      root.querySelectorAll('[data-stage]').forEach(b => b.addEventListener('click', () => { const s = b.getAttribute('data-stage'); selectedStage = selectedStage === s ? '' : s; render(); }));
-      document.getElementById('clr-stage')?.addEventListener('click', () => { selectedStage = ''; render(); });
-      document.getElementById('clr-stage-bottom')?.addEventListener('click', () => { selectedStage = ''; render(); });
+      root.querySelectorAll('[data-stage]').forEach(b => b.addEventListener('click', () => { const s = b.getAttribute('data-stage'); selectedStage = selectedStage === s ? '' : s; workflowRevealSelected = !!selectedStage; render(); }));
+      document.getElementById('clr-stage')?.addEventListener('click', () => { selectedStage = ''; workflowRevealSelected = false; render(); });
+      document.getElementById('clr-stage-bottom')?.addEventListener('click', () => { selectedStage = ''; workflowRevealSelected = false; render(); });
       const hs = document.getElementById('hub-search');
       if (hs) hs.addEventListener('input', () => { const pos = hs.selectionStart; searchQ = hs.value; render(); const ag = document.getElementById('hub-search'); if (ag) { ag.focus(); ag.setSelectionRange(pos, pos); } });
       root.querySelectorAll('[data-copy-file]').forEach(b => b.addEventListener('click', () => copyText(b.getAttribute('data-copy-file'), `已複製 ${b.getAttribute('data-copy-file')}`)));
@@ -28538,7 +28539,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       const workflowPanel = root.querySelector('aside[aria-label="博士研究工作流管線"]');
       if (workflowPanel) {
         workflowPanel.scrollTop = workflowScrollTop;
-        if (selectedStage) {
+        if (selectedStage && workflowRevealSelected) {
           const selBtn = workflowPanel.querySelector(`[data-stage="${selectedStage}"]`);
           if (selBtn) {
             const panelBox = workflowPanel.getBoundingClientRect();
@@ -28547,6 +28548,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
             else if (btnBox.bottom > panelBox.bottom) workflowPanel.scrollTop += (btnBox.bottom - panelBox.bottom);
           }
         }
+        workflowRevealSelected = false;
       }
     }
 
