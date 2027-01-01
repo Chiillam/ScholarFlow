@@ -27,7 +27,7 @@
   let syncingKeys = new Map();
   let hydrated = false;
   let initialHydrateDone = false;
-  let hydrateInFlight = null;
+  let hydrateChain = Promise.resolve();
   let activeModalTab = 'vault';
   let vaultInfo = null;
   let lastAppliedTs = {};
@@ -179,11 +179,9 @@
 
   async function hydrateFromSqlite() {
     if (!connected) return false;
-    if (hydrateInFlight) return hydrateInFlight;
-    hydrateInFlight = hydrateFromSqliteOnce().finally(() => {
-      hydrateInFlight = null;
-    });
-    return hydrateInFlight;
+    const run = hydrateChain.then(() => hydrateFromSqliteOnce(), () => hydrateFromSqliteOnce());
+    hydrateChain = run.then(() => {}, () => {});
+    return run;
   }
 
   async function hydrateFromSqliteOnce() {
