@@ -1574,9 +1574,11 @@
       document.documentElement.classList.toggle('oa-graph-fs-lock', !!on);
     }
     function exitOpenAlexFullscreen() {
+      const wasFullscreen = graphUI.oaFullscreen;
       graphUI.oaFullscreen = false;
       setOpenAlexFullscreenLock(false);
       document.getElementById('oa-graph-shell')?.classList.remove('oa-fullscreen');
+      if (wasFullscreen) graphUI.oaNeedFit = true;
     }
     function setActiveTab(tab) {
       activeTab = tab;
@@ -5575,6 +5577,7 @@
     }
 
     // ======================== GLOBAL BINDINGS ========================
+    setOpenAlexFullscreenLock(false);
     document.querySelectorAll('[data-nav]').forEach(b => b.addEventListener('click', () => setActiveTab(b.getAttribute('data-nav'))));
     document.getElementById('global-cite-style').addEventListener('change', e => { state.citeStyle = e.target.value; persistState(); renderCurrentTab(); });
     document.getElementById('open-zotero-modal-btn')?.addEventListener('click', openZoteroModal);

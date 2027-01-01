@@ -7179,9 +7179,11 @@ window.__SF_APPS__ = {
       document.documentElement.classList.toggle('oa-graph-fs-lock', !!on);
     }
     function exitOpenAlexFullscreen() {
+      const wasFullscreen = graphUI.oaFullscreen;
       graphUI.oaFullscreen = false;
       setOpenAlexFullscreenLock(false);
       document.getElementById('oa-graph-shell')?.classList.remove('oa-fullscreen');
+      if (wasFullscreen) graphUI.oaNeedFit = true;
     }
     function setActiveTab(tab) {
       activeTab = tab;
@@ -11180,6 +11182,7 @@ window.__SF_APPS__ = {
     }
 
     // ======================== GLOBAL BINDINGS ========================
+    setOpenAlexFullscreenLock(false);
     document.querySelectorAll('[data-nav]').forEach(b => b.addEventListener('click', () => setActiveTab(b.getAttribute('data-nav'))));
     document.getElementById('global-cite-style').addEventListener('change', e => { state.citeStyle = e.target.value; persistState(); renderCurrentTab(); });
     document.getElementById('open-zotero-modal-btn')?.addEventListener('click', openZoteroModal);
@@ -30364,6 +30367,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
 
     function unmountPane(paneId) {
       const st = paneStates[paneId];
+      const unmountedFile = st && st.file;
       if (st) {
         st.cleanups.forEach(fn => { try { fn(); } catch (e) {} });
         st.cleanups.length = 0;
@@ -30374,6 +30378,12 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       const root = document.getElementById(paneId === 'right' ? 'sf-stage-right' : 'sf-stage');
       if (root) root.innerHTML = '';
       document.querySelectorAll(`style[data-sf-pane-style="${paneId}"]`).forEach(el => el.remove());
+      if (unmountedFile === 'scholar_workbench.html') {
+        const other = paneStates[paneId === 'right' ? 'left' : 'right'];
+        if (!other || other.file !== 'scholar_workbench.html') {
+          document.documentElement.classList.remove('oa-graph-fs-lock');
+        }
+      }
     }
 
     function handleSubAppStateSave(key, value, senderPane) {
