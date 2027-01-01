@@ -23822,13 +23822,24 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       return Array.from(new Set(String(raw || '').split(/[,，]/).map(t => t.trim().replace(/^#/, '')).filter(Boolean)));
     }
 
-    function splitQuickCaptureText(raw) {
-      const text = String(raw || '').trim();
-      const lines = text.split(/\r?\n/);
-      const firstIdx = lines.findIndex(line => line.trim());
-      const title = firstIdx >= 0 ? lines[firstIdx].trim() : '';
-      const content = firstIdx >= 0 ? lines.slice(firstIdx + 1).join('\n').trim() : '';
-      return { title, content, text };
+    function formatQuickCaptureDateTimeTitle(date = new Date()) {
+      const d = date instanceof Date ? date : new Date(date);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mm = String(d.getMinutes()).padStart(2, '0');
+      const ss = String(d.getSeconds()).padStart(2, '0');
+      return `${y}年${Number(m)}月${Number(day)}日 ${hh}:${mm}:${ss}`;
+    }
+
+    function resolveQuickCaptureTitle(rawTitle, date = new Date()) {
+      const title = String(rawTitle || '').trim();
+      return title || formatQuickCaptureDateTimeTitle(date);
+    }
+
+    function quickCaptureBody(raw) {
+      return String(raw || '').trim();
     }
 
     function loadUnifiedItems() {
@@ -26590,7 +26601,15 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
                 </select>
                 <span class="text-[11px] text-[var(--muted-foreground)]">Enter 換行，Ctrl/Cmd + Enter 保存</span>
               </div>
-              <textarea id="qc-input" data-sf-note-editor rows="9" required placeholder="輸入較長的靈感、DOI、待辦或筆記（支援 Markdown、圖片、連結、[[雙向連結]] 與日期如 2027-02-15）…" class="w-full min-h-[13rem] px-4 py-3.5 rounded-2xl border border-[var(--primary)] bg-[var(--content)] text-base leading-relaxed resize-y"></textarea>
+              <label class="block space-y-1.5">
+                <span class="font-semibold text-xs">標題</span>
+                <input id="qc-title" type="text" placeholder="可不填，空白則使用當日日期時間" class="w-full px-4 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--content)] text-sm" />
+              </label>
+              <p class="text-[11px] text-[var(--muted-foreground)]">空白標題將使用 <span id="qc-title-default-value" class="mono-num"></span></p>
+              <div class="space-y-1.5">
+                <span class="font-semibold text-xs">內文</span>
+                <textarea id="qc-input" data-sf-note-editor rows="9" required placeholder="輸入較長的靈感、DOI、待辦或筆記（支援 Markdown、圖片、連結、[[雙向連結]] 與日期如 2027-02-15）…" class="w-full min-h-[13rem] px-4 py-3.5 rounded-2xl border border-[var(--primary)] bg-[var(--content)] text-base leading-relaxed resize-y"></textarea>
+              </div>
               <label class="block space-y-1.5">
                 <span class="font-semibold text-xs">標籤</span>
                 <input id="qc-tags" type="text" placeholder="以逗號分隔，例：方法, 組會" class="w-full px-4 py-3 rounded-xl border border-[var(--border)] bg-[var(--content)] text-sm" />
@@ -26622,6 +26641,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
                     <div class="p-3 rounded-xl border border-[var(--border)] bg-[var(--background)] flex items-start justify-between gap-2.5">
                       <div class="min-w-0 flex-1">
                         <div class="font-medium leading-snug break-words">${esc(it.title)}</div>
+                        ${it.content ? `<div class="text-[11px] text-[var(--muted-foreground)] mt-1 line-clamp-2 break-words">${esc(it.content)}</div>` : ''}
                         ${(it.tags || []).length ? `<div class="flex flex-wrap gap-1 mt-1">${(it.tags || []).map(tg => `<span class="px-1.5 py-0.5 rounded-full border border-[var(--border)] bg-[var(--content)] text-[11px]">#${esc(tg)}</span>`).join('')}</div>` : ''}
                         <div class="text-[11px] text-[var(--muted-foreground)] mt-1 flex flex-wrap items-center gap-1.5">
                           <span>AI 建議 → <strong class="text-[var(--primary)]">${esc(preview.targetLabel)}</strong></span>
@@ -26664,13 +26684,17 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         };
         document.getElementById('qc-tags')?.addEventListener('input', renderQcTagPreview);
         renderQcTagPreview();
+        const qcDefaultTitle = document.getElementById('qc-title-default-value');
+        if (qcDefaultTitle) qcDefaultTitle.textContent = formatQuickCaptureDateTimeTitle();
         if (window.SFNotesMd) window.SFNotesMd.bind(document.getElementById('qc-input'));
-        document.getElementById('qc-input')?.addEventListener('keydown', e => {
+        const submitQuickCapture = e => {
           if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
             e.preventDefault();
             document.getElementById('qc-form')?.requestSubmit();
           }
-        });
+        };
+        document.getElementById('qc-input')?.addEventListener('keydown', submitQuickCapture);
+        document.getElementById('qc-title')?.addEventListener('keydown', submitQuickCapture);
 
         document.getElementById('qc-open-full')?.addEventListener('click', () => {
           closeModal();
@@ -26691,12 +26715,13 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
           const inp = document.getElementById('qc-input');
           const kind = document.querySelector('input[name="qc-kind"]:checked')?.value || 'auto';
           const itemType = document.getElementById('qc-item-type')?.value || 'note';
-          const parsed = splitQuickCaptureText(inp?.value || '');
-          if (!parsed.title) return;
-          const dateM = parsed.text.match(/(20\d{2}[-/]\d{1,2}[-/]\d{1,2})/);
+          const body = quickCaptureBody(inp?.value || '');
+          if (!body) return;
+          const title = resolveQuickCaptureTitle(document.getElementById('qc-title')?.value || '');
+          const dateM = body.match(/(20\d{2}[-/]\d{1,2}[-/]\d{1,2})/);
           const dueDate = dateM ? dateM[1].replace(/\//g, '-') : '';
           const tags = parseUnifiedTags(document.getElementById('qc-tags')?.value || '');
-          const added = addUnifiedItem({ itemType, title: parsed.title, content: parsed.content, kindHint: kind, dueDate, tags });
+          const added = addUnifiedItem({ itemType, title, content: body, kindHint: kind, dueDate, tags });
           if (!added) {
             toast('儲存空間不足，筆記沒有寫入。請縮小圖片或刪除部分資料後再存。', 'error', true);
             return;
@@ -27100,6 +27125,8 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
                     </select>
                     <button type="submit" class="ml-auto px-3.5 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold shrink-0">新增</button>
                   </div>
+                  <input id="fi-add-title" type="text" placeholder="標題（可不填，空白則使用當日日期時間）" class="w-full px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--content)] text-sm" />
+                  <p class="text-[11px] text-[var(--muted-foreground)]">空白標題將使用 <span id="fi-add-title-default-value" class="mono-num"></span></p>
                   <textarea id="fi-add-input" data-sf-note-editor rows="4" required placeholder="+ 快速新增多行筆記、待辦或收件匣（可用 Markdown）…" class="w-full min-h-[6.5rem] px-3 py-2.5 rounded-xl border border-[var(--primary)]/50 bg-[var(--content)] text-sm leading-relaxed resize-y"></textarea>
                   <input id="fi-add-tags" type="text" placeholder="標籤，以逗號分隔" class="w-full px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--content)] text-sm" />
                 </form>
@@ -27404,14 +27431,15 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
           e.preventDefault();
           const inp = panel.querySelector('#fi-add-input');
           const addType = panel.querySelector('#fi-add-type')?.value || defaultAddType;
-          const parsed = splitQuickCaptureText(inp?.value || '');
-          if (!parsed.title) return;
+          const body = quickCaptureBody(inp?.value || '');
+          if (!body) return;
+          const title = resolveQuickCaptureTitle(panel.querySelector('#fi-add-title')?.value || '');
           const extraTags = parseUnifiedTags(panel.querySelector('#fi-add-tags')?.value || '');
           const tags = Array.from(new Set([...(uiState.tag ? [uiState.tag] : []), ...extraTags]));
           const added = addUnifiedItem({
             itemType: addType,
-            title: parsed.title,
-            content: parsed.content,
+            title,
+            content: body,
             priority: uiState.priority !== 'all' ? uiState.priority : 'medium',
             topicId: uiState.topicId !== 'all' ? uiState.topicId : '',
             tags
@@ -27476,6 +27504,8 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
           });
         });
 
+        const fiDefaultTitle = panel.querySelector('#fi-add-title-default-value');
+        if (fiDefaultTitle) fiDefaultTitle.textContent = formatQuickCaptureDateTimeTitle();
         if (window.SFNotesMd) window.SFNotesMd.bindAll(panel);
 
         // Bind right editor & bidirectional linking
