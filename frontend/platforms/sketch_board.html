@@ -3406,9 +3406,9 @@
       ];
     }
 
-    function projectLooksSample(topicId, proj) {
-      const topic = readTopics().find(t => t.id === topicId);
-      return !!state.isSample || String(proj && proj.notes || '').includes('範例') || String(topic && topic.description || '').includes('範例');
+    function projectLooksSample(proj) {
+      // Same rule as project research-data seeding. Topic description is not part of that check.
+      return !!state.isSample || String(proj && proj.notes || '').includes('範例');
     }
 
     function ensureProjectKnowledge(topicId) {
@@ -3423,7 +3423,7 @@
       // Match project research-data seeding: sample cards are created only while
       // knowledgeItems is still missing. Writing [] first would skip that seed.
       if (!Array.isArray(proj.knowledgeItems)) {
-        proj.knowledgeItems = projectLooksSample(topicId, proj) ? defaultSampleKnowledgeItems() : [];
+        proj.knowledgeItems = projectLooksSample(proj) ? defaultSampleKnowledgeItems() : [];
       }
       return proj;
     }
