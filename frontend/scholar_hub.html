@@ -28255,7 +28255,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
               ${selectedStage ? `<button id="clr-stage" class="text-xs text-[var(--link)] hover:underline shrink-0">全部</button>` : `<span class="text-[11px] text-[var(--muted-foreground)] mono-num shrink-0">${STAGES.length} 階段</span>`}
             </div>
 
-            <div class="mt-3 space-y-1">
+            <div class="mt-3 flex flex-col">
               ${STAGES.map((sg, i) => {
                 const cnt = registry.platforms.filter(p => p.stage === sg.id && p.status === 'live').length;
                 const active = selectedStage === sg.id;
@@ -28268,6 +28268,18 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
                     </div>
                     <span class="text-[10px] mono-num shrink-0 text-[var(--muted-foreground)]">${cnt || ''}</span>
                   </button>
+                  ${i < STAGES.length - 1 ? `
+                    <!-- Vertical Directed Edge, matching the project roadmap arrow -->
+                    <div class="flex items-center gap-2.5 pl-2.5 py-0.5 select-none pointer-events-none" aria-hidden="true">
+                      <div class="w-6 flex justify-center shrink-0">
+                        <svg width="16" height="26" viewBox="0 0 16 26" fill="none" class="overflow-visible">
+                          <line x1="8" y1="0" x2="8" y2="18" stroke="${active ? `var(${col})` : 'var(--border)'}" stroke-width="${active ? '2' : '1.5'}" stroke-linecap="round" />
+                          <polygon points="3.5,16.5 12.5,16.5 8,24.5" fill="${active ? `var(${col})` : 'var(--muted-foreground)'}" opacity="${active ? '1' : '0.45'}" />
+                        </svg>
+                      </div>
+                      <span class="text-[11px] truncate ${active ? 'font-medium' : 'text-[var(--muted-foreground)]'}" style="${active ? `color:var(${col})` : ''}">${esc(sg.edgeLabel || '')}</span>
+                    </div>
+                  ` : ''}
                 `;
               }).join('')}
             </div>
