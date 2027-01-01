@@ -28249,7 +28249,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         \x3c!-- Main 2-Column Workspace: Left Vertical Workflow Roadmap + Right Direct Platform Cards --\x3e
         <div class="flex flex-col lg:flex-row items-start gap-6">
           \x3c!-- Left Vertical Workflow Roadmap --\x3e
-          <aside aria-label="博士研究工作流管線" class="w-full lg:w-[272px] shrink-0 lg:sticky lg:top-16 sf-card-surface rounded-2xl p-4">
+          <aside aria-label="博士研究工作流管線" class="w-full lg:w-[272px] shrink-0 lg:sticky lg:top-16 lg:max-h-[calc(100vh-5rem)] lg:overflow-y-auto scrollbar-thin sf-card-surface rounded-2xl p-4">
             <div class="flex items-center justify-between gap-2 pb-3 border-b border-[var(--border)]">
               <h2 class="text-sm font-semibold">博士研究工作流</h2>
               ${selectedStage ? `<button id="clr-stage" class="text-xs text-[var(--link)] hover:underline shrink-0">全部</button>` : `<span class="text-[11px] text-[var(--muted-foreground)] mono-num shrink-0">${STAGES.length} 階段</span>`}
