@@ -44,14 +44,62 @@
     .oa-sim-node { cursor: grab; }
     .oa-sim-node:active { cursor: grabbing; }
     .oa-graph-shell.oa-fullscreen {
-      position: fixed; inset: 0; z-index: 90;
+      position: fixed; inset: 0; z-index: 120;
       background: var(--background);
       padding: 12px 14px 10px;
       display: flex; flex-direction: column; gap: 8px;
+      overflow: hidden;
     }
-    .oa-graph-shell.oa-fullscreen .oa-graph-stage { flex: 1; min-height: 0; }
+    html.oa-graph-fs-lock,
+    html.oa-graph-fs-lock body { overflow: hidden; }
+    .oa-graph-shell.oa-fullscreen .oa-graph-stage {
+      flex: 1; min-height: 0; align-items: stretch;
+    }
+    .oa-graph-shell.oa-fullscreen .oa-graph-stage > :first-child {
+      display: flex; flex-direction: column; min-height: 0; height: 100%;
+    }
     .oa-graph-shell.oa-fullscreen .oa-graph-canvas,
-    .oa-graph-shell.oa-fullscreen #oa-sim-svg { height: 100% !important; min-height: 0; }
+    .oa-graph-shell.oa-fullscreen .oa-graph-canvas > :first-child,
+    .oa-graph-shell.oa-fullscreen #oa-sim-svg { flex: 1; height: 100% !important; min-height: 0; }
+    .oa-graph-shell.oa-fullscreen aside { min-height: 0; max-height: none !important; }
+    @media (min-width: 900px) {
+      .oa-graph-shell.oa-fullscreen .oa-graph-stage {
+        grid-template-columns: repeat(12, minmax(0, 1fr)) !important;
+      }
+      .oa-graph-shell.oa-fullscreen .oa-graph-stage > :first-child {
+        grid-column: span 8 / span 8 !important;
+      }
+      .oa-graph-shell.oa-fullscreen .oa-graph-stage > aside {
+        grid-column: span 4 / span 4 !important;
+        height: 100%;
+        overflow-y: auto;
+      }
+    }
+    @media (max-width: 899px) {
+      .oa-graph-shell.oa-fullscreen {
+        overflow-x: hidden;
+        overflow-y: auto;
+      }
+      .oa-graph-shell.oa-fullscreen .oa-graph-stage {
+        flex: 0 0 auto;
+        min-height: auto;
+      }
+      .oa-graph-shell.oa-fullscreen .oa-graph-stage > :first-child {
+        height: auto;
+      }
+      .oa-graph-shell.oa-fullscreen .oa-graph-canvas,
+      .oa-graph-shell.oa-fullscreen .oa-graph-canvas > :first-child,
+      .oa-graph-shell.oa-fullscreen #oa-sim-svg {
+        flex: none;
+        height: 420px !important;
+        min-height: 320px;
+      }
+      .oa-graph-shell.oa-fullscreen aside {
+        height: auto;
+        max-height: none !important;
+        overflow: visible;
+      }
+    }
     .oa-graph-canvas {
       position: relative;
       background-color: var(--background);
@@ -1522,8 +1570,34 @@
     }
 
     // ======================== NAVIGATION ========================
+    function oaPaneAlive() {
+      const marker = document.getElementById('view-graph') || document.getElementById('view-overview') || document.body;
+      return !!(marker && marker.isConnected);
+    }
+    function syncOpenAlexFullscreenLock() {
+      try {
+        const parentSync = window.parent && window.parent.__SF_SYNC_OA_FS_LOCK__;
+        if (window.__SF_EMBEDDED__ && typeof parentSync === 'function') {
+          parentSync();
+          return;
+        }
+      } catch (e) {}
+      if (!oaPaneAlive()) return;
+      document.documentElement.classList.toggle('oa-graph-fs-lock', !!document.querySelector('.oa-graph-shell.oa-fullscreen'));
+    }
+    function setOpenAlexFullscreenLock(on) {
+      syncOpenAlexFullscreenLock();
+    }
+    function exitOpenAlexFullscreen() {
+      const wasFullscreen = graphUI.oaFullscreen;
+      graphUI.oaFullscreen = false;
+      document.getElementById('oa-graph-shell')?.classList.remove('oa-fullscreen');
+      syncOpenAlexFullscreenLock();
+      if (wasFullscreen) graphUI.oaNeedFit = true;
+    }
     function setActiveTab(tab) {
       activeTab = tab;
+      if (tab !== 'graph') exitOpenAlexFullscreen();
       ['overview', 'library', 'graph', 'matrix', 'writing', 'search'].forEach(t => {
         const el = document.getElementById(`view-${t}`);
         if (el) el.classList.toggle('hidden', t !== tab);
@@ -2796,6 +2870,7 @@
         graphUI.oaRelStatus = 'idle';
       }
       if (seq !== graphUI.oaLoadSeq) return;
+      if (!oaPaneAlive()) return;
       if (activeTab === 'graph' && graphUI.view === 'openalex') renderGraph();
       if (graphUI.oaGraph && seq === graphUI.oaLoadSeq) {
         enrichOpenAlexRelations(seq);
@@ -2827,6 +2902,7 @@
         graphUI.oaRelStatus = 'ready';
       }
       if (seq !== graphUI.oaLoadSeq) return;
+      if (!oaPaneAlive()) return;
       if (graphUI.oaPointerBusy) {
         graphUI.oaRelRenderPending = true;
         return;
@@ -3530,6 +3606,7 @@
 
     function renderOpenAlexSimilarityGraph() {
       const root = document.getElementById('view-graph');
+      if (!root || !root.isConnected) return;
       const data = graphUI.oaGraph;
       const seedTitle = data && data.seed ? data.seed.title : '';
       const paperOpts = state.papers.map(p => `<option value="${esc(p.id)}" ${graphUI.oaPaperId === p.id ? 'selected' : ''}>${esc((p.title || '').slice(0, 72))}</option>`).join('');
@@ -3682,7 +3759,7 @@
           <div class="flex flex-wrap gap-2">
             <button data-gr-view="library" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium">庫內主題圖譜</button>
             <button data-gr-view="openalex" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium">OpenAlex 相似圖譜</button>
-            <button id="oa-fullscreen" class="sf-full-only px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium">${fs ? '離開全螢幕' : '全螢幕'}</button>
+            <button id="oa-fullscreen" type="button" title="${fs ? '離開全螢幕' : '全螢幕'}" aria-pressed="${fs ? 'true' : 'false'}" class="px-3 py-1.5 rounded-lg border text-xs font-medium ${fs ? 'border-[var(--foreground)] bg-[var(--foreground)] text-[var(--background)]' : 'border-[var(--border)] bg-[var(--card)]'}">${fs ? '離開全螢幕' : '全螢幕'}</button>
             <div class="sf-simple-only sf-more-wrap">
               <button type="button" class="sf-more-toggle px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium" aria-expanded="false">更多</button>
               <div class="sf-more-panel hidden absolute right-0 mt-1.5 w-36 rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-xl py-1.5 z-40 text-xs">
@@ -3748,19 +3825,20 @@
         <p class="sf-simple-only text-[11px] text-[var(--muted-foreground)]"><a class="text-[var(--link)] hover:underline" href="https://github.com/OddThumb/GraphPapers" target="_blank" rel="noopener">GraphPapers</a> · OpenAlex · <a class="text-[var(--link)] hover:underline" href="${graphPapersLicenseHref()}" target="_blank" rel="noopener">授權</a></p>
         </div>
       `;
+      syncOpenAlexFullscreenLock();
 
       if (!graphUI.oaKeysBound) {
         graphUI.oaKeysBound = true;
         document.addEventListener('keydown', ev => {
           if (ev.key === 'Escape' && graphUI.oaFullscreen && graphUI.view === 'openalex') {
-            graphUI.oaFullscreen = false;
+            exitOpenAlexFullscreen();
             graphUI.oaNeedFit = true;
             renderGraph();
           }
         });
       }
 
-      root.querySelectorAll('[data-gr-view]').forEach(b => b.addEventListener('click', () => { graphUI.view = b.getAttribute('data-gr-view'); if (graphUI.view !== 'openalex') graphUI.oaFullscreen = false; renderGraph(); }));
+      root.querySelectorAll('[data-gr-view]').forEach(b => b.addEventListener('click', () => { graphUI.view = b.getAttribute('data-gr-view'); if (graphUI.view !== 'openalex') exitOpenAlexFullscreen(); renderGraph(); }));
       document.getElementById('oa-paper').addEventListener('change', e => {
         const pid = e.target.value;
         if (!pid) return;
@@ -3786,7 +3864,7 @@
       document.getElementById('oa-cites').addEventListener('change', e => { graphUI.oaShowCites = e.target.checked; renderGraph(); });
       document.getElementById('oa-rels').addEventListener('change', e => { graphUI.oaShowAiRels = e.target.checked; renderGraph(); });
       document.getElementById('oa-sim').addEventListener('change', e => { graphUI.oaShowSim = e.target.checked; renderGraph(); });
-      document.getElementById('oa-fullscreen')?.addEventListener('click', () => { graphUI.oaFullscreen = !graphUI.oaFullscreen; graphUI.oaNeedFit = true; renderGraph(); });
+      document.getElementById('oa-fullscreen')?.addEventListener('click', () => { graphUI.oaFullscreen = !graphUI.oaFullscreen; setOpenAlexFullscreenLock(graphUI.oaFullscreen); graphUI.oaNeedFit = true; renderGraph(); });
       document.getElementById('oa-surprise')?.addEventListener('click', () => oaSurpriseMe());
       document.getElementById('oa-reshuffle')?.addEventListener('click', () => {
         if (!graphUI.oaGraph) return;
@@ -4072,8 +4150,11 @@
 
 
     function renderGraph() {
+      if (!oaPaneAlive()) return;
+      if (graphUI.view !== 'openalex') exitOpenAlexFullscreen();
       if (graphUI.view === 'openalex') { renderOpenAlexSimilarityGraph(); return; }
       const root = document.getElementById('view-graph');
+      if (!root || !root.isConnected) return;
       const { nodes, edges, W, H } = buildGraphData();
       const nMap = new Map(nodes.map(n => [n.id, n]));
       const searchQ = graphUI.searchQuery.trim().toLowerCase();
