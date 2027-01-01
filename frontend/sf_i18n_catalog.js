@@ -3617,5 +3617,15 @@ window.SF_I18N_EN = {
   "請輸入第二篇文獻": "Enter a second paper",
   "已複製目前可見文獻的 BibTeX": "Copied BibTeX for the papers now visible",
   "已複製故事提示": "Copied the story prompt",
-  "需要本機後端才能使用這項圖譜功能": "This graph tool needs the local backend"
+  "需要本機後端才能使用這項圖譜功能": "This graph tool needs the local backend",
+  "送到研究資料": "Send to research data",
+  "送到哪個研究專案": "Which research project should receive it",
+  "將這張畫布送到專案研究資料": "Send this canvas to a project's research data",
+  "畫布紀錄會留在以往畫布紀錄。送到後，這個專案的研究資料會出現一筆標籤為「畫布」的資料。未對應專案的畫布也可以選一個專案送出。": "The canvas record stays in canvas history. After sending, that project's research data gets an item tagged 畫布. An unlinked canvas can still be sent to a chosen project.",
+  "請選擇研究專案": "Choose a research project",
+  "請先建立研究專案，才能把畫布送到研究資料": "Create a research project before sending a canvas to research data",
+  "找不到這張畫布紀錄": "This canvas record was not found",
+  "儲存空間不足，畫布沒有送到研究資料": "Not enough storage, so the canvas was not sent to research data",
+  "研究資料已寫入，但畫布紀錄遺失": "Research data was written, but the canvas record is missing",
+  "以往畫布紀錄可把任一張已保存畫布送到研究專案的研究資料，並標上「畫布」。未對應專案的畫布也可以選擇要送入的專案；送出後原本的畫布紀錄仍保留。": "Canvas history can send any saved canvas into a research project's research data and tag it 畫布. An unlinked canvas can still choose the destination project, and the original canvas record stays in history."
 };
