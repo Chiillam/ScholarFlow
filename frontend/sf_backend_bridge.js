@@ -258,7 +258,8 @@
     const requestedAt = Date.now();
     if (opts && opts.replaceStore) storeReplacementPending = true;
     const initial = !explicit && !initialHydrateDone && !storeReplacementPending;
-    const ctx = { initial, explicit, requestedAt };
+    const keepLocalMode = !!(opts && opts.keepLocalMode);
+    const ctx = { initial, explicit, requestedAt, keepLocalMode };
     const run = hydrateChain.then(() => hydrateFromSqliteOnce(ctx), () => hydrateFromSqliteOnce(ctx));
     hydrateChain = run.then(() => {}, () => {});
     return run;
@@ -275,7 +276,9 @@
     // apply a stale store value while that upload later writes the previous
     // choice. A mode chosen after this hydrate was requested is left alone.
     // If the read fails, a cancelled upload is scheduled again.
-    if (explicit && !keepNewerModeChoice) {
+    // Vault hydrate keeps the local mode, so it must not cancel the upload
+    // that was just scheduled again after the folder switch.
+    if (explicit && !keepNewerModeChoice && !(ctx && ctx.keepLocalMode)) {
       await settleOlderModeUpload(requestedAt);
     }
     try {
@@ -295,6 +298,7 @@
       serverKeys.forEach((k) => {
         if (!k.startsWith('scholarflow_') || k === BACKEND_URL_KEY) return;
         if (k === UI_MODE_KEY) {
+          if (ctx && ctx.keepLocalMode) return;
           if (initial && keyWritePending(k, startedAt)) return;
           if (keepNewerModeChoice) return;
           const wroteAt = Number(lastLocalWrite[k] || 0);
@@ -476,7 +480,10 @@
 
   async function applyVaultSwitch() {
     hydrated = false;
-    await hydrateFromSqlite({ initial: false, replaceStore: true });
+    // Vault folders do not store the interface mode. Keep the current choice
+    // and send any upload that was cancelled before the switch.
+    rescheduleAbortedModeUpload();
+    await hydrateFromSqlite({ initial: false, replaceStore: true, keepLocalMode: true });
     try {
       window.dispatchEvent(new CustomEvent('sf-backend-hydrated', {
         detail: {
@@ -565,6 +572,7 @@
         showToast('已建立帳戶並開啟資料夾', 'success');
         renderControlCenter();
       } catch (err) {
+        rescheduleAbortedModeUpload();
         showToast(err.message || '建立資料夾失敗', 'error');
       }
     });
@@ -587,6 +595,7 @@
         showToast(res.mode === 'imported' ? '已開啟資料夾，並以資料夾內容更新平台' : '已開啟空白資料夾，並匯出目前研究資料', 'success');
         renderControlCenter();
       } catch (err) {
+        rescheduleAbortedModeUpload();
         showToast(err.message || '開啟資料夾失敗', 'error');
       }
     });
@@ -728,11 +737,16 @@
       bodyEl.querySelectorAll('[data-restore-snap]').forEach((b) =>
         b.addEventListener('click', async () => {
           const sid = b.getAttribute('data-restore-snap');
-          await settleOlderModeUpload(Date.now());
-          await apiJson(`/api/snapshots/${encodeURIComponent(sid)}/restore`, { method: 'POST' });
-          await hydrateFromSqlite({ initial: false, replaceStore: true });
-          showToast('快照已還原並同步回瀏覽器！建議重新整理頁面。', 'success');
-          renderControlCenter();
+          try {
+            await settleOlderModeUpload(Date.now());
+            await apiJson(`/api/snapshots/${encodeURIComponent(sid)}/restore`, { method: 'POST' });
+            await hydrateFromSqlite({ initial: false, replaceStore: true });
+            showToast('快照已還原並同步回瀏覽器！建議重新整理頁面。', 'success');
+            renderControlCenter();
+          } catch (err) {
+            rescheduleAbortedModeUpload();
+            showToast(err.message || '還原快照失敗', 'error');
+          }
         })
       );
       return;
