@@ -44,14 +44,37 @@
     .oa-sim-node { cursor: grab; }
     .oa-sim-node:active { cursor: grabbing; }
     .oa-graph-shell.oa-fullscreen {
-      position: fixed; inset: 0; z-index: 90;
+      position: fixed; inset: 0; z-index: 120;
       background: var(--background);
       padding: 12px 14px 10px;
       display: flex; flex-direction: column; gap: 8px;
+      overflow: hidden;
     }
-    .oa-graph-shell.oa-fullscreen .oa-graph-stage { flex: 1; min-height: 0; }
+    html:has(.oa-graph-shell.oa-fullscreen),
+    html:has(.oa-graph-shell.oa-fullscreen) body { overflow: hidden; }
+    .oa-graph-shell.oa-fullscreen .oa-graph-stage {
+      flex: 1; min-height: 0; align-items: stretch;
+    }
+    .oa-graph-shell.oa-fullscreen .oa-graph-stage > :first-child {
+      display: flex; flex-direction: column; min-height: 0; height: 100%;
+    }
     .oa-graph-shell.oa-fullscreen .oa-graph-canvas,
-    .oa-graph-shell.oa-fullscreen #oa-sim-svg { height: 100% !important; min-height: 0; }
+    .oa-graph-shell.oa-fullscreen .oa-graph-canvas > :first-child,
+    .oa-graph-shell.oa-fullscreen #oa-sim-svg { flex: 1; height: 100% !important; min-height: 0; }
+    .oa-graph-shell.oa-fullscreen aside { min-height: 0; max-height: none !important; }
+    @media (min-width: 900px) {
+      .oa-graph-shell.oa-fullscreen .oa-graph-stage {
+        grid-template-columns: repeat(12, minmax(0, 1fr)) !important;
+      }
+      .oa-graph-shell.oa-fullscreen .oa-graph-stage > :first-child {
+        grid-column: span 8 / span 8 !important;
+      }
+      .oa-graph-shell.oa-fullscreen .oa-graph-stage > aside {
+        grid-column: span 4 / span 4 !important;
+        height: 100%;
+        overflow-y: auto;
+      }
+    }
     .oa-graph-canvas {
       position: relative;
       background-color: var(--background);
@@ -3682,7 +3705,7 @@
           <div class="flex flex-wrap gap-2">
             <button data-gr-view="library" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium">庫內主題圖譜</button>
             <button data-gr-view="openalex" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium">OpenAlex 相似圖譜</button>
-            <button id="oa-fullscreen" class="sf-full-only px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium">${fs ? '離開全螢幕' : '全螢幕'}</button>
+            <button id="oa-fullscreen" type="button" title="${fs ? '離開全螢幕' : '全螢幕'}" aria-pressed="${fs ? 'true' : 'false'}" class="px-3 py-1.5 rounded-lg border text-xs font-medium ${fs ? 'border-[var(--foreground)] bg-[var(--foreground)] text-[var(--background)]' : 'border-[var(--border)] bg-[var(--card)]'}">${fs ? '離開全螢幕' : '全螢幕'}</button>
             <div class="sf-simple-only sf-more-wrap">
               <button type="button" class="sf-more-toggle px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium" aria-expanded="false">更多</button>
               <div class="sf-more-panel hidden absolute right-0 mt-1.5 w-36 rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-xl py-1.5 z-40 text-xs">
