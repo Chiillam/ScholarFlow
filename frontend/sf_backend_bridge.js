@@ -179,15 +179,18 @@
 
   async function hydrateFromSqlite() {
     if (!connected) return false;
-    const run = hydrateChain.then(() => hydrateFromSqliteOnce(), () => hydrateFromSqliteOnce());
+    // Capture startup state when the caller asks, not when a queued run starts.
+    // A follow-up that began during the initial fetch must still count as initial.
+    const initial = !initialHydrateDone;
+    const run = hydrateChain.then(() => hydrateFromSqliteOnce(initial), () => hydrateFromSqliteOnce(initial));
     hydrateChain = run.then(() => {}, () => {});
     return run;
   }
 
-  async function hydrateFromSqliteOnce() {
+  async function hydrateFromSqliteOnce(initial) {
     if (!connected) return false;
     const startedAt = Date.now();
-    const initial = !initialHydrateDone;
+    if (initial == null) initial = !initialHydrateDone;
     try {
       const res = await apiJson('/api/store', { timeoutMs: 8000 });
       const store = res.store || {};
