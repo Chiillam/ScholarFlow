@@ -7,6 +7,7 @@
   <meta name="description" content="專為博士生設計的獨立 AI 段落寫作平台：可搜尋標籤與主題的段落管理、語法檢查、修改提示、5 維度總體評價與逐句推薦改寫。" />
   <script src="../sf_i18n_catalog.js"></script>
   <script src="../sf_i18n.js"></script>
+  <script src="../sf_ui_mode.js"></script>
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
   <style>
     * { box-sizing: border-box; }
@@ -132,17 +133,27 @@
         <div class="w-8 h-8 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center font-serif-academic font-bold">W</div>
         <div>
           <h1 class="text-sm font-bold leading-tight">ScholarFlow Writer</h1>
-          <p class="text-xs text-[var(--muted-foreground)]">獨立 AI 學術段落寫作與潤飾平台</p>
+          <p class="sf-full-copy text-xs text-[var(--muted-foreground)]">獨立 AI 學術段落寫作與潤飾平台</p>
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 text-xs">
         <button id="hdr-focus-btn" title="極簡專注寫作模式（Esc 退出）" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] font-medium">⛶ 專注模式</button>
-        <button id="hdr-preview-doc" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] font-medium">APA 7th 全文預覽</button>
-        <button id="hdr-ai-btn" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] font-medium">AI 引擎：本機即時</button>
-        <button id="hdr-export-word" class="px-2.5 py-1.5 rounded-md border border-[var(--primary)] bg-[var(--card)] text-[var(--link)] hover:bg-[var(--content)] font-medium">匯出 Word (APA 7th)</button>
-        <button id="hdr-export-md" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">Markdown</button>
+        <button id="hdr-preview-doc" class="sf-full-only px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] font-medium">APA 7th 全文預覽</button>
+        <button id="hdr-ai-btn" class="sf-full-only px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] font-medium">AI 引擎：本機即時</button>
+        <button id="hdr-export-word" class="sf-full-only px-2.5 py-1.5 rounded-md border border-[var(--primary)] bg-[var(--card)] text-[var(--link)] hover:bg-[var(--content)] font-medium">匯出 Word (APA 7th)</button>
+        <button id="hdr-export-md" class="sf-full-only px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">Markdown</button>
         <button id="hdr-export-tex" class="px-2.5 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">LaTeX</button>
-        <button id="hdr-sync-btn" class="px-2 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]" title="資料匯入 / 備份">備份</button>
+        <button id="hdr-sync-btn" class="sf-full-only px-2 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]" title="資料匯入 / 備份">備份</button>
+        <div class="sf-simple-only sf-more-wrap">
+          <button type="button" class="sf-more-toggle px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)]" aria-expanded="false">更多</button>
+          <div class="sf-more-panel hidden absolute right-0 mt-1.5 w-48 rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-xl py-1.5 z-40 text-xs">
+            <button type="button" data-sf-click="hdr-preview-doc" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">APA 7th 全文預覽</button>
+            <button type="button" data-sf-click="hdr-export-word" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">匯出 Word</button>
+            <button type="button" data-sf-click="hdr-export-md" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">Markdown</button>
+            <button type="button" data-sf-click="hdr-ai-btn" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">AI 引擎設定</button>
+            <button type="button" data-sf-click="hdr-sync-btn" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">備份</button>
+          </div>
+        </div>
       </div>
     </header>
     <button id="sf-focus-exit" type="button" class="hidden fixed top-3 right-4 z-50 items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--card)] border border-[var(--border)] shadow-lg text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-[var(--primary)]">✕ 退出專注模式 (Esc)</button>

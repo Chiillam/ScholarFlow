@@ -7,6 +7,7 @@
   <meta name="description" content="AI-First PDF / TXT / MD 學術論文精讀整理器：先透過 AI 清洗與結構化精讀，輸出 AI 整理版閱讀報告，並自動填入與同步寫入對應平台資料。" />
   <script src="../sf_i18n_catalog.js"></script>
   <script src="../sf_i18n.js"></script>
+  <script src="../sf_ui_mode.js"></script>
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
   <style>
     * { box-sizing: border-box; }
@@ -134,13 +135,21 @@
         <div class="w-8 h-8 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center font-serif-academic font-bold">✦</div>
         <div>
           <h1 class="text-sm font-bold leading-tight">ScholarFlow Reader</h1>
-          <p class="text-xs text-[var(--muted-foreground)]">AI 優先 PDF 精讀整理 → 輸出 AI 整理版 → 自動填入對應平台資料</p>
+          <p class="sf-full-copy text-xs text-[var(--muted-foreground)]">AI 優先 PDF 精讀整理 → 輸出 AI 整理版 → 自動填入對應平台資料</p>
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 text-xs">
-        <a href="./scholar_workbench.html?tab=library" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">查看文獻庫 →</a>
-        <button id="hdr-load-sample" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">載入示範論文</button>
-        <button id="hdr-ai-btn" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">AI 引擎設定</button>
+        <a href="./scholar_workbench.html?tab=library" class="sf-full-only px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">查看文獻庫 →</a>
+        <button id="hdr-load-sample" class="sf-full-only px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">載入示範論文</button>
+        <button id="hdr-ai-btn" class="sf-full-only px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">AI 引擎設定</button>
+        <div class="sf-simple-only sf-more-wrap">
+          <button type="button" class="sf-more-toggle px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)]" aria-expanded="false">更多</button>
+          <div class="sf-more-panel hidden absolute right-0 mt-1.5 w-44 rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-xl py-1.5 z-40 text-xs">
+            <a href="./scholar_workbench.html?tab=library" class="block w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">查看文獻庫</a>
+            <button type="button" data-sf-click="hdr-load-sample" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">載入示範論文</button>
+            <button type="button" data-sf-click="hdr-ai-btn" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">AI 引擎設定</button>
+          </div>
+        </div>
       </div>
     </header>
 
@@ -1000,7 +1009,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
             <!-- Compact Upload Trigger (supports single & multi-PDF batch!) -->
             <label id="drop-zone" class="flex-1 min-w-[240px] flex items-center justify-between gap-3 border border-dashed border-[var(--border)] rounded-xl px-3.5 py-2 cursor-pointer hover:border-[var(--primary)] hover:bg-[var(--content)]/45 transition-colors bg-[var(--background)]/60">
               <div class="min-w-0">
-                <div class="text-xs font-medium text-[var(--foreground)] truncate">拖放或選擇 1 篇或多篇 <code>.pdf</code> / <code>.txt</code> / <code>.md</code>（自動先經 AI 精讀整理）</div>
+                <div class="text-xs font-medium text-[var(--foreground)] truncate"><span class="sf-full-copy">拖放或選擇 1 篇或多篇 <code>.pdf</code> / <code>.txt</code> / <code>.md</code>（自動先經 AI 精讀整理）</span><span class="sf-simple-only">拖放或選擇 PDF / 文本</span></div>
                 <div class="text-[11px] text-[var(--muted-foreground)] truncate mt-0.5">${esc(ui.fileName)}${ui.parseNotice ? ` · ${esc(ui.parseNotice)}` : ''}</div>
               </div>
               <span class="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--card)] text-[11px] font-medium shrink-0">上傳檔案</span>

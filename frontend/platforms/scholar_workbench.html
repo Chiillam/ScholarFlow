@@ -7,6 +7,7 @@
   <meta name="description" content="專為博士生設計的 AI 學術研究工作台：自動文獻歸類、多主題共用與專屬管理、互動關係圖譜、要點提取矩陣與段落語法精修寫作。" />
   <script src="../sf_i18n_catalog.js"></script>
   <script src="../sf_i18n.js"></script>
+  <script src="../sf_ui_mode.js"></script>
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
   <style>
     * { box-sizing: border-box; }
@@ -165,7 +166,7 @@
           <div class="w-8 h-8 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center shrink-0 font-serif-academic font-bold text-base">S</div>
           <div class="min-w-0">
             <h1 class="text-sm font-bold leading-tight">ScholarFlow</h1>
-            <p class="text-xs text-[var(--muted-foreground)] mt-0.5">AI 學術研究與寫作台</p>
+            <p class="sf-full-copy text-xs text-[var(--muted-foreground)] mt-0.5">AI 學術研究與寫作台</p>
           </div>
         </div>
         <button id="sidebar-collapse-btn" title="收合左側欄" aria-label="收合左側欄" class="px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] text-xs shrink-0">«</button>
@@ -215,19 +216,27 @@
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
           <span>整合首頁 (Hub)</span>
         </a>
-        <button id="open-zotero-modal-btn" class="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-xs font-medium hover:border-[var(--primary)]">
+        <button id="open-zotero-modal-btn" class="sf-full-only w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-xs font-medium hover:border-[var(--primary)]">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>
           <span id="zotero-mode-badge">連結 Zotero</span>
         </button>
-        <button id="open-ai-modal-btn" class="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-xs font-medium hover:border-[var(--primary)]">
+        <button id="open-ai-modal-btn" class="sf-full-only w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-xs font-medium hover:border-[var(--primary)]">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
           <span id="ai-mode-badge">AI 引擎：本機自動</span>
         </button>
-        <button id="open-data-modal-btn" class="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-xs font-medium hover:border-[var(--primary)]">
+        <button id="open-data-modal-btn" class="sf-full-only w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-xs font-medium hover:border-[var(--primary)]">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4"/></svg>
           <span>資料備份與管理</span>
         </button>
-        <p id="save-indicator" class="text-xs text-[var(--muted-foreground)] text-center">已自動儲存於本機</p>
+        <div class="sf-simple-only sf-more-wrap w-full">
+          <button type="button" class="sf-more-toggle w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-xs font-medium hover:border-[var(--primary)]" aria-expanded="false">更多設定</button>
+          <div class="sf-more-panel hidden absolute left-0 right-0 mt-1.5 rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-xl py-1.5 z-40 text-xs">
+            <button type="button" data-sf-click="open-zotero-modal-btn" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">連結 Zotero</button>
+            <button type="button" data-sf-click="open-ai-modal-btn" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">AI 引擎設定</button>
+            <button type="button" data-sf-click="open-data-modal-btn" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">資料備份與管理</button>
+          </div>
+        </div>
+        <p id="save-indicator" class="sf-full-copy text-xs text-[var(--muted-foreground)] text-center">已自動儲存於本機</p>
       </div>
     </aside>
 
@@ -1546,12 +1555,19 @@
         <div class="flex flex-wrap items-end justify-between gap-3 pb-3 border-b border-[var(--border)]">
           <div>
             <h2 class="text-xl font-bold tracking-tight">研究總覽</h2>
-            <p class="text-xs text-[var(--muted-foreground)] mt-1">AI 自動歸類文獻、管理多主題共用與專屬關係、視覺化知識圖譜與段落語法精修</p>
+            <p class="sf-full-copy text-xs text-[var(--muted-foreground)] mt-1">AI 自動歸類文獻、管理多主題共用與專屬關係、視覺化知識圖譜與段落語法精修</p>
           </div>
           <div class="flex flex-wrap gap-2">
             <button id="ov-ai-org" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium">AI 一鍵整理文獻</button>
-            <button data-goto="graph" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium hover:border-[var(--primary)]">開啟關係圖譜</button>
-            <button data-goto="writing" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium hover:border-[var(--primary)]">段落寫作檢查</button>
+            <button data-goto="graph" class="sf-full-only px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium hover:border-[var(--primary)]">開啟關係圖譜</button>
+            <button data-goto="writing" class="sf-full-only px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium hover:border-[var(--primary)]">段落寫作檢查</button>
+            <div class="sf-simple-only sf-more-wrap">
+              <button type="button" class="sf-more-toggle px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium" aria-expanded="false">更多</button>
+              <div class="sf-more-panel hidden absolute right-0 mt-1.5 w-40 rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-xl py-1.5 z-40 text-xs">
+                <button type="button" data-goto="graph" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">開啟關係圖譜</button>
+                <button type="button" data-goto="writing" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">段落寫作檢查</button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -1872,13 +1888,21 @@
         <div class="flex flex-wrap items-end justify-between gap-3 pb-3 border-b border-[var(--border)]">
           <div>
             <h2 class="text-xl font-bold tracking-tight">文獻庫與多主題 AI 自動整理</h2>
-            <p class="text-xs text-[var(--muted-foreground)] mt-1">同一篇文獻可設定為「單一主題專屬」或「跨主題共用」，並支援 DOI 自動查補與待讀隊列。</p>
+            <p class="sf-full-copy text-xs text-[var(--muted-foreground)] mt-1">同一篇文獻可設定為「單一主題專屬」或「跨主題共用」，並支援 DOI 自動查補與待讀隊列。</p>
           </div>
           <div class="flex flex-wrap gap-2">
-            <button id="lib-doi-btn" class="px-3 py-1.5 rounded-lg border border-[var(--primary)] bg-[var(--card)] text-[var(--link)] text-xs font-medium hover:bg-[var(--content)]">DOI / 標題查補</button>
+            <button id="lib-doi-btn" class="sf-full-only px-3 py-1.5 rounded-lg border border-[var(--primary)] bg-[var(--card)] text-[var(--link)] text-xs font-medium hover:bg-[var(--content)]">DOI / 標題查補</button>
             <button id="lib-ai-btn" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium">AI 自動整理全部文獻</button>
-            <button id="lib-topic-mgr" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium hover:border-[var(--primary)]">管理研究主題 (${state.topics.length})</button>
-            <button id="lib-view-graph" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium hover:border-[var(--primary)]">開啟關係圖譜</button>
+            <button id="lib-topic-mgr" class="sf-full-only px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium hover:border-[var(--primary)]">管理研究主題 (${state.topics.length})</button>
+            <button id="lib-view-graph" class="sf-full-only px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium hover:border-[var(--primary)]">開啟關係圖譜</button>
+            <div class="sf-simple-only sf-more-wrap">
+              <button type="button" class="sf-more-toggle px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium" aria-expanded="false">更多</button>
+              <div class="sf-more-panel hidden absolute right-0 mt-1.5 w-48 rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-xl py-1.5 z-40 text-xs">
+                <button type="button" data-sf-click="lib-doi-btn" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">DOI / 標題查補</button>
+                <button type="button" data-sf-click="lib-topic-mgr" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">管理研究主題</button>
+                <button type="button" data-sf-click="lib-view-graph" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">開啟關係圖譜</button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -1953,12 +1977,21 @@
                 <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border)]">
                   <span class="text-xs mono-num text-[var(--muted-foreground)]">[@${esc(p.citeKey)}]</span>
                   <div class="flex flex-wrap items-center gap-2">
-                    ${p.zoteroKey ? `<a href="zotero://select/library/items/${encodeURIComponent(p.zoteroKey)}" title="在 Zotero 桌面版中定位此文獻" class="px-2.5 py-1 rounded-lg text-xs text-[var(--link)] hover:bg-[var(--content)]">Zotero ↗</a>` : ''}
-                    <button data-ai-one="${p.id}" class="px-2.5 py-1 rounded-lg text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--content)]">AI 分析</button>
-                    <button data-copy-key="${esc(p.citeKey)}" class="px-2.5 py-1 rounded-lg text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--content)]">複製引用</button>
+                    ${p.zoteroKey ? `<a href="zotero://select/library/items/${encodeURIComponent(p.zoteroKey)}" title="在 Zotero 桌面版中定位此文獻" class="sf-full-only px-2.5 py-1 rounded-lg text-xs text-[var(--link)] hover:bg-[var(--content)]">Zotero ↗</a>` : ''}
+                    <button data-ai-one="${p.id}" class="sf-full-only px-2.5 py-1 rounded-lg text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--content)]">AI 分析</button>
+                    <button data-copy-key="${esc(p.citeKey)}" class="sf-full-only px-2.5 py-1 rounded-lg text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--content)]">複製引用</button>
                     <button data-oa-graph="${p.id}" class="px-2.5 py-1 rounded-lg text-xs text-[var(--link)] hover:bg-[var(--content)]">相似文獻圖譜</button>
-                    <a href="./ai_writing_studio.html?cite=${encodeURIComponent(p.citeKey)}" class="px-3 py-1 rounded-lg border border-[var(--border)] bg-[var(--content)] text-xs text-[var(--link)] hover:border-[var(--primary)]">去寫作台引用 →</a>
+                    <a href="./ai_writing_studio.html?cite=${encodeURIComponent(p.citeKey)}" class="sf-full-only px-3 py-1 rounded-lg border border-[var(--border)] bg-[var(--content)] text-xs text-[var(--link)] hover:border-[var(--primary)]">去寫作台引用 →</a>
                     <button data-open-paper="${p.id}" class="px-3 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium">編輯要點</button>
+                    <div class="sf-simple-only sf-more-wrap">
+                      <button type="button" class="sf-more-toggle px-2 py-1 rounded-lg border border-[var(--border)] text-xs text-[var(--muted-foreground)]" aria-expanded="false">更多</button>
+                      <div class="sf-more-panel hidden absolute right-0 mt-1.5 w-40 rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-xl py-1.5 z-40 text-xs">
+                        <button type="button" data-ai-one="${p.id}" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">AI 分析</button>
+                        <button type="button" data-copy-key="${esc(p.citeKey)}" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">複製引用</button>
+                        <a href="./ai_writing_studio.html?cite=${encodeURIComponent(p.citeKey)}" class="block w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">去寫作台引用</a>
+                        ${p.zoteroKey ? `<a href="zotero://select/library/items/${encodeURIComponent(p.zoteroKey)}" class="block w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">Zotero ↗</a>` : ''}
+                      </div>
+                    </div>
                   </div>
                 </div>
               </article>
@@ -3511,7 +3544,7 @@
 
       const W = 920, H = graphUI.oaFullscreen ? 720 : 560;
       let canvasHtml = `<div class="h-[480px] flex items-center justify-center text-xs text-[var(--muted-foreground)] px-6 text-center">${esc(statusText)}</div>`;
-      let inspector = `<div class="text-xs text-[var(--muted-foreground)] space-y-2"><p>點選節點可查看摘要、相似度分數，以及把該篇加入文獻庫或以它重建圖譜。拖曳節點可調整位置，空白處拖曳可平移，滾輪可縮放。</p><p>連線代表書目耦合或共被引，不一定互相引用。節點大小為引用數，顏色為出版年。後端會補齊引用，並另外標出共同主題、方法、延伸、對照與共同作者。</p></div>`;
+      let inspector = `<div class="text-xs text-[var(--muted-foreground)] space-y-2"><p class="sf-full-copy">點選節點可查看摘要、相似度分數，以及把該篇加入文獻庫或以它重建圖譜。拖曳節點可調整位置，空白處拖曳可平移，滾輪可縮放。</p><p class="sf-full-copy">連線代表書目耦合或共被引，不一定互相引用。節點大小為引用數，顏色為出版年。後端會補齊引用，並另外標出共同主題、方法、延伸、對照與共同作者。</p><p class="sf-simple-only">點選節點查看摘要。拖曳可移動，滾輪可縮放。</p></div>`;
       let nodes = [];
       let nMap = new Map();
 
@@ -3643,12 +3676,19 @@
         <div class="flex flex-wrap items-end justify-between gap-3 pb-3 border-b border-[var(--border)]">
           <div>
             <h2 class="text-xl font-bold tracking-tight">OpenAlex 相似文獻圖譜</h2>
-            <p class="text-xs text-[var(--muted-foreground)] mt-1">沿用 GraphPapers 做法：以 OpenAlex 書目耦合與共被引找出種子文獻周圍最相近的 40 篇。相似邊維持不變；引用與其他關係由後端補齊或識別。</p>
+            <p class="sf-full-copy text-xs text-[var(--muted-foreground)] mt-1">沿用 GraphPapers 做法：以 OpenAlex 書目耦合與共被引找出種子文獻周圍最相近的 40 篇。相似邊維持不變；引用與其他關係由後端補齊或識別。</p>
+            <p class="sf-simple-only text-xs text-[var(--muted-foreground)] mt-1">以一篇種子文獻找出相近論文。</p>
           </div>
           <div class="flex flex-wrap gap-2">
             <button data-gr-view="library" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium">庫內主題圖譜</button>
             <button data-gr-view="openalex" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium">OpenAlex 相似圖譜</button>
-            <button id="oa-fullscreen" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium">${fs ? '離開全螢幕' : '全螢幕'}</button>
+            <button id="oa-fullscreen" class="sf-full-only px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium">${fs ? '離開全螢幕' : '全螢幕'}</button>
+            <div class="sf-simple-only sf-more-wrap">
+              <button type="button" class="sf-more-toggle px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium" aria-expanded="false">更多</button>
+              <div class="sf-more-panel hidden absolute right-0 mt-1.5 w-36 rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-xl py-1.5 z-40 text-xs">
+                <button type="button" data-sf-click="oa-fullscreen" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">${fs ? '離開全螢幕' : '全螢幕'}</button>
+              </div>
+            </div>
           </div>
         </div>
         <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 flex flex-wrap items-center gap-2 text-xs">
@@ -3658,13 +3698,23 @@
           </select>
           <input id="oa-q" type="search" value="${esc(graphUI.oaQuery)}" placeholder="DOI、OpenAlex ID、arXiv 或標題" class="min-w-[200px] flex-[2] px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--content)]" />
           <button id="oa-build" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">建立圖譜</button>
-          <button id="oa-demo" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)]">示範：Attention Is All You Need</button>
-          <button id="oa-surprise" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)]">隨機一篇</button>
-          <label class="flex items-center gap-1.5 cursor-pointer"><input id="oa-sim" type="checkbox" ${graphUI.oaShowSim ? 'checked' : ''} class="accent-[var(--primary)]" /><span>相似邊</span></label>
-          <label class="flex items-center gap-1.5 cursor-pointer"><input id="oa-cites" type="checkbox" ${graphUI.oaShowCites ? 'checked' : ''} class="accent-[var(--primary)]" /><span>疊加引用（含補齊）</span></label>
-          <label class="flex items-center gap-1.5 cursor-pointer"><input id="oa-rels" type="checkbox" ${graphUI.oaShowAiRels ? 'checked' : ''} class="accent-[var(--primary)]" /><span>其他關係</span></label>
+          <button id="oa-demo" class="sf-full-only px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)]">示範：Attention Is All You Need</button>
+          <button id="oa-surprise" class="sf-full-only px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)]">隨機一篇</button>
+          <label class="sf-full-only flex items-center gap-1.5 cursor-pointer"><input id="oa-sim" type="checkbox" ${graphUI.oaShowSim ? 'checked' : ''} class="accent-[var(--primary)]" /><span>相似邊</span></label>
+          <label class="sf-full-only flex items-center gap-1.5 cursor-pointer"><input id="oa-cites" type="checkbox" ${graphUI.oaShowCites ? 'checked' : ''} class="accent-[var(--primary)]" /><span>疊加引用（含補齊）</span></label>
+          <label class="sf-full-only flex items-center gap-1.5 cursor-pointer"><input id="oa-rels" type="checkbox" ${graphUI.oaShowAiRels ? 'checked' : ''} class="accent-[var(--primary)]" /><span>其他關係</span></label>
+          <div class="sf-simple-only sf-more-wrap">
+            <button type="button" class="sf-more-toggle px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)]" aria-expanded="false">更多</button>
+            <div class="sf-more-panel hidden absolute right-0 mt-1.5 w-56 rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-xl py-1.5 z-40 text-xs">
+              <button type="button" data-sf-click="oa-demo" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">示範：Attention</button>
+              <button type="button" data-sf-click="oa-surprise" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">隨機一篇</button>
+              <label class="flex items-center gap-1.5 px-3.5 py-2 cursor-pointer"><input type="checkbox" ${graphUI.oaShowSim ? 'checked' : ''} class="accent-[var(--primary)]" onchange="document.getElementById('oa-sim').checked=this.checked; document.getElementById('oa-sim').dispatchEvent(new Event('change'))" /><span>相似邊</span></label>
+              <label class="flex items-center gap-1.5 px-3.5 py-2 cursor-pointer"><input type="checkbox" ${graphUI.oaShowCites ? 'checked' : ''} class="accent-[var(--primary)]" onchange="document.getElementById('oa-cites').checked=this.checked; document.getElementById('oa-cites').dispatchEvent(new Event('change'))" /><span>疊加引用</span></label>
+              <label class="flex items-center gap-1.5 px-3.5 py-2 cursor-pointer"><input type="checkbox" ${graphUI.oaShowAiRels ? 'checked' : ''} class="accent-[var(--primary)]" onchange="document.getElementById('oa-rels').checked=this.checked; document.getElementById('oa-rels').dispatchEvent(new Event('change'))" /><span>其他關係</span></label>
+            </div>
+          </div>
         </div>
-        ${data ? oaExploreToolbarHtml() : ''}
+        ${data ? `<details class="sf-fold"${window.SF_UI && window.SF_UI.isSimple && window.SF_UI.isSimple() ? '' : ' open'}><summary class="sf-simple-only cursor-pointer text-xs font-medium px-1 py-1">探索工具</summary>${oaExploreToolbarHtml()}</details>` : ''}
         ${oaTrailHtml()}
         <p class="text-xs ${graphUI.oaStatus === 'error' ? 'text-[var(--error)]' : 'text-[var(--muted-foreground)]'}">${esc(statusText)}</p>
         ${graphUI.oaRelNote ? `<p class="text-[11px] text-[var(--muted-foreground)]">${esc(graphUI.oaRelNote)}</p>` : ''}
@@ -3672,7 +3722,8 @@
         <div class="oa-graph-stage grid grid-cols-1 ${fs ? 'xl:grid-cols-12 flex-1 min-h-0' : 'xl:grid-cols-12'} gap-4 items-stretch">
           <div class="${fs ? 'xl:col-span-8 min-h-0 flex flex-col' : 'xl:col-span-8'} bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden">
             <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-[var(--border)] bg-[var(--sidebar)] text-xs text-[var(--muted-foreground)]">
-              <span>圓圈外框＝種子文獻 · 大小＝引用數 · 顏色＝年份 · 實線＝相似 · 虛線箭頭＝引用 · 彩線＝其他關係</span>
+              <span class="sf-full-copy">圓圈外框＝種子文獻 · 大小＝引用數 · 顏色＝年份 · 實線＝相似 · 虛線箭頭＝引用 · 彩線＝其他關係</span>
+              <span class="sf-simple-only">點選節點查看文獻</span>
               <div class="flex items-center gap-1">
                 <span id="oa-zoom-lbl" class="mono-num px-1">${Math.round(graphUI.oaZoom * 100)}%</span>
                 <button id="oa-zoom-out" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)]">−</button>
@@ -3681,7 +3732,7 @@
               </div>
             </div>
             <div class="oa-graph-canvas ${fs ? 'flex-1 min-h-0' : ''}">${canvasHtml}</div>
-            <div class="px-3 py-2 border-t border-[var(--border)] bg-[var(--sidebar)] text-[11px] text-[var(--muted-foreground)] flex flex-wrap gap-x-3 gap-y-1">
+            <div class="sf-full-only px-3 py-2 border-t border-[var(--border)] bg-[var(--sidebar)] text-[11px] text-[var(--muted-foreground)] flex flex-wrap gap-x-3 gap-y-1">
               <span><i class="inline-block w-3 h-0.5 align-middle mr-1" style="background:var(--link)"></i>相似邊</span>
               <span><i class="inline-block w-3 h-0.5 align-middle mr-1" style="background:var(--muted-foreground)"></i>引用關係</span>
               <span><i class="inline-block w-3 h-0.5 align-middle mr-1" style="background:var(--chart-5)"></i>共同主題</span>
@@ -3693,7 +3744,8 @@
           </div>
           <aside class="${fs ? 'xl:col-span-4 min-h-0' : 'xl:col-span-4'} bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 ${fs ? 'overflow-y-auto' : 'max-h-[585px] overflow-y-auto'} scrollbar-thin">${oaSidePanelHtml(inspector)}</aside>
         </div>
-        <p class="text-[11px] text-[var(--muted-foreground)]">相似圖方法來自 <a class="text-[var(--link)] hover:underline" href="https://github.com/OddThumb/GraphPapers" target="_blank" rel="noopener">GraphPapers</a>（MIT，Copyright (c) 2026 Sangin Kim, Sehwan Cheon）。資料來自 OpenAlex。<a class="text-[var(--link)] hover:underline" href="${graphPapersLicenseHref()}" target="_blank" rel="noopener">授權全文</a></p>
+        <p class="sf-full-copy text-[11px] text-[var(--muted-foreground)]">相似圖方法來自 <a class="text-[var(--link)] hover:underline" href="https://github.com/OddThumb/GraphPapers" target="_blank" rel="noopener">GraphPapers</a>（MIT，Copyright (c) 2026 Sangin Kim, Sehwan Cheon）。資料來自 OpenAlex。<a class="text-[var(--link)] hover:underline" href="${graphPapersLicenseHref()}" target="_blank" rel="noopener">授權全文</a></p>
+        <p class="sf-simple-only text-[11px] text-[var(--muted-foreground)]"><a class="text-[var(--link)] hover:underline" href="https://github.com/OddThumb/GraphPapers" target="_blank" rel="noopener">GraphPapers</a> · OpenAlex · <a class="text-[var(--link)] hover:underline" href="${graphPapersLicenseHref()}" target="_blank" rel="noopener">授權</a></p>
         </div>
       `;
 

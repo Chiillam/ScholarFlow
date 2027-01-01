@@ -26,6 +26,9 @@
   let healthInfo = null;
   let syncingKeys = new Map();
   let hydrated = false;
+  let initialHydrateDone = false;
+  let explicitHydrateRequested = false;
+  let hydrateChain = Promise.resolve();
   let activeModalTab = 'vault';
   let vaultInfo = null;
   let lastAppliedTs = {};
@@ -113,6 +116,14 @@
 
   // -------------------- Bidirectional SQLite KV Sync --------------------
 
+  function cancelPendingSync(key) {
+    if (syncingKeys.has(key)) {
+      clearTimeout(syncingKeys.get(key));
+      syncingKeys.delete(key);
+    }
+    delete lastLocalWrite[key];
+  }
+
   function syncKey(key, rawValue) {
     if (!connected || !key || !String(key).startsWith('scholarflow_')) return;
     if (key === BACKEND_URL_KEY) return;
@@ -175,8 +186,25 @@
     });
   }
 
-  async function hydrateFromSqlite() {
+  async function hydrateFromSqlite(opts) {
     if (!connected) return false;
+    // Startup retries stay initial even if they wait behind an earlier fetch.
+    // An explicit pull or restore is never initial, including when it is queued.
+    // After one of those requests, a checkHealth retry is not startup hydration.
+    if (opts && opts.initial === false) explicitHydrateRequested = true;
+    const initial = (!opts || opts.initial !== false) && !initialHydrateDone && !explicitHydrateRequested;
+    const run = hydrateChain.then(() => hydrateFromSqliteOnce(initial), () => hydrateFromSqliteOnce(initial));
+    hydrateChain = run.then(() => {}, () => {});
+    return run;
+  }
+
+  async function hydrateFromSqliteOnce(initial) {
+    if (!connected) return false;
+    const startedAt = Date.now();
+    if (initial == null) initial = !initialHydrateDone && !explicitHydrateRequested;
+    // A restore or pull queued behind startup must read the store, not a
+    // session-mode write-back that the initial handler just scheduled.
+    if (!initial) cancelPendingSync('scholarflow_ui_mode_v1');
     try {
       const res = await apiJson('/api/store', { timeoutMs: 8000 });
       const store = res.store || {};
@@ -185,18 +213,30 @@
         // Fresh SQLite DB: seed it with existing browser data so nothing is lost
         await pushAllLocalToSqlite();
         hydrated = true;
+        initialHydrateDone = true;
         return false;
       }
       let changed = false;
       const changedKeys = [];
       serverKeys.forEach((k) => {
         if (!k.startsWith('scholarflow_') || k === BACKEND_URL_KEY) return;
+        if (k === 'scholarflow_ui_mode_v1') {
+          if (initial && keyWritePending(k, startedAt)) return;
+          const wroteAt = Number(lastLocalWrite[k] || 0);
+          if (!initial && wroteAt && wroteAt >= startedAt) return;
+        }
         const val = store[k].value;
         const str = typeof val === 'string' ? val : JSON.stringify(val);
         let prev = null;
+        let readable = true;
         try {
           prev = localStorage.getItem(k);
-        } catch (_) {}
+        } catch (_) {
+          readable = false;
+        }
+        if (!readable && window.__SF_MEM__ && Object.prototype.hasOwnProperty.call(window.__SF_MEM__, k)) {
+          prev = window.__SF_MEM__[k];
+        }
         if (store[k] && store[k].updated_at) lastAppliedTs[k] = store[k].updated_at;
         if (prev !== str) {
           if (window.__SF_MEM__) window.__SF_MEM__[k] = str;
@@ -212,8 +252,9 @@
         }
       });
       hydrated = true;
+      initialHydrateDone = true;
       if (changed) {
-        window.dispatchEvent(new CustomEvent('sf-backend-hydrated', { detail: { keys: changedKeys } }));
+        window.dispatchEvent(new CustomEvent('sf-backend-hydrated', { detail: { keys: changedKeys, initial } }));
       }
       return changed;
     } catch (_) {
@@ -358,7 +399,7 @@
 
   async function applyVaultSwitch() {
     hydrated = false;
-    await hydrateFromSqlite();
+    await hydrateFromSqlite({ initial: false });
     try {
       window.dispatchEvent(new CustomEvent('sf-backend-hydrated', {
         detail: {
@@ -591,7 +632,7 @@
         renderControlCenter();
       });
       bodyEl.querySelector('#sfb-pull-now').addEventListener('click', async () => {
-        await hydrateFromSqlite();
+        await hydrateFromSqlite({ initial: false });
         showToast('已從 SQLite 同步最新資料（重新整理頁面可套用全部視圖）', 'success');
       });
       bodyEl.querySelector('#sfb-snap-create').addEventListener('click', async () => {
@@ -609,7 +650,7 @@
         b.addEventListener('click', async () => {
           const sid = b.getAttribute('data-restore-snap');
           await apiJson(`/api/snapshots/${encodeURIComponent(sid)}/restore`, { method: 'POST' });
-          await hydrateFromSqlite();
+          await hydrateFromSqlite({ initial: false });
           showToast('快照已還原並同步回瀏覽器！建議重新整理頁面。', 'success');
           renderControlCenter();
         })
@@ -821,7 +862,7 @@
           showToast(r.error || 'Zotero 同步失敗', 'error');
           return;
         }
-        await hydrateFromSqlite();
+        await hydrateFromSqlite({ initial: false });
         showToast(`Zotero 同步完成：拉取 ${r.fetched} 筆、新增 ${r.added} 筆至文獻庫！`, 'success');
       });
       return;
@@ -1044,7 +1085,7 @@
     syncKey,
     watchLocalWrites,
     pushAllLocalToSqlite,
-    hydrateFromSqlite,
+    hydrateFromSqlite: (opts) => hydrateFromSqlite(opts == null ? { initial: false } : opts),
     openControlCenter,
     openVaultCenter: () => openControlCenter('vault'),
 

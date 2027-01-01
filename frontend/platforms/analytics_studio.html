@@ -7,6 +7,7 @@
   <meta name="description" content="博士研究習慣、能力雷達與產出自我檢核平台：視覺化呈現研究次數、寫作次數、84 天習慣熱力圖、黃金時段、平台投入占比與六維學術能力診斷。" />
   <script src="../sf_i18n_catalog.js"></script>
   <script src="../sf_i18n.js"></script>
+  <script src="../sf_ui_mode.js"></script>
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
   <style>
     * { box-sizing: border-box; }
@@ -123,7 +124,7 @@
           <h1 class="font-bold text-sm truncate">研究數據與能力統計台</h1>
           <span id="as-stage-badge" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--content)] text-[var(--primary)] border border-[var(--border)]">自我檢核中</span>
         </div>
-        <p class="text-[11px] text-[var(--muted-foreground)] truncate">自動彙整全平台研究次數、寫作次數、習慣熱力與六維學術能力診斷</p>
+        <p class="sf-full-copy text-[11px] text-[var(--muted-foreground)] truncate">自動彙整全平台研究次數、寫作次數、習慣熱力與六維學術能力診斷</p>
       </div>
     </div>
 
@@ -142,7 +143,13 @@
       </select>
 
       <button id="as-btn-log" type="button" class="px-3 py-1.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold hover:opacity-90">+ 記錄研究／寫作</button>
-      <button id="as-btn-export" type="button" class="px-2.5 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] font-medium">↓ 匯出檢核報告</button>
+      <button id="as-btn-export" type="button" class="sf-full-only px-2.5 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] font-medium">↓ 匯出檢核報告</button>
+      <div class="sf-simple-only sf-more-wrap">
+        <button type="button" class="sf-more-toggle px-2.5 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--content)]" aria-expanded="false">更多</button>
+        <div class="sf-more-panel hidden absolute right-0 mt-1.5 w-44 rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-xl py-1.5 z-40 text-xs">
+          <button type="button" data-sf-click="as-btn-export" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">匯出檢核報告</button>
+        </div>
+      </div>
     </div>
   </header>
 

@@ -298,6 +298,7 @@ def test_static_frontend_serving_and_security(client: TestClient):
     assert client.get("/sf_i18n_catalog.js").status_code == 200
     assert client.get("/sf_notes_md.js").status_code == 200
     assert client.get("/sf_note_fields.js").status_code == 200
+    assert client.get("/sf_ui_mode.js").status_code == 200
     assert client.get("/pdf_reader.html").status_code == 200
     assert client.get("/frontend/index.html").status_code == 200
     assert client.get("/frontend/sf_backend_bridge.js").status_code == 200
@@ -315,6 +316,7 @@ def test_static_frontend_serving_and_security(client: TestClient):
     assert "graphUI.oaGraph = null" in hub.text
     assert "sf_notes_md.js" in hub.text
     assert "sf_note_fields.js" in hub.text
+    assert "sf_ui_mode.js" in hub.text
     assert client.get("/favicon.ico").status_code == 204
     # Must block direct access to backend internals / .env
     assert client.get("/.env").status_code == 404
