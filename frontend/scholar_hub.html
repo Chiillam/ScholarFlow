@@ -24546,6 +24546,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
     }
 
     let uiModeChosenThisSession = false;
+    let initialUiModeHydrateDone = false;
 
     function setUiMode(mode) {
       const next = mode === 'full' ? 'full' : 'simple';
@@ -33694,14 +33695,16 @@ ${ctxBlock}`;
         const sessionMode = getUiMode();
         const stored = safeGet(UI_MODE_KEY);
         const hydratedMode = stored === 'full' ? 'full' : 'simple';
-        const nextMode = uiModeChosenThisSession ? sessionMode : hydratedMode;
-        if (uiModeChosenThisSession && stored !== sessionMode) safeSet(UI_MODE_KEY, sessionMode);
+        const keepSessionChoice = uiModeChosenThisSession && !initialUiModeHydrateDone && !!(ev && ev.detail && ev.detail.initial);
+        const nextMode = keepSessionChoice ? sessionMode : hydratedMode;
+        if (keepSessionChoice && stored !== sessionMode) safeSet(UI_MODE_KEY, sessionMode);
         if (window.SF_UI && typeof window.SF_UI.set === 'function') window.SF_UI.set(nextMode, { persist: false });
         else if (window.SF_UI && typeof window.SF_UI.apply === 'function') window.SF_UI.apply(nextMode);
         syncHeaderUiState();
         applyUiModeWithoutRemount();
         try { renderTopSwitcher(); } catch (_) {}
       }
+      if (ev && ev.detail && ev.detail.initial) initialUiModeHydrateDone = true;
       try { render(); } catch (_) {}
       if (aiDrawerOpen) {
         try { renderAiDrawer(); } catch (_) {}

@@ -26,6 +26,7 @@
   let healthInfo = null;
   let syncingKeys = new Map();
   let hydrated = false;
+  let initialHydrateDone = false;
   let activeModalTab = 'vault';
   let vaultInfo = null;
   let lastAppliedTs = {};
@@ -178,6 +179,7 @@
   async function hydrateFromSqlite() {
     if (!connected) return false;
     const startedAt = Date.now();
+    const initial = !initialHydrateDone;
     try {
       const res = await apiJson('/api/store', { timeoutMs: 8000 });
       const store = res.store || {};
@@ -186,6 +188,7 @@
         // Fresh SQLite DB: seed it with existing browser data so nothing is lost
         await pushAllLocalToSqlite();
         hydrated = true;
+        initialHydrateDone = true;
         return false;
       }
       let changed = false;
@@ -205,7 +208,6 @@
         if (!readable && window.__SF_MEM__ && Object.prototype.hasOwnProperty.call(window.__SF_MEM__, k)) {
           prev = window.__SF_MEM__[k];
         }
-        if (k === 'scholarflow_ui_mode_v1' && !readable && prev != null) return;
         if (store[k] && store[k].updated_at) lastAppliedTs[k] = store[k].updated_at;
         if (prev !== str) {
           if (window.__SF_MEM__) window.__SF_MEM__[k] = str;
@@ -221,8 +223,9 @@
         }
       });
       hydrated = true;
+      initialHydrateDone = true;
       if (changed) {
-        window.dispatchEvent(new CustomEvent('sf-backend-hydrated', { detail: { keys: changedKeys } }));
+        window.dispatchEvent(new CustomEvent('sf-backend-hydrated', { detail: { keys: changedKeys, initial } }));
       }
       return changed;
     } catch (_) {
