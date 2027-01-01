@@ -35,10 +35,12 @@
     if (lower.startsWith('javascript:') || lower.startsWith('vbscript:') || lower.startsWith('data:text')) return '';
     if (kind === 'image') {
       if (/^https?:\/\//i.test(url)) return url;
+      if (/^\/api\/vault\/file\?rel=attachments\//i.test(url) && !url.includes('..')) return url;
       if (/^data:image\/(png|jpeg|jpg|gif|webp);base64,[a-z0-9+/=\s]+$/i.test(url)) return url.replace(/\s+/g, '');
       return '';
     }
     if (/^https?:\/\//i.test(url) || /^mailto:/i.test(url)) return url;
+    if (/^\/api\/vault\/file\?rel=attachments\//i.test(url) && !url.includes('..')) return url;
     return '';
   }
 

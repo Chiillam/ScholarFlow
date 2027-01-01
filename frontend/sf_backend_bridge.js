@@ -26,7 +26,8 @@
   let healthInfo = null;
   let syncingKeys = new Map();
   let hydrated = false;
-  let activeModalTab = 'sync';
+  let activeModalTab = 'vault';
+  let vaultInfo = null;
   let lastAppliedTs = {};
   let lastLocalWrite = {};
   let pollTimer = null;
@@ -249,10 +250,15 @@
       if (connected && healthInfo) {
         const unread = (healthInfo.stats && healthInfo.stats.unread_notifications) || 0;
         const pdfs = (healthInfo.rag && healthInfo.rag.indexed_pdfs) || 0;
-        btn.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-[var(--success)] shrink-0"></span><span class="truncate">後端已連線</span>${
+        const vaultName = (healthInfo.vault && healthInfo.vault.active && (healthInfo.vault.user_name || '資料夾')) || '';
+        btn.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-[var(--success)] shrink-0"></span><span class="truncate">${vaultName ? '資料夾已開啟' : '後端已連線'}</span>${
+          vaultName ? `<span class="opacity-70 text-[10px]">· ${esc(vaultName)}</span>` : ''
+        }${
           pdfs ? `<span class="opacity-70 text-[10px]">· ${pdfs} PDF</span>` : ''
         }${unread ? `<span class="px-1.5 rounded-full bg-[var(--warning)] text-[var(--primary-foreground)] text-[10px] font-bold">${unread}</span>` : ''}`;
-        btn.title = `已連線至 ScholarFlow FastAPI v${healthInfo.version}（點擊開啟後端控制中心）`;
+        btn.title = vaultName
+          ? `已開啟 Markdown 資料夾：${healthInfo.vault.path || ''}（點擊開啟控制中心）`
+          : `已連線至 ScholarFlow FastAPI v${healthInfo.version}（點擊開啟後端控制中心）`;
       } else {
         btn.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-[var(--muted-foreground)] shrink-0"></span><span class="truncate">離線模式</span>`;
         btn.title = '未偵測到本機 Python FastAPI 後端（點擊設定連線或查看啟動指令）';
@@ -308,7 +314,7 @@
             <span class="text-base">🐍</span>
             <div>
               <h2 class="text-sm font-bold leading-tight">ScholarFlow Python FastAPI 後端控制中心</h2>
-              <p id="sfb-subtitle" class="text-[11px] text-[var(--muted-foreground)]">SQLite 跨裝置同步 · PyMuPDF 表格與雙欄解析 · 全文 RAG 頁碼檢索 · 安全 AI 代理 · ICS 日曆與背景排程</p>
+              <p id="sfb-subtitle" class="text-[11px] text-[var(--muted-foreground)]">Markdown 資料夾 · SQLite 跨裝置同步 · PyMuPDF 表格與雙欄解析 · 全文 RAG 頁碼檢索 · 安全 AI 代理 · ICS 日曆與背景排程</p>
             </div>
           </div>
           <button id="sfb-close" type="button" class="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs hover:border-[var(--primary)]">關閉</button>
@@ -333,12 +339,146 @@
     renderControlCenter();
   }
 
+  async function prepareVaultSwitch() {
+    let active = false;
+    try {
+      const status = await apiJson('/api/vault', { timeoutMs: 8000 });
+      active = !!(status && status.active);
+    } catch (_) {
+      active = !!(healthInfo && healthInfo.capabilities && healthInfo.capabilities.vault_active);
+    }
+    if (active) {
+      try {
+        await apiJson('/api/vault/scan', { method: 'POST', timeoutMs: 8000 });
+      } catch (_) {}
+      return;
+    }
+    await pushAllLocalToSqlite();
+  }
+
+  async function applyVaultSwitch() {
+    hydrated = false;
+    await hydrateFromSqlite();
+    try {
+      window.dispatchEvent(new CustomEvent('sf-backend-hydrated', {
+        detail: {
+          keys: [
+            'scholarflow_state_v2',
+            'scholarflow_unified_items_v1',
+            'scholarflow_inbox_v1',
+            'scholarflow_calendar_v1',
+          ],
+          source: 'vault-switch',
+        },
+      }));
+    } catch (_) {}
+    await checkHealth(true);
+  }
+
+  async function renderVaultTab(bodyEl) {
+    let status = { active: false, suggested_location: '' };
+    try {
+      status = await apiJson('/api/vault', { timeoutMs: 8000 });
+      vaultInfo = status;
+    } catch (err) {
+      bodyEl.innerHTML = `<div class="p-4 rounded-xl border border-[var(--error)]/40 text-[var(--error)]">無法讀取 Markdown 資料夾狀態：${esc(err.message || err)}</div>`;
+      return;
+    }
+    const tree = Array.isArray(status.tree) ? status.tree : [];
+    const suggested = status.suggested_location || '';
+    bodyEl.innerHTML = `
+      <div class="p-4 rounded-xl border border-[var(--border)] bg-[var(--content)] space-y-2.5">
+        <div class="font-bold">目前使用的 Markdown 資料夾</div>
+        ${
+          status.active
+            ? `<div class="text-[var(--foreground)]">帳戶：<strong>${esc(status.user_name || '未命名')}</strong></div>
+               <div class="font-mono text-[11px] break-all text-[var(--muted-foreground)]">${esc(status.path)}</div>
+               <div class="text-[var(--muted-foreground)]">平台會依這個資料夾即時更新。在平台裡改筆記、待辦、研究資料或文稿，會寫回同一批 Markdown 檔。</div>`
+            : `<div class="text-[var(--muted-foreground)] leading-relaxed">尚未開啟資料夾。可以新建帳戶，或開啟已有的 ScholarFlow 資料夾。雲端硬碟若已同步成一個本機路徑，直接填那個路徑即可。瀏覽器本身不會當成資料來源。</div>`
+        }
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div class="p-4 rounded-xl border border-[var(--border)] bg-[var(--content)] space-y-2.5">
+          <div class="font-bold">新建帳戶</div>
+          <p class="text-[var(--muted-foreground)] leading-relaxed">填寫使用者名稱，再選擇位置。平台會在該位置自動建立符合 ScholarFlow 格式的資料夾。</p>
+          <label class="block text-[var(--muted-foreground)]">使用者名稱</label>
+          <input id="sfb-vault-user" placeholder="例如：Chi Lam" class="w-full px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]" />
+          <label class="block text-[var(--muted-foreground)]">位置（本機資料夾路徑）</label>
+          <input id="sfb-vault-location" value="${esc(suggested)}" placeholder="/home/you/ScholarFlow" class="w-full px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] font-mono" />
+          <button id="sfb-vault-create" type="button" class="px-3.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold">建立資料夾並開始使用</button>
+        </div>
+        <div class="p-4 rounded-xl border border-[var(--border)] bg-[var(--content)] space-y-2.5">
+          <div class="font-bold">開啟既有資料夾</div>
+          <p class="text-[var(--muted-foreground)] leading-relaxed">選擇已經存在的 ScholarFlow 資料夾。若資料夾裡已有 Markdown，會以資料夾內容為準，不會用舊的瀏覽器資料覆蓋。</p>
+          <label class="block text-[var(--muted-foreground)]">資料夾路徑</label>
+          <input id="sfb-vault-open-path" value="${esc(status.path || '')}" placeholder="/home/you/ScholarFlow/ScholarFlow-Chi-Lam" class="w-full px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] font-mono" />
+          <button id="sfb-vault-open" type="button" class="px-3.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] font-semibold">開啟這個資料夾</button>
+        </div>
+      </div>
+      <div class="p-3.5 rounded-xl border border-[var(--border)] bg-[var(--content)] space-y-2">
+        <div class="font-bold">資料夾內容</div>
+        <div class="text-[11px] text-[var(--muted-foreground)]">密鑰、介面設定和圖譜快取留在本機後端，不會寫進這個資料夾。附件依圖片、PDF、白板、方法流程與其他類型存放。</div>
+        <pre id="sfb-vault-tree" class="max-h-56 overflow-auto p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)] font-mono text-[11px] whitespace-pre-wrap">${
+          tree.length ? esc(tree.join('\n')) : '尚未列出檔案。'
+        }</pre>
+      </div>
+    `;
+    bodyEl.querySelector('#sfb-vault-create').addEventListener('click', async () => {
+      const userName = bodyEl.querySelector('#sfb-vault-user').value.trim();
+      const location = bodyEl.querySelector('#sfb-vault-location').value.trim();
+      if (!userName) {
+        showToast('請先填寫使用者名稱', 'error');
+        return;
+      }
+      if (!location) {
+        showToast('請先選擇資料夾位置', 'error');
+        return;
+      }
+      try {
+        await prepareVaultSwitch();
+        const res = await apiJson('/api/vault/create', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ user_name: userName, location }),
+          timeoutMs: 20000,
+        });
+        await applyVaultSwitch();
+        showToast('已建立帳戶並開啟資料夾', 'success');
+        renderControlCenter();
+      } catch (err) {
+        showToast(err.message || '建立資料夾失敗', 'error');
+      }
+    });
+    bodyEl.querySelector('#sfb-vault-open').addEventListener('click', async () => {
+      const path = bodyEl.querySelector('#sfb-vault-open-path').value.trim();
+      if (!path) {
+        showToast('請先填寫要開啟的資料夾路徑', 'error');
+        return;
+      }
+      try {
+        await prepareVaultSwitch();
+        const res = await apiJson('/api/vault/open', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path }),
+          timeoutMs: 20000,
+        });
+        await applyVaultSwitch();
+        showToast(res.mode === 'imported' ? '已開啟資料夾，並以資料夾內容更新平台' : '已開啟空白資料夾，並匯出目前研究資料', 'success');
+        renderControlCenter();
+      } catch (err) {
+        showToast(err.message || '開啟資料夾失敗', 'error');
+      }
+    });
+  }
+
   async function renderControlCenter() {
     const modal = ensureModalRoot();
     const tabsEl = modal.querySelector('#sfb-tabs');
     const bodyEl = modal.querySelector('#sfb-body');
 
     const tabs = [
+      { id: 'vault', label: '📁 Markdown 資料夾' },
       { id: 'sync', label: '💾 SQLite 同步與快照' },
       { id: 'rag', label: '📄 PDF 檔案庫與全文 RAG' },
       { id: 'ai', label: '🤖 安全 AI 代理設定' },
@@ -395,6 +535,11 @@
     }
 
     bodyEl.innerHTML = `<div class="py-10 text-center text-[var(--muted-foreground)]">載入後端狀態中…</div>`;
+
+    if (activeModalTab === 'vault') {
+      await renderVaultTab(bodyEl);
+      return;
+    }
 
     if (activeModalTab === 'sync') {
       const [h, sn] = await Promise.all([apiJson('/api/health'), apiJson('/api/snapshots')]);
@@ -849,6 +994,11 @@
       // Compare stored values. A browser clock that ran ahead can leave an
       // older server timestamp on a newer editor write, so timestamps alone
       // cannot decide whether the open hub should pull.
+      if (healthInfo && healthInfo.capabilities && healthInfo.capabilities.vault_active) {
+        try {
+          await apiJson('/api/vault/scan', { method: 'POST', timeoutMs: 8000 });
+        } catch (_) {}
+      }
       const res = await apiJson('/api/store', { timeoutMs: 8000 });
       applyRemoteStore(res.store || {}, startedAt);
     } catch (_) {}
@@ -896,6 +1046,7 @@
     pushAllLocalToSqlite,
     hydrateFromSqlite,
     openControlCenter,
+    openVaultCenter: () => openControlCenter('vault'),
 
     async uploadPdfAndOrganize(file, topics) {
       const fd = new FormData();

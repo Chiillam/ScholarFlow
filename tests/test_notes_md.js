@@ -35,6 +35,8 @@ assert(wiki.includes('[[文獻摘錄]]'), 'wiki links preserved');
 assert(md.safeUrl('javascript:alert(1)', 'link') === '', 'reject js link');
 assert(md.safeUrl('https://ok.example/a', 'link') === 'https://ok.example/a', 'allow https');
 assert(md.safeUrl('data:image/svg+xml;base64,PHN2Zy8+', 'image') === '', 'reject svg data');
+assert(md.safeUrl('/api/vault/file?rel=attachments/images/nte_1/img-1.png', 'image') === '/api/vault/file?rel=attachments/images/nte_1/img-1.png', 'allow vault attachment image');
+assert(md.safeUrl('/api/vault/file?rel=../secret', 'image') === '', 'reject vault path escape');
 
 const paren = md.render('See [wiki](https://en.wikipedia.org/wiki/Foo_(bar)) and ![plot](https://example.com/a(1).png)');
 assert(paren.includes('href="https://en.wikipedia.org/wiki/Foo_(bar)"'), 'link keeps parentheses');
