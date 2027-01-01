@@ -27990,6 +27990,8 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
     function render() {
       syncHeaderUiState();
       const root = document.getElementById('hub-root');
+      const prevWorkflowPanel = root?.querySelector('aside[aria-label="博士研究工作流管線"]');
+      const workflowScrollTop = prevWorkflowPanel ? prevWorkflowPanel.scrollTop : 0;
       const mode = getUiMode();
       const isSimple = mode === 'simple';
       const data = readSharedData();
@@ -28533,6 +28535,19 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         registry = JSON.parse(JSON.stringify(DEFAULT_REGISTRY));
         saveRegistry(); render(); toast('已還原預設平台註冊表', 'success', true);
       });
+      const workflowPanel = root.querySelector('aside[aria-label="博士研究工作流管線"]');
+      if (workflowPanel) {
+        workflowPanel.scrollTop = workflowScrollTop;
+        if (selectedStage) {
+          const selBtn = workflowPanel.querySelector(`[data-stage="${selectedStage}"]`);
+          if (selBtn) {
+            const panelBox = workflowPanel.getBoundingClientRect();
+            const btnBox = selBtn.getBoundingClientRect();
+            if (btnBox.top < panelBox.top) workflowPanel.scrollTop -= (panelBox.top - btnBox.top);
+            else if (btnBox.bottom > panelBox.bottom) workflowPanel.scrollTop += (btnBox.bottom - panelBox.bottom);
+          }
+        }
+      }
     }
 
     function openPlatformModal(editId = null) {
