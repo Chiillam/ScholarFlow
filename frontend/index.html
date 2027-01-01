@@ -24554,6 +24554,9 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
         return;
       }
       uiModeChosenThisSession = true;
+      if (window.SFBackend && typeof window.SFBackend.noteUserModeChoice === 'function') {
+        window.SFBackend.noteUserModeChoice();
+      }
       safeSet(UI_MODE_KEY, next);
       if (window.SF_UI && typeof window.SF_UI.set === 'function') window.SF_UI.set(next, { persist: false });
       syncHeaderUiState();
@@ -29220,8 +29223,8 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
 
         \x3c!-- 1. 15-Second Session Handoff Note & Resume Strip --\x3e
         ${hasResumeTarget ? `
-          <section aria-label="15 秒停車便條與接續上次工作" class="bg-[var(--card)] border border-[var(--border)] rounded-2xl px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
-            <div class="flex items-start gap-3 min-w-0 flex-1">
+          <section aria-label="15 秒停車便條與接續上次工作" class="bg-[var(--card)] border border-[var(--border)] rounded-2xl px-4 py-3.5 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3 text-xs">
+            <div class="flex items-start gap-3 min-w-0 w-full sm:flex-1">
               <div class="w-8 h-8 rounded-xl bg-[var(--primary)]/15 text-[var(--primary)] flex items-center justify-center shrink-0 font-bold">🅿️</div>
               <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-center gap-2">
@@ -29233,7 +29236,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
                 ${effDoneNote ? `<p class="text-[11px] text-[var(--muted-foreground)] mt-0.5 truncate">上次停在：${esc(effDoneNote)}</p>` : ''}
               </div>
             </div>
-            <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+            <div class="flex flex-wrap items-center gap-1.5 w-full sm:w-auto sm:shrink-0">
               ${effNextNote ? `<button id="hub-done-resume" type="button" title="已完成這項第一步並清除便條" class="px-2.5 py-1.5 rounded-lg border border-[var(--success)]/60 bg-[var(--content)] text-[var(--success)] font-medium hover:bg-[var(--success)] hover:text-white cursor-pointer">✓ 已接續</button>` : ''}
               <button id="hub-edit-resume" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">✎ 更新便條</button>
               ${resume?.href && resume.platformId !== 'hub' ? `<button id="hub-go-resume" type="button" class="px-3.5 py-1.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-medium cursor-pointer">接續工作 →</button>` : ''}
@@ -33696,7 +33699,17 @@ ${ctxBlock}`;
         const hydratedMode = stored === 'full' ? 'full' : 'simple';
         const keepSessionChoice = uiModeChosenThisSession && !!(ev && ev.detail && ev.detail.initial);
         const nextMode = keepSessionChoice ? sessionMode : hydratedMode;
-        if (keepSessionChoice && stored !== sessionMode) safeSet(UI_MODE_KEY, sessionMode);
+        if (keepSessionChoice && stored !== sessionMode) {
+          if (window.SFBackend && typeof window.SFBackend.beginHydrationModeWrite === 'function') {
+            window.SFBackend.beginHydrationModeWrite();
+          }
+          try { safeSet(UI_MODE_KEY, sessionMode); }
+          finally {
+            if (window.SFBackend && typeof window.SFBackend.endHydrationModeWrite === 'function') {
+              window.SFBackend.endHydrationModeWrite();
+            }
+          }
+        }
         if (window.SF_UI && typeof window.SF_UI.set === 'function') window.SF_UI.set(nextMode, { persist: false });
         else if (window.SF_UI && typeof window.SF_UI.apply === 'function') window.SF_UI.apply(nextMode);
         syncHeaderUiState();

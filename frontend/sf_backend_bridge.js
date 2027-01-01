@@ -27,8 +27,14 @@
   let syncingKeys = new Map();
   let hydrated = false;
   let initialHydrateDone = false;
-  let explicitHydrateRequested = false;
+  let storeReplacementPending = false;
+  let vaultLocalModePending = false;
   let hydrateChain = Promise.resolve();
+  let lastUserModeWriteAt = 0;
+  let hydrationModeWriteDepth = 0;
+  let reschedulingModeUpload = false;
+  let abortedModeUpload = false;
+  const UI_MODE_KEY = 'scholarflow_ui_mode_v1';
   let activeModalTab = 'vault';
   let vaultInfo = null;
   let lastAppliedTs = {};
@@ -95,8 +101,14 @@
     const timeoutMs = (opts && opts.timeoutMs) || 30000;
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const fetchOpts = Object.assign({ signal: controller.signal }, opts || {});
+      if (opts && opts.signal) {
+        if (opts.signal.aborted) controller.abort();
+        else opts.signal.addEventListener('abort', () => controller.abort(), { once: true });
+      }
+      const fetchOpts = Object.assign({}, opts || {});
       delete fetchOpts.timeoutMs;
+      delete fetchOpts.signal;
+      fetchOpts.signal = controller.signal;
       const r = await fetch(apiUrl(path), fetchOpts);
       const text = await r.text();
       let data = {};
@@ -116,18 +128,69 @@
 
   // -------------------- Bidirectional SQLite KV Sync --------------------
 
-  function cancelPendingSync(key) {
-    if (syncingKeys.has(key)) {
-      clearTimeout(syncingKeys.get(key));
-      syncingKeys.delete(key);
+  function currentModeRaw() {
+    try {
+      const stored = localStorage.getItem(UI_MODE_KEY);
+      if (stored != null) return stored;
+    } catch (_) {}
+    if (window.__SF_MEM__ && Object.prototype.hasOwnProperty.call(window.__SF_MEM__, UI_MODE_KEY)) {
+      return window.__SF_MEM__[UI_MODE_KEY];
     }
-    delete lastLocalWrite[key];
+    return null;
+  }
+
+  function noteUserModeChoice() {
+    lastUserModeWriteAt = Date.now();
+  }
+
+  function beginHydrationModeWrite() {
+    hydrationModeWriteDepth += 1;
+  }
+
+  function endHydrationModeWrite() {
+    hydrationModeWriteDepth = Math.max(0, hydrationModeWriteDepth - 1);
+  }
+
+  function userChoseModeAfter(requestedAt) {
+    return !!(lastUserModeWriteAt && requestedAt && lastUserModeWriteAt > requestedAt);
+  }
+
+  async function settleOlderModeUpload(requestedAt) {
+    if (userChoseModeAfter(requestedAt)) return;
+    // Cancel only an upload that has not been sent. An in-flight PUT can still
+    // commit after the browser request is aborted, so wait for it to finish
+    // before reading or replacing the store.
+    if (syncingKeys.has(UI_MODE_KEY)) {
+      clearTimeout(syncingKeys.get(UI_MODE_KEY));
+      syncingKeys.delete(UI_MODE_KEY);
+      abortedModeUpload = true;
+    }
+    const waitUntil = Date.now() + 10000;
+    while (inflightKeys.has(UI_MODE_KEY) && Date.now() < waitUntil) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  }
+
+  function rescheduleAbortedModeUpload() {
+    if (!abortedModeUpload) return;
+    abortedModeUpload = false;
+    const raw = currentModeRaw();
+    if (raw == null) return;
+    reschedulingModeUpload = true;
+    try {
+      syncKey(UI_MODE_KEY, raw);
+    } finally {
+      reschedulingModeUpload = false;
+    }
   }
 
   function syncKey(key, rawValue) {
     if (!connected || !key || !String(key).startsWith('scholarflow_')) return;
     if (key === BACKEND_URL_KEY) return;
-    lastLocalWrite[key] = Date.now();
+    if (!(key === UI_MODE_KEY && reschedulingModeUpload)) lastLocalWrite[key] = Date.now();
+    if (key === UI_MODE_KEY && hydrationModeWriteDepth === 0 && !reschedulingModeUpload) {
+      lastUserModeWriteAt = Date.now();
+    }
     if (syncingKeys.has(key)) clearTimeout(syncingKeys.get(key));
     const timer = setTimeout(async () => {
       syncingKeys.delete(key);
@@ -190,21 +253,35 @@
     if (!connected) return false;
     // Startup retries stay initial even if they wait behind an earlier fetch.
     // An explicit pull or restore is never initial, including when it is queued.
-    // After one of those requests, a checkHealth retry is not startup hydration.
-    if (opts && opts.initial === false) explicitHydrateRequested = true;
-    const initial = (!opts || opts.initial !== false) && !initialHydrateDone && !explicitHydrateRequested;
-    const run = hydrateChain.then(() => hydrateFromSqliteOnce(initial), () => hydrateFromSqliteOnce(initial));
+    // A vault switch or snapshot restore replaces the store, so a later
+    // checkHealth retry must apply that store. A failed pull does not.
+    const explicit = !!(opts && opts.initial === false);
+    const requestedAt = Date.now();
+    if (opts && opts.replaceStore) storeReplacementPending = true;
+    const initial = !explicit && !initialHydrateDone && !storeReplacementPending;
+    const keepLocalMode = !!(opts && opts.keepLocalMode);
+    const ctx = { initial, explicit, requestedAt, keepLocalMode };
+    const run = hydrateChain.then(() => hydrateFromSqliteOnce(ctx), () => hydrateFromSqliteOnce(ctx));
     hydrateChain = run.then(() => {}, () => {});
     return run;
   }
 
-  async function hydrateFromSqliteOnce(initial) {
+  async function hydrateFromSqliteOnce(ctx) {
     if (!connected) return false;
     const startedAt = Date.now();
-    if (initial == null) initial = !initialHydrateDone && !explicitHydrateRequested;
-    // A restore or pull queued behind startup must read the store, not a
-    // session-mode write-back that the initial handler just scheduled.
-    if (!initial) cancelPendingSync('scholarflow_ui_mode_v1');
+    const initial = ctx && ctx.initial != null ? ctx.initial : (!initialHydrateDone && !storeReplacementPending);
+    const explicit = !!(ctx && ctx.explicit);
+    const requestedAt = (ctx && ctx.requestedAt) || startedAt;
+    const keepNewerModeChoice = explicit && userChoseModeAfter(requestedAt);
+    // Finish or cancel an older mode upload before reading, so a pull cannot
+    // apply a stale store value while that upload later writes the previous
+    // choice. A mode chosen after this hydrate was requested is left alone.
+    // If the read fails, a cancelled upload is scheduled again.
+    // Vault hydrate keeps the local mode, so it must not cancel the upload
+    // that was just scheduled again after the folder switch.
+    if (explicit && !keepNewerModeChoice && !(ctx && ctx.keepLocalMode)) {
+      await settleOlderModeUpload(requestedAt);
+    }
     try {
       const res = await apiJson('/api/store', { timeoutMs: 8000 });
       const store = res.store || {};
@@ -214,14 +291,18 @@
         await pushAllLocalToSqlite();
         hydrated = true;
         initialHydrateDone = true;
+        if (ctx && ctx.keepLocalMode) vaultLocalModePending = false;
+        else abortedModeUpload = false;
         return false;
       }
       let changed = false;
       const changedKeys = [];
       serverKeys.forEach((k) => {
         if (!k.startsWith('scholarflow_') || k === BACKEND_URL_KEY) return;
-        if (k === 'scholarflow_ui_mode_v1') {
+        if (k === UI_MODE_KEY) {
+          if (ctx && ctx.keepLocalMode) return;
           if (initial && keyWritePending(k, startedAt)) return;
+          if (keepNewerModeChoice) return;
           const wroteAt = Number(lastLocalWrite[k] || 0);
           if (!initial && wroteAt && wroteAt >= startedAt) return;
         }
@@ -253,11 +334,16 @@
       });
       hydrated = true;
       initialHydrateDone = true;
+      // A vault hydrate keeps the local mode, so it must not drop a mode
+      // upload that another in-flight restore or pull already cancelled.
+      if (ctx && ctx.keepLocalMode) vaultLocalModePending = false;
+      else abortedModeUpload = false;
       if (changed) {
         window.dispatchEvent(new CustomEvent('sf-backend-hydrated', { detail: { keys: changedKeys, initial } }));
       }
       return changed;
     } catch (_) {
+      rescheduleAbortedModeUpload();
       return false;
     }
   }
@@ -270,7 +356,13 @@
         healthInfo = data;
         updateStatusPills();
         if (!hydrated) {
-          await hydrateFromSqlite();
+          // A failed vault read must retry with the same mode rule as the
+          // switch. Otherwise SQLite replaces the mode the folder left alone.
+          if (vaultLocalModePending) {
+            await hydrateFromSqlite({ initial: false, replaceStore: true, keepLocalMode: true });
+          } else {
+            await hydrateFromSqlite();
+          }
         }
         startRemotePoll();
         return true;
@@ -399,7 +491,11 @@
 
   async function applyVaultSwitch() {
     hydrated = false;
-    await hydrateFromSqlite({ initial: false });
+    vaultLocalModePending = true;
+    // Vault folders do not store the interface mode. Keep the current choice
+    // and send any upload that was cancelled before the switch.
+    rescheduleAbortedModeUpload();
+    await hydrateFromSqlite({ initial: false, replaceStore: true, keepLocalMode: true });
     try {
       window.dispatchEvent(new CustomEvent('sf-backend-hydrated', {
         detail: {
@@ -477,6 +573,7 @@
       }
       try {
         await prepareVaultSwitch();
+        await settleOlderModeUpload(Date.now());
         const res = await apiJson('/api/vault/create', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -487,6 +584,7 @@
         showToast('已建立帳戶並開啟資料夾', 'success');
         renderControlCenter();
       } catch (err) {
+        rescheduleAbortedModeUpload();
         showToast(err.message || '建立資料夾失敗', 'error');
       }
     });
@@ -498,6 +596,7 @@
       }
       try {
         await prepareVaultSwitch();
+        await settleOlderModeUpload(Date.now());
         const res = await apiJson('/api/vault/open', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -508,6 +607,7 @@
         showToast(res.mode === 'imported' ? '已開啟資料夾，並以資料夾內容更新平台' : '已開啟空白資料夾，並匯出目前研究資料', 'success');
         renderControlCenter();
       } catch (err) {
+        rescheduleAbortedModeUpload();
         showToast(err.message || '開啟資料夾失敗', 'error');
       }
     });
@@ -649,10 +749,16 @@
       bodyEl.querySelectorAll('[data-restore-snap]').forEach((b) =>
         b.addEventListener('click', async () => {
           const sid = b.getAttribute('data-restore-snap');
-          await apiJson(`/api/snapshots/${encodeURIComponent(sid)}/restore`, { method: 'POST' });
-          await hydrateFromSqlite({ initial: false });
-          showToast('快照已還原並同步回瀏覽器！建議重新整理頁面。', 'success');
-          renderControlCenter();
+          try {
+            await settleOlderModeUpload(Date.now());
+            await apiJson(`/api/snapshots/${encodeURIComponent(sid)}/restore`, { method: 'POST' });
+            await hydrateFromSqlite({ initial: false, replaceStore: true });
+            showToast('快照已還原並同步回瀏覽器！建議重新整理頁面。', 'success');
+            renderControlCenter();
+          } catch (err) {
+            rescheduleAbortedModeUpload();
+            showToast(err.message || '還原快照失敗', 'error');
+          }
         })
       );
       return;
@@ -1083,6 +1189,9 @@
     apiUrl,
     checkHealth,
     syncKey,
+    noteUserModeChoice,
+    beginHydrationModeWrite,
+    endHydrationModeWrite,
     watchLocalWrites,
     pushAllLocalToSqlite,
     hydrateFromSqlite: (opts) => hydrateFromSqlite(opts == null ? { initial: false } : opts),
