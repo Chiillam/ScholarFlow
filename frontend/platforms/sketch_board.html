@@ -7,6 +7,7 @@
   <meta name="description" content="類 Excalidraw 手繪風格自由白板，支援自由畫筆、矩形、橢圓、菱形、箭頭、直線、文字、橡皮擦、復原重做、多畫布管理與 PNG/SVG/.excalidraw 匯出。" />
   <script src="../sf_i18n_catalog.js"></script>
   <script src="../sf_i18n.js"></script>
+  <script src="../sf_ui_mode.js"></script>
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
   <style>
     * { box-sizing: border-box; }
@@ -151,8 +152,8 @@
         <button id="mode-official" type="button" class="px-3 py-1 rounded-lg font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">官方 Excalidraw</button>
         <button id="mode-offline" type="button" class="px-3 py-1 rounded-lg font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]">離線手繪備援</button>
       </div>
-      <span id="official-hint" class="text-[var(--muted-foreground)]">切換到離線手繪時會先保存目前畫布。官方與離線紀錄出現在同一欄以往紀錄</span>
-      <span id="offline-hint" class="hidden text-[var(--muted-foreground)]">切換到官方 Excalidraw 時會先保存目前畫布。以往紀錄與官方畫布放在同一欄</span>
+      <span id="official-hint" class="sf-full-copy text-[var(--muted-foreground)]">切換到離線手繪時會先保存目前畫布。官方與離線紀錄出現在同一欄以往紀錄</span>
+      <span id="offline-hint" class="hidden sf-full-copy text-[var(--muted-foreground)]">切換到官方 Excalidraw 時會先保存目前畫布。以往紀錄與官方畫布放在同一欄</span>
     </div>
 
     <!-- Official Excalidraw Quick Actions -->
@@ -160,9 +161,17 @@
       <button id="btn-toggle-excal-history" type="button" title="收合／展開以往畫布紀錄" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">☰ 紀錄</button>
       <button id="btn-excal-save" type="button" class="px-2.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">保存目前畫布</button>
       <button id="btn-excal-new" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">新空白畫布</button>
-      <button id="btn-excal-reload" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">重新載入</button>
-      <button id="btn-excal-full" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">全螢幕</button>
-      <a href="https://excalidraw.com" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] font-medium">新分頁開啟 Excalidraw ↗</a>
+      <button id="btn-excal-reload" type="button" class="sf-full-only px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">重新載入</button>
+      <button id="btn-excal-full" type="button" class="sf-full-only px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">全螢幕</button>
+      <a id="btn-excal-ext" href="https://excalidraw.com" target="_blank" rel="noopener noreferrer" class="sf-full-only px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] font-medium">新分頁開啟 Excalidraw ↗</a>
+      <div class="sf-simple-only sf-more-wrap">
+        <button type="button" class="sf-more-toggle px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)]" aria-expanded="false">更多</button>
+        <div class="sf-more-panel hidden absolute right-0 mt-1.5 w-52 rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-xl py-1.5 z-40 text-xs">
+          <button type="button" data-sf-click="btn-excal-reload" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">重新載入</button>
+          <button type="button" data-sf-click="btn-excal-full" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">全螢幕</button>
+          <button type="button" data-sf-click="btn-excal-ext" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">新分頁開啟 Excalidraw</button>
+        </div>
+      </div>
     </div>
 
     <!-- Offline Mode Controls (hidden by default) -->
@@ -172,13 +181,22 @@
       <button id="btn-offline-new" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">新空白畫布</button>
       <button id="btn-undo" title="復原 (Ctrl+Z)" class="px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">↶</button>
       <button id="btn-redo" title="重做 (Ctrl+Y)" class="px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">↷</button>
-      <button id="btn-exp-png" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">PNG</button>
-      <button id="btn-exp-svg" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">SVG</button>
-      <button id="btn-exp-excal" title="匯出相容官方 Excalidraw 的 .excalidraw 檔案" class="px-2.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">.excalidraw</button>
-      <label class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] cursor-pointer">
+      <button id="btn-exp-png" class="sf-full-only px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">PNG</button>
+      <button id="btn-exp-svg" class="sf-full-only px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">SVG</button>
+      <button id="btn-exp-excal" title="匯出相容官方 Excalidraw 的 .excalidraw 檔案" class="sf-full-only px-2.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">.excalidraw</button>
+      <label id="lbl-import-excal" class="sf-full-only px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] cursor-pointer">
         匯入
         <input id="inp-import-excal" type="file" accept=".excalidraw,.json" class="hidden" />
       </label>
+      <div class="sf-simple-only sf-more-wrap">
+        <button type="button" class="sf-more-toggle px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)]" aria-expanded="false">匯出／匯入</button>
+        <div class="sf-more-panel hidden absolute right-0 mt-1.5 w-40 rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-xl py-1.5 z-40 text-xs">
+          <button type="button" data-sf-click="btn-exp-png" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">PNG</button>
+          <button type="button" data-sf-click="btn-exp-svg" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">SVG</button>
+          <button type="button" data-sf-click="btn-exp-excal" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">.excalidraw</button>
+          <button type="button" data-sf-click="lbl-import-excal" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">匯入</button>
+        </div>
+      </div>
     </div>
   </header>
 

@@ -9,6 +9,7 @@
   <script src="../sf_i18n.js"></script>
   <script src="../sf_notes_md.js"></script>
   <script src="../sf_note_fields.js"></script>
+  <script src="../sf_ui_mode.js"></script>
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
   <style>
     * { box-sizing: border-box; }
@@ -132,15 +133,24 @@
         <div class="w-8 h-8 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center font-serif-academic font-bold">M</div>
         <div>
           <h1 class="text-sm font-bold leading-tight">ScholarFlow Projects</h1>
-          <p class="text-xs text-[var(--muted-foreground)]">研究主題專案、視覺化路線圖與進度追蹤中心</p>
+          <p class="text-xs text-[var(--muted-foreground)] sf-full-copy">研究主題專案、視覺化路線圖與進度追蹤中心</p>
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 text-xs">
-        <button id="hdr-overview-btn" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] font-medium">全專案總覽</button>
-        <button id="hdr-meeting-btn" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] font-medium">組會彙報</button>
-      <button id="hdr-defense-btn" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] font-medium">簡報與口試 Q&amp;A</button>
+        <button id="hdr-overview-btn" class="sf-full-only px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] font-medium">全專案總覽</button>
+        <button id="hdr-meeting-btn" class="sf-full-only px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] font-medium">組會彙報</button>
+      <button id="hdr-defense-btn" class="sf-full-only px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] font-medium">簡報與口試 Q&amp;A</button>
         <button id="hdr-new-proj" class="px-2.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">+ 新增專案</button>
-        <button id="hdr-export-md" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">匯出 MD</button>
+        <button id="hdr-export-md" class="sf-full-only px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">匯出 MD</button>
+        <div class="sf-simple-only sf-more-wrap">
+          <button type="button" class="sf-more-toggle px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]" aria-expanded="false">更多</button>
+          <div class="sf-more-panel hidden absolute right-0 mt-1.5 w-48 rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-xl py-1.5 z-40 text-xs">
+            <button type="button" data-sf-click="hdr-overview-btn" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">全專案總覽</button>
+            <button type="button" data-sf-click="hdr-meeting-btn" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">組會彙報</button>
+            <button type="button" data-sf-click="hdr-defense-btn" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">簡報與口試 Q&amp;A</button>
+            <button type="button" data-sf-click="hdr-export-md" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">匯出 MD</button>
+          </div>
+        </div>
       </div>
     </header>
 
@@ -1374,19 +1384,28 @@
                   { id: 'knowledge', label: '研究資料', count: ensureKnowledgeBase(m.proj, topic.id).items.length },
                   { id: 'notes', label: '專案筆記管理', count: projectNotes(topic.id).length },
                   { id: 'papers', label: '文獻', count: m.papers.length },
-                  { id: 'paragraphs', label: '同步段落', count: m.paras.length },
-                  { id: 'experiments', label: '實驗紀錄', count: (m.proj.experiments || []).length },
-                  { id: 'venues', label: '目標期刊', count: (m.proj.venues || []).length },
-                  { id: 'plan', label: '專案設定', count: null }
+                  { id: 'paragraphs', label: '同步段落', count: m.paras.length, secondary: true },
+                  { id: 'experiments', label: '實驗紀錄', count: (m.proj.experiments || []).length, secondary: true },
+                  { id: 'venues', label: '目標期刊', count: (m.proj.venues || []).length, secondary: true },
+                  { id: 'plan', label: '專案設定', count: null, secondary: true }
                 ].map(tab => {
                   const active = ui.subTab === tab.id;
                   return `
-                    <button type="button" role="tab" aria-selected="${active ? 'true' : 'false'}" data-sub="${tab.id}" class="inline-flex items-center gap-1.5 px-3 py-2 -mb-px rounded-t-lg border-b-2 transition-colors cursor-pointer ${active ? 'border-[var(--primary)] bg-[var(--card)] text-[var(--primary)] font-bold' : 'border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--content)]/60 font-medium'}">
+                    <button type="button" role="tab" aria-selected="${active ? 'true' : 'false'}" data-sub="${tab.id}" class="${tab.secondary && ui.subTab !== tab.id ? 'sf-full-only ' : ''}inline-flex items-center gap-1.5 px-3 py-2 -mb-px rounded-t-lg border-b-2 transition-colors cursor-pointer ${active ? 'border-[var(--primary)] bg-[var(--card)] text-[var(--primary)] font-bold' : 'border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--content)]/60 font-medium'}">
                       <span>${tab.label}</span>
                       ${tab.count !== null ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] leading-none mono-num ${active ? 'bg-[var(--primary)]/15 text-[var(--primary)]' : 'bg-[var(--content)] text-[var(--muted-foreground)]'}">${tab.count}</span>` : ''}
                     </button>
                   `;
                 }).join('')}
+                <div class="sf-simple-only sf-more-wrap ml-auto mb-1">
+                  <button type="button" class="sf-more-toggle px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)]" aria-expanded="false">更多分頁</button>
+                  <div class="sf-more-panel hidden absolute right-0 mt-1.5 w-44 rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-xl py-1.5 z-40 text-xs">
+                    <button type="button" data-sub="paragraphs" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">同步段落</button>
+                    <button type="button" data-sub="experiments" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">實驗紀錄</button>
+                    <button type="button" data-sub="venues" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">目標期刊</button>
+                    <button type="button" data-sub="plan" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">專案設定</button>
+                  </div>
+                </div>
               </div>
 
               <!-- Level 2: Active Sub-module Header & Contextual Actions (Visually separated from tabs) -->
@@ -1408,7 +1427,7 @@
                       <span class="w-1 h-4 rounded-full bg-[var(--primary)] shrink-0"></span>
                       <div class="min-w-0">
                         <span class="font-bold text-[var(--foreground)]">${subMeta.title}</span>
-                        <span class="text-[11px] text-[var(--muted-foreground)] ml-2 hidden sm:inline">${subMeta.desc}</span>
+                        <span class="sf-full-copy text-[11px] text-[var(--muted-foreground)] ml-2 hidden sm:inline">${subMeta.desc}</span>
                       </div>
                     </div>
                     ${subMeta.actions ? `<div class="flex flex-wrap items-center gap-1.5 shrink-0">${subMeta.actions}</div>` : ''}

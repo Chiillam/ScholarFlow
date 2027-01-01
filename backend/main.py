@@ -656,6 +656,7 @@ FRONTEND_ROOT_FILES = {
     "sf_i18n_catalog.js",
     "sf_notes_md.js",
     "sf_note_fields.js",
+    "sf_ui_mode.js",
     "licenses/GraphPapers-MIT.txt",
 }
 

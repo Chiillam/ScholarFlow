@@ -7,6 +7,7 @@
   <meta name="description" content="管理 Major/Minor Revision 審稿意見，提供自動切條、學術禮貌回覆範本、語氣檢查、引用插入與 Response Letter 匯出。" />
   <script src="../sf_i18n_catalog.js"></script>
   <script src="../sf_i18n.js"></script>
+  <script src="../sf_ui_mode.js"></script>
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
   <style>
     * { box-sizing: border-box; }
@@ -129,13 +130,19 @@
         <div class="w-8 h-8 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center font-serif-academic font-bold">R</div>
         <div>
           <h1 class="text-sm font-bold leading-tight">ScholarFlow Rebuttal</h1>
-          <p class="text-xs text-[var(--muted-foreground)]">期刊審稿意見追蹤與回覆工作台</p>
+          <p class="sf-full-copy text-xs text-[var(--muted-foreground)]">期刊審稿意見追蹤與回覆工作台</p>
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 text-xs">
         <button id="btn-import-letter" class="px-2.5 py-1.5 rounded-md border border-[var(--primary)] bg-[var(--content)] text-[var(--link)] font-medium">貼上審稿信自動切條</button>
-        <button id="btn-export-md" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">匯出 Markdown</button>
+        <button id="btn-export-md" class="sf-full-only px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">匯出 Markdown</button>
         <button id="btn-export-tex" class="px-2.5 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">匯出 LaTeX 回覆信</button>
+        <div class="sf-simple-only sf-more-wrap">
+          <button type="button" class="sf-more-toggle px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)]" aria-expanded="false">更多</button>
+          <div class="sf-more-panel hidden absolute right-0 mt-1.5 w-44 rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-xl py-1.5 z-40 text-xs">
+            <button type="button" data-sf-click="btn-export-md" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">匯出 Markdown</button>
+          </div>
+        </div>
       </div>
     </header>
 

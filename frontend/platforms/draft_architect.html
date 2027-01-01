@@ -7,6 +7,7 @@
   <meta name="description" content="博士研究論文初稿建構與架構管理平台：整合章節大綱樹、字數配額、學術段落 MEAL 骨架、全文預覽、多格式參考文獻與引用健檢、圖表清單管理與 Word/LaTeX/BibTeX 一鍵匯出，並與 ScholarFlow 全平台即時雙向同步。" />
   <script src="../sf_i18n_catalog.js"></script>
   <script src="../sf_i18n.js"></script>
+  <script src="../sf_ui_mode.js"></script>
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
   <style>
     * { box-sizing: border-box; }
@@ -153,16 +154,16 @@
             <select id="da-ms-select" title="切換論文初稿" class="px-2 py-0.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium max-w-[230px] cursor-pointer"></select>
             <button id="da-new-ms" type="button" class="px-2 py-0.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] text-xs font-medium">+ 新初稿</button>
           </div>
-          <p class="text-[11px] text-[var(--muted-foreground)] truncate">論文整體架構藍圖 · 章節字數配額 · 段落邏輯管理 · 參考文獻與圖表一鍵組稿</p>
+          <p class="sf-full-copy text-[11px] text-[var(--muted-foreground)] truncate">論文整體架構藍圖 · 章節字數配額 · 段落邏輯管理 · 參考文獻與圖表一鍵組稿</p>
         </div>
       </div>
 
       <div class="flex flex-wrap items-center gap-1.5 text-xs">
         <button id="da-toggle-left" type="button" title="收合／展開左側章節大綱樹" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">☰ 大綱</button>
-        <button id="da-open-tpl-lib" type="button" title="瀏覽與管理不同期刊格式範本及我的自訂範本" class="px-2.5 py-1.5 rounded-lg border border-[var(--chart-4)]/60 bg-[var(--card)] text-[var(--foreground)] hover:border-[var(--primary)] font-medium">🎨 範本／期刊格式</button>
-        <button id="da-save-tpl" type="button" title="將目前論文架構與排版格式保存為自訂範本，未來可重複套用" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">💾 存為範本</button>
-        <button id="da-import-assets" type="button" title="從研究專案、文獻庫或 AI 寫作台匯入素材至目前初稿" class="px-2.5 py-1.5 rounded-lg border border-[var(--primary)]/50 bg-[var(--card)] text-[var(--link)] hover:border-[var(--primary)] font-medium">📥 匯入素材</button>
-        <select id="da-cite-style" title="切換全文引用與參考文獻格式" class="px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium cursor-pointer">
+        <button id="da-open-tpl-lib" type="button" title="瀏覽與管理不同期刊格式範本及我的自訂範本" class="sf-full-only px-2.5 py-1.5 rounded-lg border border-[var(--chart-4)]/60 bg-[var(--card)] text-[var(--foreground)] hover:border-[var(--primary)] font-medium">🎨 範本／期刊格式</button>
+        <button id="da-save-tpl" type="button" title="將目前論文架構與排版格式保存為自訂範本，未來可重複套用" class="sf-full-only px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">💾 存為範本</button>
+        <button id="da-import-assets" type="button" title="從研究專案、文獻庫或 AI 寫作台匯入素材至目前初稿" class="sf-full-only px-2.5 py-1.5 rounded-lg border border-[var(--primary)]/50 bg-[var(--card)] text-[var(--link)] hover:border-[var(--primary)] font-medium">📥 匯入素材</button>
+        <select id="da-cite-style" title="切換全文引用與參考文獻格式" class="sf-full-only px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium cursor-pointer">
           <option value="apa7">APA 7th</option>
           <option value="ieee">IEEE [1]</option>
           <option value="chicago">Chicago</option>
@@ -181,6 +182,24 @@
           </div>
         </div>
         <button id="da-toggle-right" type="button" title="收合／展開右側引用與素材面板" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">輔助欄 ◨</button>
+        <div class="sf-simple-only sf-more-wrap">
+          <button type="button" class="sf-more-toggle px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]" aria-expanded="false">更多</button>
+          <div class="sf-more-panel hidden absolute right-0 mt-1.5 w-48 rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-xl py-1.5 z-40 text-xs">
+            <button type="button" data-sf-click="da-open-tpl-lib" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">範本／期刊格式</button>
+            <button type="button" data-sf-click="da-save-tpl" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">存為範本</button>
+            <button type="button" data-sf-click="da-import-assets" class="w-full text-left px-3.5 py-2 hover:bg-[var(--content)]">匯入素材</button>
+            <div class="px-3.5 py-2">
+              <label class="block text-[var(--muted-foreground)] mb-1">引用格式</label>
+              <select id="da-cite-style-simple" class="w-full px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--content)] text-xs">
+                <option value="apa7">APA 7th</option>
+                <option value="ieee">IEEE [1]</option>
+                <option value="chicago">Chicago</option>
+                <option value="mla">MLA 9th</option>
+                <option value="gb7714">GB/T 7714</option>
+              </select>
+            </div>
+          </div>
+        </div>
       </div>
     </header>
 
