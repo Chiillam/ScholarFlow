@@ -75,7 +75,7 @@ curl -s -X PUT http://127.0.0.1:8000/api/editor/language \
 
 ## 相似文獻圖譜的引用補齊與關係識別
 
-文獻工作台的 **OpenAlex 相似圖譜** 仍以 GraphPapers 的書目耦合＋共被引計算相似邊。圖譜建立後，前端會呼叫 `POST /api/academic/similarity-graph/relations`：
+文獻工作台的 **OpenAlex 相似圖譜** 仍以 GraphPapers 的書目耦合＋共被引計算相似邊。在既有圖譜上，還可使用隨機一篇、先前／後續文獻清單、篩選、時間軸、重新排列、邊的相似證據、故事提示、BibTeX 匯出、四種跳躍尋找，以及兩篇文獻之間的引用橋接。圖譜建立後，前端會呼叫 `POST /api/academic/similarity-graph/relations`：
 
 - 保留 OpenAlex 節點之間已有的引用邊，並可用摘要標題提及補上缺漏引用
 - 另外標出共同主題、方法相近、延伸／後續、對照／分歧、共同作者

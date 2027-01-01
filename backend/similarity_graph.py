@@ -60,7 +60,7 @@ SELECT_SEED = (
     "updated_date,biblio,type,primary_topic,keywords,concepts"
 )
 RETRY_STATUS = {429, 502, 503, 504}
-RETRY_WAITS = (0.6, 1.5)
+RETRY_WAITS = (0.8, 2.0, 4.0)
 
 
 def bare(value: Any) -> str:
@@ -328,6 +328,10 @@ def serialize_node(work: Dict[str, Any], *, seed_id: str, score: float = 0.0) ->
         "keywords": _named_items(work.get("keywords")),
         "concepts": _named_items(work.get("concepts")),
         "primary_topic": (topic or {}).get("display_name") or "",
+        "is_oa": bool((work.get("open_access") or {}).get("is_oa")),
+        "field": ((topic or {}).get("field") or {}).get("display_name")
+        if isinstance((topic or {}).get("field"), dict)
+        else str((topic or {}).get("field") or ""),
         "is_seed": work.get("id") == seed_id,
         "score": round(float(score), 6),
         "openalex_id": work.get("id") or "",
