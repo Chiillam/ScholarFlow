@@ -31,7 +31,7 @@
   let hydrateChain = Promise.resolve();
   let lastUserModeWriteAt = 0;
   let hydrationModeWriteDepth = 0;
-  let inflightModeAbort = null;
+  let reschedulingModeUpload = false;
   let abortedModeUpload = false;
   const UI_MODE_KEY = 'scholarflow_ui_mode_v1';
   let activeModalTab = 'vault';
@@ -154,40 +154,46 @@
     return !!(lastUserModeWriteAt && requestedAt && lastUserModeWriteAt > requestedAt);
   }
 
-  function abortOlderModeUpload(requestedAt) {
-    if (userChoseModeAfter(requestedAt)) return false;
-    let aborted = false;
+  async function settleOlderModeUpload(requestedAt) {
+    if (userChoseModeAfter(requestedAt)) return;
+    // Cancel only an upload that has not been sent. An in-flight PUT can still
+    // commit after the browser request is aborted, so wait for it to finish
+    // before reading or replacing the store.
     if (syncingKeys.has(UI_MODE_KEY)) {
       clearTimeout(syncingKeys.get(UI_MODE_KEY));
       syncingKeys.delete(UI_MODE_KEY);
-      aborted = true;
+      abortedModeUpload = true;
     }
-    if (inflightModeAbort) {
-      inflightModeAbort.abort();
-      aborted = true;
+    const waitUntil = Date.now() + 10000;
+    while (inflightKeys.has(UI_MODE_KEY) && Date.now() < waitUntil) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
     }
-    if (aborted) abortedModeUpload = true;
-    return aborted;
   }
 
   function rescheduleAbortedModeUpload() {
     if (!abortedModeUpload) return;
     abortedModeUpload = false;
     const raw = currentModeRaw();
-    if (raw != null) syncKey(UI_MODE_KEY, raw);
+    if (raw == null) return;
+    reschedulingModeUpload = true;
+    try {
+      syncKey(UI_MODE_KEY, raw);
+    } finally {
+      reschedulingModeUpload = false;
+    }
   }
 
   function syncKey(key, rawValue) {
     if (!connected || !key || !String(key).startsWith('scholarflow_')) return;
     if (key === BACKEND_URL_KEY) return;
-    lastLocalWrite[key] = Date.now();
-    if (key === UI_MODE_KEY && hydrationModeWriteDepth === 0) lastUserModeWriteAt = Date.now();
+    if (!(key === UI_MODE_KEY && reschedulingModeUpload)) lastLocalWrite[key] = Date.now();
+    if (key === UI_MODE_KEY && hydrationModeWriteDepth === 0 && !reschedulingModeUpload) {
+      lastUserModeWriteAt = Date.now();
+    }
     if (syncingKeys.has(key)) clearTimeout(syncingKeys.get(key));
     const timer = setTimeout(async () => {
       syncingKeys.delete(key);
       inflightKeys.add(key);
-      const ac = key === UI_MODE_KEY ? new AbortController() : null;
-      if (ac) inflightModeAbort = ac;
       try {
         let parsed = rawValue;
         try {
@@ -198,12 +204,10 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ value: parsed }),
           timeoutMs: 10000,
-          signal: ac ? ac.signal : undefined,
         });
       } catch (_) {}
       finally {
         inflightKeys.delete(key);
-        if (ac && inflightModeAbort === ac) inflightModeAbort = null;
       }
     }, 400);
     syncingKeys.set(key, timer);
@@ -267,16 +271,12 @@
     const explicit = !!(ctx && ctx.explicit);
     const requestedAt = (ctx && ctx.requestedAt) || startedAt;
     const keepNewerModeChoice = explicit && userChoseModeAfter(requestedAt);
-    // Stop an older mode upload before reading, so a pull cannot apply a stale
-    // store value while that upload later writes the previous choice. A mode
-    // chosen after this hydrate was requested is left alone. If the read fails,
-    // the aborted upload is scheduled again.
+    // Finish or cancel an older mode upload before reading, so a pull cannot
+    // apply a stale store value while that upload later writes the previous
+    // choice. A mode chosen after this hydrate was requested is left alone.
+    // If the read fails, a cancelled upload is scheduled again.
     if (explicit && !keepNewerModeChoice) {
-      abortOlderModeUpload(requestedAt);
-      const waitUntil = Date.now() + 1500;
-      while (inflightKeys.has(UI_MODE_KEY) && Date.now() < waitUntil) {
-        await new Promise((resolve) => setTimeout(resolve, 20));
-      }
+      await settleOlderModeUpload(requestedAt);
     }
     try {
       const res = await apiJson('/api/store', { timeoutMs: 8000 });
@@ -554,6 +554,7 @@
       }
       try {
         await prepareVaultSwitch();
+        await settleOlderModeUpload(Date.now());
         const res = await apiJson('/api/vault/create', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -575,6 +576,7 @@
       }
       try {
         await prepareVaultSwitch();
+        await settleOlderModeUpload(Date.now());
         const res = await apiJson('/api/vault/open', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -726,6 +728,7 @@
       bodyEl.querySelectorAll('[data-restore-snap]').forEach((b) =>
         b.addEventListener('click', async () => {
           const sid = b.getAttribute('data-restore-snap');
+          await settleOlderModeUpload(Date.now());
           await apiJson(`/api/snapshots/${encodeURIComponent(sid)}/restore`, { method: 'POST' });
           await hydrateFromSqlite({ initial: false, replaceStore: true });
           showToast('快照已還原並同步回瀏覽器！建議重新整理頁面。', 'success');
