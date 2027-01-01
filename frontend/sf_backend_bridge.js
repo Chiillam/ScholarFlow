@@ -177,11 +177,11 @@
     });
   }
 
-  async function hydrateFromSqlite() {
+  async function hydrateFromSqlite(opts) {
     if (!connected) return false;
-    // Capture startup state when the caller asks, not when a queued run starts.
-    // A follow-up that began during the initial fetch must still count as initial.
-    const initial = !initialHydrateDone;
+    // Startup retries stay initial even if they wait behind an earlier fetch.
+    // An explicit pull or restore is never initial, including when it is queued.
+    const initial = (!opts || opts.initial !== false) && !initialHydrateDone;
     const run = hydrateChain.then(() => hydrateFromSqliteOnce(initial), () => hydrateFromSqliteOnce(initial));
     hydrateChain = run.then(() => {}, () => {});
     return run;
@@ -381,7 +381,7 @@
 
   async function applyVaultSwitch() {
     hydrated = false;
-    await hydrateFromSqlite();
+    await hydrateFromSqlite({ initial: false });
     try {
       window.dispatchEvent(new CustomEvent('sf-backend-hydrated', {
         detail: {
@@ -614,7 +614,7 @@
         renderControlCenter();
       });
       bodyEl.querySelector('#sfb-pull-now').addEventListener('click', async () => {
-        await hydrateFromSqlite();
+        await hydrateFromSqlite({ initial: false });
         showToast('已從 SQLite 同步最新資料（重新整理頁面可套用全部視圖）', 'success');
       });
       bodyEl.querySelector('#sfb-snap-create').addEventListener('click', async () => {
@@ -632,7 +632,7 @@
         b.addEventListener('click', async () => {
           const sid = b.getAttribute('data-restore-snap');
           await apiJson(`/api/snapshots/${encodeURIComponent(sid)}/restore`, { method: 'POST' });
-          await hydrateFromSqlite();
+          await hydrateFromSqlite({ initial: false });
           showToast('快照已還原並同步回瀏覽器！建議重新整理頁面。', 'success');
           renderControlCenter();
         })
@@ -844,7 +844,7 @@
           showToast(r.error || 'Zotero 同步失敗', 'error');
           return;
         }
-        await hydrateFromSqlite();
+        await hydrateFromSqlite({ initial: false });
         showToast(`Zotero 同步完成：拉取 ${r.fetched} 筆、新增 ${r.added} 筆至文獻庫！`, 'success');
       });
       return;
@@ -1067,7 +1067,7 @@
     syncKey,
     watchLocalWrites,
     pushAllLocalToSqlite,
-    hydrateFromSqlite,
+    hydrateFromSqlite: (opts) => hydrateFromSqlite(opts == null ? { initial: false } : opts),
     openControlCenter,
     openVaultCenter: () => openControlCenter('vault'),
 
