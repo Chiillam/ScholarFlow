@@ -3571,5 +3571,8 @@ window.SF_I18N_EN = {
   "已建立帳戶並開啟資料夾": "Created the account and opened the folder",
   "已開啟資料夾，並以資料夾內容更新平台": "Opened the folder and refreshed the platform from its contents",
   "已開啟空白資料夾，並匯出目前研究資料": "Opened an empty folder and exported the current research data",
-  "Markdown 資料夾 · SQLite 跨裝置同步 · PyMuPDF 表格與雙欄解析 · 全文 RAG 頁碼檢索 · 安全 AI 代理 · ICS 日曆與背景排程": "Markdown folder · SQLite device sync · PyMuPDF table and two-column parsing · full-text RAG page search · secure AI proxy · ICS calendar and background schedule"
+  "Markdown 資料夾 · SQLite 跨裝置同步 · PyMuPDF 表格與雙欄解析 · 全文 RAG 頁碼檢索 · 安全 AI 代理 · ICS 日曆與背景排程": "Markdown folder · SQLite device sync · PyMuPDF table and two-column parsing · full-text RAG page search · secure AI proxy · ICS calendar and background schedule",
+  "可不填，空白則使用當日日期時間": "Optional; leave blank to use today's date and time",
+  "空白標題將使用": "A blank title will use",
+  "標題（可不填，空白則使用當日日期時間）": "Title (optional; leave blank to use today's date and time)"
 };
