@@ -6239,7 +6239,39 @@ window.__SF_APPS__ = {
       oaHover: null,
       oaNeedFit: false,
       oaPointerBusy: false,
-      oaRelRenderPending: false
+      oaRelRenderPending: false,
+      oaLayout: 'force',
+      oaFilterQ: '',
+      oaYearFrom: '',
+      oaYearTo: '',
+      oaMinCites: '',
+      oaOaOnly: false,
+      oaSideTab: 'detail',
+      oaPrior: [],
+      oaDeriv: [],
+      oaPriorTotal: 0,
+      oaDerivTotal: 0,
+      oaPriorUnresolved: 0,
+      oaNeighStatus: 'idle',
+      oaJumpRoute: 'cocite',
+      oaJumpField: 'any',
+      oaIdeaTerms: [],
+      oaIdeaSelected: [],
+      oaJumpStatus: 'idle',
+      oaJumpNote: '',
+      oaTrail: [],
+      oaHistory: [],
+      oaTried: {},
+      oaBridgeOpen: false,
+      oaBridgeQuery: '',
+      oaBridgeMode: 'fewest',
+      oaBridge: null,
+      oaBridgeStatus: 'idle',
+      oaBridgeError: '',
+      oaStoryOpen: false,
+      oaStoryDepth: 2,
+      oaAbstractOpen: false,
+      oaKeepTrail: false
     };
     let matrixUI = { query: '', topicId: 'all', selectedIds: new Set() };
     let writeUI = { sideTab: 'grammar', grammarCat: 'all', phraseLang: 'zh', ignoredIds: new Set(), showFullPreview: false, citeSearch: '', paraQuery: '', paraTopic: 'all', paraTag: 'all', paraStatus: 'all' };
@@ -8037,6 +8069,8 @@ window.__SF_APPS__ = {
         keywords: (work.keywords || []).map(k => (k && (k.display_name || k.keyword)) || k).filter(Boolean).slice(0, 8),
         concepts: (work.concepts || []).map(k => (k && k.display_name) || k).filter(Boolean).slice(0, 8),
         primary_topic: (work.primary_topic && work.primary_topic.display_name) || '',
+        is_oa: !!((work.open_access || {}).is_oa),
+        field: (work.primary_topic && work.primary_topic.field && work.primary_topic.field.display_name) || '',
         is_seed: work.id === seedId,
         score: Number(score || 0),
         openalex_id: work.id || ''
@@ -8314,6 +8348,8 @@ window.__SF_APPS__ = {
       graphUI.oaSelected = null;
       graphUI.oaPositions = {};
       graphUI.oaStatus = 'loading';
+      graphUI.oaKeepTrail = false;
+      oaResetExploreState();
       setActiveTab('graph');
       loadOpenAlexSimilarityGraph();
     }
@@ -8322,6 +8358,8 @@ window.__SF_APPS__ = {
       const q = (graphUI.oaQuery || '').trim();
       const openalexId = (graphUI.oaOpenAlexId || '').trim();
       const seq = (graphUI.oaLoadSeq = (graphUI.oaLoadSeq || 0) + 1);
+      const keepTrail = !!graphUI.oaKeepTrail;
+      graphUI.oaKeepTrail = false;
       if (!q && !openalexId && !(graphUI.oaDoi || '').trim() && !(graphUI.oaTitle || '').trim()) {
         graphUI.oaGraph = null;
         graphUI.oaSelected = null;
@@ -8331,11 +8369,18 @@ window.__SF_APPS__ = {
         graphUI.oaRelStatus = 'idle';
         graphUI.oaRelEngine = '';
         graphUI.oaRelNote = '';
+        oaResetExploreState();
         if (activeTab === 'graph') renderGraph();
         return;
       }
+      if (!keepTrail) oaResetExploreState();
       graphUI.oaStatus = 'loading';
       graphUI.oaError = '';
+      graphUI.oaBridge = null;
+      graphUI.oaBridgeStatus = 'idle';
+      graphUI.oaBridgeError = '';
+      graphUI.oaStoryOpen = false;
+      graphUI.oaAbstractOpen = false;
       if (activeTab === 'graph') renderGraph();
       const doi = oaExtractDoi(graphUI.oaDoi) || oaExtractDoi(q);
       const title = (graphUI.oaTitle || '').trim() || (doi ? '' : q);
@@ -8351,6 +8396,7 @@ window.__SF_APPS__ = {
         graphUI.oaRelStatus = 'loading';
         graphUI.oaRelEngine = '';
         graphUI.oaRelNote = '';
+        graphUI.oaSideTab = 'detail';
       } catch (err) {
         if (seq !== graphUI.oaLoadSeq) return;
         graphUI.oaGraph = null;
@@ -8360,7 +8406,11 @@ window.__SF_APPS__ = {
       }
       if (seq !== graphUI.oaLoadSeq) return;
       if (activeTab === 'graph' && graphUI.view === 'openalex') renderGraph();
-      if (graphUI.oaGraph && seq === graphUI.oaLoadSeq) enrichOpenAlexRelations(seq);
+      if (graphUI.oaGraph && seq === graphUI.oaLoadSeq) {
+        enrichOpenAlexRelations(seq);
+        oaLoadNeighbours(seq);
+        if (graphUI.oaJumpRoute === 'ideas') oaLoadIdeaTerms(seq);
+      }
     }
 
     async function enrichOpenAlexRelations(seq) {
@@ -8519,8 +8569,11 @@ window.__SF_APPS__ = {
         return Object.assign({}, n, { r: Math.max(7 + t * 16, n.is_seed ? 16 : 0) });
       });
       let laidOut = false;
-      if (!nodes.every(n => graphUI.oaPositions[n.id])) { layoutOpenAlexGraph(nodes, data.edges || [], W, H); laidOut = true; }
-      else nodes.forEach(n => { n.x = graphUI.oaPositions[n.id].x; n.y = graphUI.oaPositions[n.id].y; });
+      if (!nodes.every(n => graphUI.oaPositions[n.id])) {
+        if (graphUI.oaLayout === 'timeline') layoutOpenAlexTimeline(nodes, W, H);
+        else layoutOpenAlexGraph(nodes, data.edges || [], W, H);
+        laidOut = true;
+      } else nodes.forEach(n => { n.x = graphUI.oaPositions[n.id].x; n.y = graphUI.oaPositions[n.id].y; });
       return { nodes, yMin, yMax, laidOut };
     }
     function oaFitView(W, H) {
@@ -8528,10 +8581,11 @@ window.__SF_APPS__ = {
       if (!ids.length) { graphUI.oaZoom = 1; graphUI.oaPanX = 0; graphUI.oaPanY = 0; return; }
       const xs = ids.map(id => graphUI.oaPositions[id].x);
       const ys = ids.map(id => graphUI.oaPositions[id].y);
-      const minX = Math.min(...xs), maxX = Math.max(...xs);
+      const minX = Math.min(...xs, graphUI.oaLayout === 'timeline' ? 48 : Infinity), maxX = Math.max(...xs);
       const minY = Math.min(...ys), maxY = Math.max(...ys);
       const spanX = Math.max(1, maxX - minX), spanY = Math.max(1, maxY - minY);
-      const zoom = Math.max(0.45, Math.min(2.8, Math.min((W - 88) / spanX, (H - 88) / spanY)));
+      const padX = graphUI.oaLayout === 'timeline' ? 72 : 88;
+      const zoom = Math.max(0.45, Math.min(2.8, Math.min((W - padX) / spanX, (H - 88) / spanY)));
       graphUI.oaZoom = zoom;
       graphUI.oaPanX = W / 2 - zoom * (minX + maxX) / 2;
       graphUI.oaPanY = H / 2 - zoom * (minY + maxY) / 2;
@@ -8561,7 +8615,526 @@ window.__SF_APPS__ = {
       graphUI.oaDoi = node.doi || '';
       graphUI.oaTitle = node.title || '';
       graphUI.oaPaperId = '';
+      graphUI.oaKeepTrail = false;
       loadOpenAlexSimilarityGraph();
+    }
+
+    function oaResetExploreState() {
+      graphUI.oaFilterQ = '';
+      graphUI.oaYearFrom = '';
+      graphUI.oaYearTo = '';
+      graphUI.oaMinCites = '';
+      graphUI.oaOaOnly = false;
+      graphUI.oaSideTab = 'detail';
+      graphUI.oaPrior = [];
+      graphUI.oaDeriv = [];
+      graphUI.oaPriorTotal = 0;
+      graphUI.oaDerivTotal = 0;
+      graphUI.oaPriorUnresolved = 0;
+      graphUI.oaNeighStatus = 'idle';
+      graphUI.oaIdeaTerms = [];
+      graphUI.oaIdeaSelected = [];
+      graphUI.oaJumpStatus = 'idle';
+      graphUI.oaJumpNote = '';
+      graphUI.oaTrail = [];
+      graphUI.oaHistory = [];
+      graphUI.oaTried = {};
+      graphUI.oaBridge = null;
+      graphUI.oaBridgeStatus = 'idle';
+      graphUI.oaBridgeError = '';
+      graphUI.oaStoryOpen = false;
+      graphUI.oaAbstractOpen = false;
+    }
+
+    function layoutOpenAlexTimeline(nodes, W, H) {
+      const years = [...new Set(nodes.map(n => n.year).filter(Boolean))].sort((a, b) => a - b);
+      const bands = years.length ? years : [0];
+      const groups = new Map(bands.map(y => [y, []]));
+      nodes.forEach(n => {
+        const y = n.year && groups.has(n.year) ? n.year : bands[0];
+        groups.get(y).push(n);
+      });
+      bands.forEach((year, yi) => {
+        const row = groups.get(year) || [];
+        row.forEach((n, i) => {
+          n.x = 108 + ((i + 1) / (row.length + 1)) * (W - 168);
+          n.y = 48 + ((yi + 0.5) / bands.length) * (H - 96);
+          graphUI.oaPositions[n.id] = { x: n.x, y: n.y };
+        });
+      });
+    }
+
+    function oaNodeVisible(node) {
+      if (!node) return false;
+      if (node.is_seed) return true;
+      const q = String(graphUI.oaFilterQ || '').trim().toLowerCase();
+      if (q) {
+        const hay = `${node.title || ''} ${(node.authors || []).join(' ')}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      if (graphUI.oaYearFrom && node.year && Number(node.year) < Number(graphUI.oaYearFrom)) return false;
+      if (graphUI.oaYearTo && node.year && Number(node.year) > Number(graphUI.oaYearTo)) return false;
+      if (graphUI.oaMinCites !== '' && Number(node.citations || 0) < Number(graphUI.oaMinCites || 0)) return false;
+      if (graphUI.oaOaOnly && node.is_oa === false) return false;
+      return true;
+    }
+
+    function oaTriedKey() {
+      const seedId = graphUI.oaGraph && graphUI.oaGraph.seed && graphUI.oaGraph.seed.id;
+      return `${seedId || ''}|${graphUI.oaJumpRoute || 'cocite'}`;
+    }
+
+    function oaSnapshotExplore() {
+      return {
+        graph: graphUI.oaGraph,
+        selected: graphUI.oaSelected,
+        positions: Object.assign({}, graphUI.oaPositions),
+        query: graphUI.oaQuery,
+        doi: graphUI.oaDoi,
+        title: graphUI.oaTitle,
+        openalexId: graphUI.oaOpenAlexId,
+        paperId: graphUI.oaPaperId,
+        trail: (graphUI.oaTrail || []).slice(),
+        tried: JSON.parse(JSON.stringify(graphUI.oaTried || {})),
+        prior: (graphUI.oaPrior || []).slice(),
+        deriv: (graphUI.oaDeriv || []).slice(),
+        priorTotal: graphUI.oaPriorTotal,
+        derivTotal: graphUI.oaDerivTotal,
+        priorUnresolved: graphUI.oaPriorUnresolved,
+        neighStatus: graphUI.oaNeighStatus,
+        relEngine: graphUI.oaRelEngine,
+        relNote: graphUI.oaRelNote,
+        relStatus: graphUI.oaRelStatus
+      };
+    }
+
+    async function oaBackendOrFetch(kind, payload) {
+      const connected = window.SFBackend && window.SFBackend.isConnected && window.SFBackend.isConnected();
+      try {
+        if (connected) {
+          if (kind === 'surprise' && window.SFBackend.similarityGraphSurprise) return await window.SFBackend.similarityGraphSurprise();
+          if (kind === 'neighbours' && window.SFBackend.similarityGraphNeighbours) return await window.SFBackend.similarityGraphNeighbours(payload);
+          if (kind === 'terms' && window.SFBackend.similarityGraphIdeaTerms) return await window.SFBackend.similarityGraphIdeaTerms(payload);
+          if (kind === 'jump' && window.SFBackend.similarityGraphJump) return await window.SFBackend.similarityGraphJump(payload);
+          if (kind === 'bridge' && window.SFBackend.similarityGraphBridge) return await window.SFBackend.similarityGraphBridge(payload);
+        }
+      } catch (e) {}
+      if (kind === 'surprise') {
+        const r = await fetch('/api/academic/similarity-graph/surprise');
+        if (r.ok) return await r.json();
+      } else if (kind === 'neighbours') {
+        const r = await fetch(`/api/academic/similarity-graph/neighbours?openalex_id=${encodeURIComponent(payload || '')}`);
+        if (r.ok) return await r.json();
+      } else if (kind === 'terms') {
+        const r = await fetch(`/api/academic/similarity-graph/idea-terms?openalex_id=${encodeURIComponent(payload || '')}`);
+        if (r.ok) return await r.json();
+      } else if (kind === 'jump') {
+        const r = await fetch('/api/academic/similarity-graph/jump', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload || {}) });
+        if (r.ok) return await r.json();
+      } else if (kind === 'bridge') {
+        const r = await fetch('/api/academic/similarity-graph/bridge', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload || {}) });
+        if (r.ok) return await r.json();
+      }
+      throw new Error('需要本機後端才能使用這項圖譜功能');
+    }
+
+    async function oaLoadNeighbours(seq) {
+      const seedId = graphUI.oaGraph && graphUI.oaGraph.seed && graphUI.oaGraph.seed.id;
+      if (!seedId) return;
+      graphUI.oaNeighStatus = 'loading';
+      try {
+        const data = await oaBackendOrFetch('neighbours', seedId);
+        if (seq !== graphUI.oaLoadSeq) return;
+        if (!data || data.ok === false) throw new Error((data && data.error) || '無法載入先前或後續文獻');
+        graphUI.oaPrior = data.prior || [];
+        graphUI.oaDeriv = data.derivative || [];
+        graphUI.oaPriorTotal = data.prior_total || graphUI.oaPrior.length;
+        graphUI.oaDerivTotal = data.derivative_total || graphUI.oaDeriv.length;
+        graphUI.oaPriorUnresolved = data.prior_unresolved || 0;
+        graphUI.oaNeighStatus = 'ready';
+      } catch (err) {
+        if (seq !== graphUI.oaLoadSeq) return;
+        graphUI.oaNeighStatus = 'error';
+        graphUI.oaPrior = [];
+        graphUI.oaDeriv = [];
+        graphUI.oaPriorTotal = 0;
+        graphUI.oaDerivTotal = 0;
+        graphUI.oaPriorUnresolved = 0;
+      }
+      if (seq === graphUI.oaLoadSeq && activeTab === 'graph' && graphUI.view === 'openalex') renderGraph();
+    }
+
+    async function oaLoadIdeaTerms(seq) {
+      const seedId = graphUI.oaGraph && graphUI.oaGraph.seed && graphUI.oaGraph.seed.id;
+      if (!seedId) return;
+      try {
+        const data = await oaBackendOrFetch('terms', seedId);
+        if (seq != null && seq !== graphUI.oaLoadSeq) return;
+        graphUI.oaIdeaTerms = (data && data.terms) || [];
+        if (!graphUI.oaIdeaSelected.length) graphUI.oaIdeaSelected = graphUI.oaIdeaTerms.slice(0, 3).map(t => t.id);
+      } catch (e) {
+        graphUI.oaIdeaTerms = [];
+      }
+      if (activeTab === 'graph' && graphUI.view === 'openalex') renderGraph();
+    }
+
+    async function oaSurpriseMe() {
+      graphUI.oaStatus = 'loading';
+      graphUI.oaError = '';
+      if (activeTab === 'graph') renderGraph();
+      try {
+        const data = await oaBackendOrFetch('surprise');
+        if (!data || data.ok === false || !data.id) throw new Error((data && data.error) || '無法抽取隨機文獻');
+        graphUI.oaQuery = data.title || data.id;
+        graphUI.oaOpenAlexId = data.id;
+        graphUI.oaDoi = data.doi || '';
+        graphUI.oaTitle = data.title || '';
+        graphUI.oaPaperId = '';
+        graphUI.oaKeepTrail = false;
+        await loadOpenAlexSimilarityGraph();
+      } catch (err) {
+        graphUI.oaStatus = 'error';
+        graphUI.oaError = err && err.message ? err.message : String(err);
+        if (activeTab === 'graph') renderGraph();
+      }
+    }
+
+    async function oaQuantumJump() {
+      const seed = graphUI.oaGraph && graphUI.oaGraph.seed;
+      if (!seed) return;
+      if (graphUI.oaJumpRoute === 'ideas' && !(graphUI.oaIdeaSelected || []).length) {
+        showToast('請先選擇至少一個主題詞');
+        return;
+      }
+      graphUI.oaJumpStatus = 'loading';
+      graphUI.oaJumpNote = '正在尋找沒有直接引用關係的文獻…';
+      renderGraph();
+      const key = oaTriedKey();
+      try {
+        const data = await oaBackendOrFetch('jump', {
+          seed_id: seed.id,
+          route: graphUI.oaJumpRoute,
+          field: graphUI.oaJumpField,
+          idea_term_ids: graphUI.oaIdeaSelected || [],
+          tried_ids: graphUI.oaTried[key] || []
+        });
+        if (!data || data.ok === false || !data.candidate) throw new Error((data && data.error) || '這次跳躍沒有找到文獻');
+        graphUI.oaHistory = (graphUI.oaHistory || []).concat([oaSnapshotExplore()]).slice(-12);
+        if (!graphUI.oaTried[key]) graphUI.oaTried[key] = [];
+        graphUI.oaTried[key].push(data.candidate.id);
+        graphUI.oaTrail = (graphUI.oaTrail || []).concat([{
+          fromId: seed.id,
+          fromTitle: seed.title,
+          toId: data.candidate.id,
+          toTitle: data.candidate.title,
+          route: data.route || graphUI.oaJumpRoute,
+          evidence: data.evidence || {}
+        }]);
+        graphUI.oaQuery = data.candidate.title || data.candidate.id;
+        graphUI.oaOpenAlexId = data.candidate.id;
+        graphUI.oaDoi = data.candidate.doi || '';
+        graphUI.oaTitle = data.candidate.title || '';
+        graphUI.oaPaperId = '';
+        graphUI.oaKeepTrail = true;
+        graphUI.oaJumpStatus = 'ready';
+        graphUI.oaJumpNote = data.remaining != null ? `此路徑還有 ${data.remaining} 篇未看過的候選` : '';
+        await loadOpenAlexSimilarityGraph();
+      } catch (err) {
+        graphUI.oaJumpStatus = 'error';
+        graphUI.oaJumpNote = err && err.message ? err.message : String(err);
+        renderGraph();
+      }
+    }
+
+    function oaUndoJump() {
+      const snap = (graphUI.oaHistory || []).pop();
+      if (!snap || !snap.graph) return;
+      graphUI.oaGraph = snap.graph;
+      graphUI.oaSelected = snap.selected;
+      graphUI.oaPositions = snap.positions || {};
+      graphUI.oaQuery = snap.query || '';
+      graphUI.oaDoi = snap.doi || '';
+      graphUI.oaTitle = snap.title || '';
+      graphUI.oaOpenAlexId = snap.openalexId || '';
+      graphUI.oaPaperId = snap.paperId || '';
+      graphUI.oaTrail = snap.trail || [];
+      graphUI.oaTried = snap.tried || {};
+      graphUI.oaPrior = snap.prior || [];
+      graphUI.oaDeriv = snap.deriv || [];
+      graphUI.oaPriorTotal = snap.priorTotal || 0;
+      graphUI.oaDerivTotal = snap.derivTotal || 0;
+      graphUI.oaPriorUnresolved = snap.priorUnresolved || 0;
+      graphUI.oaNeighStatus = snap.neighStatus || 'idle';
+      graphUI.oaRelEngine = snap.relEngine || '';
+      graphUI.oaRelNote = snap.relNote || '';
+      graphUI.oaRelStatus = snap.relStatus || 'ready';
+      graphUI.oaStatus = 'ready';
+      graphUI.oaNeedFit = true;
+      graphUI.oaJumpNote = '';
+      graphUI.oaLoadSeq = (graphUI.oaLoadSeq || 0) + 1;
+      renderGraph();
+      if (graphUI.oaNeighStatus !== 'ready') oaLoadNeighbours(graphUI.oaLoadSeq);
+    }
+
+    async function oaRunBridge() {
+      const seed = graphUI.oaGraph && graphUI.oaGraph.seed;
+      const q = String(graphUI.oaBridgeQuery || '').trim();
+      if (!seed) return;
+      if (!q) { showToast('請輸入第二篇文獻'); return; }
+      graphUI.oaBridgeStatus = 'loading';
+      graphUI.oaBridgeError = '';
+      graphUI.oaBridge = null;
+      renderGraph();
+      try {
+        const data = await oaBackendOrFetch('bridge', { a_id: seed.id, b_query: q, mode: graphUI.oaBridgeMode });
+        if (!data || data.ok === false) throw new Error((data && data.error) || '橋接搜尋失敗');
+        graphUI.oaBridge = data;
+        graphUI.oaBridgeStatus = 'ready';
+      } catch (err) {
+        graphUI.oaBridgeStatus = 'error';
+        graphUI.oaBridgeError = err && err.message ? err.message : String(err);
+      }
+      renderGraph();
+    }
+
+    function oaHopMap(data, depth) {
+      const dist = new Map();
+      const seedId = data.seed && data.seed.id;
+      if (!seedId) return dist;
+      dist.set(seedId, 0);
+      const adj = new Map();
+      (data.edges || []).forEach(e => {
+        if (!adj.has(e.source)) adj.set(e.source, []);
+        if (!adj.has(e.target)) adj.set(e.target, []);
+        adj.get(e.source).push(e.target);
+        adj.get(e.target).push(e.source);
+      });
+      const queue = [seedId];
+      while (queue.length) {
+        const cur = queue.shift();
+        const d = dist.get(cur);
+        if (depth < 99 && d >= depth) continue;
+        (adj.get(cur) || []).forEach(nid => {
+          if (!dist.has(nid)) { dist.set(nid, d + 1); queue.push(nid); }
+        });
+      }
+      return dist;
+    }
+
+    function oaBuildStoryPrompt(depth) {
+      const data = graphUI.oaGraph;
+      if (!data || !data.seed) return '';
+      const seed = data.seed;
+      const byId = new Map((data.nodes || []).map(n => [n.id, n]));
+      const dist = oaHopMap(data, depth);
+      const priorIds = new Set(seed.referenced_works || []);
+      const derivIds = new Set((graphUI.oaDeriv || []).map(n => n.id));
+      const picked = [...dist.keys()].filter(id => id !== seed.id && byId.has(id))
+        .sort((a, b) => dist.get(a) - dist.get(b) || (byId.get(b).citations || 0) - (byId.get(a).citations || 0));
+      const line = (id, i) => {
+        const n = byId.get(id);
+        const who = (n.authors && n.authors[0]) ? n.authors[0] + ((n.authors || []).length > 1 ? ' 等' : '') : '作者不詳';
+        return `[${i}] ${n.title} (${n.year || '年份不詳'}) — ${who} | ${n.citations || 0} 次引用 | 距離種子 ${dist.get(id)} 步`;
+      };
+      const section = (title, ids) => ids.length ? `\n=== ${title} ===\n${ids.map((id, i) => line(id, i + 1)).join('\n')}\n` : '';
+      const prior = picked.filter(id => priorIds.has(id));
+      const later = picked.filter(id => !priorIds.has(id) && derivIds.has(id));
+      const other = picked.filter(id => !priorIds.has(id) && !derivIds.has(id));
+      return [
+        '請用繁體中文寫出這條研究路線的簡史。',
+        '說明中心文獻解決了什麼問題、哪些先前工作鋪路、後續研究如何延伸，以及圖上其他相近文獻扮演什麼角色。',
+        '請只根據下列書目資料推論，並標出你不確定的地方。',
+        '',
+        '=== 中心文獻 ===',
+        `[0] ${seed.title} (${seed.year || '年份不詳'})`,
+        `作者：${(seed.authors || []).join('、') || '不詳'}`,
+        `引用數：${seed.citations || 0}${seed.doi ? ' | ' + seed.doi : ''}`,
+        `摘要：${seed.abstract || '無摘要'}`,
+        section('先前文獻', prior) + section('後續文獻', later) + section('其他相近文獻', other),
+        `共 ${picked.length} 篇，深度 ${depth >= 99 ? '全部' : depth}。`
+      ].join('\n');
+    }
+
+    function oaExportVisibleBibtex() {
+      const data = graphUI.oaGraph;
+      if (!data) return;
+      const nodes = (data.nodes || []).filter(oaNodeVisible);
+      const bib = nodes.map(n => {
+        const key = ((n.authors && n.authors[0]) ? n.authors[0].split(' ').pop() : 'paper') + (n.year || '');
+        const authors = (n.authors || []).join(' and ') || 'Unknown';
+        return `@article{${String(key).replace(/[^A-Za-z0-9]/g, '') || n.id},\n  title={${n.title || ''}},\n  author={${authors}},\n  year={${n.year || ''}},\n  doi={${n.doi || ''}},\n  journal={${n.venue || ''}}\n}`;
+      }).join('\n\n');
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(bib).then(() => showToast('已複製目前可見文獻的 BibTeX', 'success')).catch(() => showToast('無法寫入剪貼簿'));
+      else showToast('此瀏覽器無法複製');
+    }
+
+    function oaRouteLabel(route) {
+      return ({ cocite: '共同被引', coupling: '共享根基', ideas: '相同想法', chain: '經由第三篇' })[route] || route;
+    }
+
+    function oaEvidenceHtml(evidence) {
+      if (!evidence) return '';
+      const bits = [];
+      if (evidence.co_cite && evidence.co_cite.count) bits.push(`共同被引 ${evidence.co_cite.count} 篇：${(evidence.co_cite.titles || []).slice(0, 3).join('；')}`);
+      if (evidence.shared_refs && evidence.shared_refs.count) bits.push(`共同參考 ${evidence.shared_refs.count} 篇：${(evidence.shared_refs.titles || []).slice(0, 3).join('；')}`);
+      if (evidence.ideas && (evidence.ideas.keywords || []).length) bits.push(`共用主題：${evidence.ideas.keywords.join('、')}`);
+      if (evidence.chain && evidence.chain.title) bits.push(`經由「${evidence.chain.title}」相連`);
+      return bits.filter(Boolean).join(' · ');
+    }
+
+    function oaPaperListHtml(items, emptyText) {
+      if (graphUI.oaNeighStatus === 'loading') return '<p class="text-[var(--muted-foreground)]">正在載入清單…</p>';
+      if (graphUI.oaNeighStatus === 'error') return '<p class="text-[var(--error)]">無法載入先前或後續文獻。請稍後再試。</p>';
+      if (!items.length) return `<p class="text-[var(--muted-foreground)]">${emptyText}</p>`;
+      return items.slice(0, 40).map(n => `
+        <div class="p-2 rounded bg-[var(--content)] border border-[var(--border)] space-y-1">
+          <button data-oa-rebuild-id="${esc(n.id)}" class="w-full text-left font-medium hover:text-[var(--link)]">${esc(n.title || n.id)}</button>
+          <div class="text-[var(--muted-foreground)]">${esc((n.authors || [])[0] || '')}${n.year ? ' · ' + n.year : ''} · ${n.citations || 0} 引用</div>
+        </div>`).join('');
+    }
+
+    function oaExploreToolbarHtml() {
+      const route = graphUI.oaJumpRoute || 'cocite';
+      const terms = graphUI.oaIdeaTerms || [];
+      const selected = new Set(graphUI.oaIdeaSelected || []);
+      return `
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2 text-xs">
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="flex rounded-md border border-[var(--border)] p-0.5 bg-[var(--content)]">
+              <button data-oa-layout="force" class="px-2.5 py-1 rounded font-medium ${graphUI.oaLayout !== 'timeline' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : ''}">力導向</button>
+              <button data-oa-layout="timeline" class="px-2.5 py-1 rounded font-medium ${graphUI.oaLayout === 'timeline' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : ''}">時間軸</button>
+            </div>
+            <button id="oa-reshuffle" class="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--content)]">重新排列</button>
+            <button id="oa-story" class="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--content)]">故事提示</button>
+            <button id="oa-export-bib" class="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--content)]">匯出 BibTeX</button>
+            <button id="oa-bridge-toggle" class="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--content)]">${graphUI.oaBridgeOpen ? '收合橋接' : '橋接到另一篇'}</button>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="oa-filter-q" type="search" value="${esc(graphUI.oaFilterQ)}" placeholder="篩選標題或作者" class="min-w-[140px] px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--content)]" />
+            <input id="oa-year-from" type="number" value="${esc(graphUI.oaYearFrom)}" placeholder="年起" class="w-20 px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--content)]" />
+            <input id="oa-year-to" type="number" value="${esc(graphUI.oaYearTo)}" placeholder="年迄" class="w-20 px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--content)]" />
+            <input id="oa-min-cites" type="number" value="${esc(graphUI.oaMinCites)}" placeholder="最少引用" class="w-24 px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--content)]" />
+            <label class="flex items-center gap-1.5 cursor-pointer"><input id="oa-oa-only" type="checkbox" ${graphUI.oaOaOnly ? 'checked' : ''} class="accent-[var(--primary)]" /><span>只看開放取用</span></label>
+            <button id="oa-filter-reset" class="px-2 py-1 rounded border border-[var(--border)]">重設篩選</button>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-[var(--muted-foreground)]">跳躍尋找</span>
+            <select id="oa-jump-route" class="px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--content)]">
+              <option value="cocite" ${route === 'cocite' ? 'selected' : ''}>共同被引</option>
+              <option value="coupling" ${route === 'coupling' ? 'selected' : ''}>共享根基</option>
+              <option value="ideas" ${route === 'ideas' ? 'selected' : ''}>相同想法</option>
+              <option value="chain" ${route === 'chain' ? 'selected' : ''}>經由第三篇</option>
+            </select>
+            <select id="oa-jump-field" class="px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--content)]">
+              <option value="any" ${graphUI.oaJumpField === 'any' ? 'selected' : ''}>不限領域</option>
+              <option value="same" ${graphUI.oaJumpField === 'same' ? 'selected' : ''}>同一領域</option>
+              <option value="cross" ${graphUI.oaJumpField === 'cross' ? 'selected' : ''}>其他領域</option>
+            </select>
+            <button id="oa-jump" class="px-2.5 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium" ${graphUI.oaJumpStatus === 'loading' ? 'disabled' : ''}>${graphUI.oaJumpStatus === 'loading' ? '跳躍中…' : '跳到無關文獻'}</button>
+            <button id="oa-jump-undo" class="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--content)]" ${graphUI.oaHistory.length ? '' : 'disabled'}>回到上一跳</button>
+            <button id="oa-jump-reset" class="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--content)]">重設已看過</button>
+          </div>
+          ${route === 'ideas' ? `<div class="flex flex-wrap gap-1.5">${terms.length ? terms.map(t => `<button data-oa-idea="${esc(t.id)}" class="px-2 py-0.5 rounded-full border ${selected.has(t.id) ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]' : 'border-[var(--border)] bg-[var(--content)]'}">${esc(t.display_name)}</button>`).join('') : '<span class="text-[var(--muted-foreground)]">正在讀取種子文獻主題詞…</span>'}</div>` : ''}
+          ${graphUI.oaBridgeOpen ? `
+            <div class="flex flex-wrap items-center gap-2 pt-1 border-t border-[var(--border)]">
+              <input id="oa-bridge-q" type="search" value="${esc(graphUI.oaBridgeQuery)}" placeholder="第二篇文獻的 DOI、OpenAlex ID 或標題" class="min-w-[220px] flex-1 px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--content)]" />
+              <select id="oa-bridge-mode" class="px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--content)]">
+                <option value="fewest" ${graphUI.oaBridgeMode === 'fewest' ? 'selected' : ''}>最少步驟</option>
+                <option value="strongest" ${graphUI.oaBridgeMode === 'strongest' ? 'selected' : ''}>最強連結</option>
+              </select>
+              <button id="oa-bridge-run" class="px-2.5 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">${graphUI.oaBridgeStatus === 'loading' ? '搜尋中…' : '尋找橋接'}</button>
+              ${graphUI.oaBridge ? '<button id="oa-bridge-close" class="px-2.5 py-1 rounded-lg border border-[var(--border)]">回到相似圖譜</button>' : ''}
+            </div>
+            ${graphUI.oaBridgeError ? `<p class="text-[var(--error)]">${esc(graphUI.oaBridgeError)}</p>` : ''}
+            ${graphUI.oaBridgeStatus === 'loading' ? '<p class="text-[var(--muted-foreground)]">正在從兩篇文獻同時向外搜尋引用鏈，最多五步…</p>' : ''}
+          ` : ''}
+        </div>`;
+    }
+
+    function oaTrailHtml() {
+      const trail = graphUI.oaTrail || [];
+      if (!trail.length) return '';
+      return `<div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 text-xs space-y-1.5">
+        <div class="font-semibold">跳躍軌跡</div>
+        ${trail.map((step, i) => `<div class="text-[var(--muted-foreground)]">${i + 1}. ${esc(step.fromTitle || step.fromId)} → ${esc(step.toTitle || step.toId)} · ${esc(oaRouteLabel(step.route))}${oaEvidenceHtml(step.evidence) ? ' · ' + esc(oaEvidenceHtml(step.evidence)) : ''}</div>`).join('')}
+      </div>`;
+    }
+
+    function oaSidePanelHtml(inspector) {
+      if (graphUI.oaStoryOpen) {
+        const prompt = oaBuildStoryPrompt(Number(graphUI.oaStoryDepth) || 2);
+        return `<div class="space-y-2 text-xs">
+          <div class="flex items-center justify-between gap-2"><div class="font-semibold">故事提示</div><button id="oa-story-close" class="text-[var(--link)]">關閉</button></div>
+          <label class="flex items-center gap-2">深度
+            <select id="oa-story-depth" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--content)]">
+              <option value="1" ${String(graphUI.oaStoryDepth) === '1' ? 'selected' : ''}>1</option>
+              <option value="2" ${String(graphUI.oaStoryDepth) === '2' ? 'selected' : ''}>2</option>
+              <option value="3" ${String(graphUI.oaStoryDepth) === '3' ? 'selected' : ''}>3</option>
+              <option value="99" ${String(graphUI.oaStoryDepth) === '99' ? 'selected' : ''}>全部</option>
+            </select>
+          </label>
+          <textarea id="oa-story-text" class="w-full min-h-[280px] p-2 rounded-lg border border-[var(--border)] bg-[var(--content)]" readonly>${esc(prompt)}</textarea>
+          <button id="oa-story-copy" class="px-2.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)]">複製提示</button>
+        </div>`;
+      }
+      const tab = graphUI.oaSideTab || 'detail';
+      const tabs = `
+        <div class="flex flex-wrap gap-1.5 mb-3 text-xs">
+          <button data-oa-side="detail" class="px-2 py-1 rounded-lg border ${tab === 'detail' ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]' : 'border-[var(--border)]'}">文獻詳情</button>
+          <button data-oa-side="prior" class="px-2 py-1 rounded-lg border ${tab === 'prior' ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]' : 'border-[var(--border)]'}">先前文獻 ${graphUI.oaPriorTotal || ''}</button>
+          <button data-oa-side="deriv" class="px-2 py-1 rounded-lg border ${tab === 'deriv' ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]' : 'border-[var(--border)]'}">後續文獻 ${graphUI.oaDerivTotal || ''}</button>
+        </div>`;
+      if (tab === 'prior') {
+        return tabs + `<div class="space-y-2 text-xs">${oaPaperListHtml(graphUI.oaPrior, '這篇文獻沒有可列出的參考文獻。')}${graphUI.oaPriorUnresolved ? `<p class="text-[var(--muted-foreground)]">有 ${graphUI.oaPriorUnresolved} 筆參考文獻無法從 OpenAlex 取回。</p>` : ''}</div>`;
+      }
+      if (tab === 'deriv') {
+        return tabs + `<div class="space-y-2 text-xs">${oaPaperListHtml(graphUI.oaDeriv, '目前沒有可列出的後續引用文獻。')}</div>`;
+      }
+      return tabs + inspector;
+    }
+
+    function oaBridgeCanvasHtml(W, H) {
+      const bridge = graphUI.oaBridge || {};
+      if (bridge.no_route) {
+        return `<div class="h-[480px] flex items-center justify-center text-xs text-[var(--muted-foreground)] px-6 text-center">${esc(bridge.message || '找不到橋接路線')}</div>`;
+      }
+      const route = bridge.route || [];
+      const clusterA = ((bridge.cluster_a || {}).nodes || []).slice(0, 12);
+      const clusterB = ((bridge.cluster_b || {}).nodes || []).slice(0, 12);
+      const placed = [];
+      clusterA.forEach((n, i) => placed.push(Object.assign({}, n, { x: 150, y: 70 + i * ((H - 120) / Math.max(1, clusterA.length - 1 || 1)), side: 'a' })));
+      clusterB.forEach((n, i) => placed.push(Object.assign({}, n, { x: W - 150, y: 70 + i * ((H - 120) / Math.max(1, clusterB.length - 1 || 1)), side: 'b' })));
+      const routePos = route.map((n, i) => Object.assign({}, n, { x: 250 + (i * (W - 500) / Math.max(1, route.length - 1 || 1)), y: H / 2, route: true }));
+      const all = [...placed, ...routePos];
+      return `
+        <svg id="oa-sim-svg" viewBox="0 0 ${W} ${H}" class="w-full ${graphUI.oaFullscreen ? 'h-full' : 'h-[480px] sm:h-[540px]'} select-none">
+          <text x="150" y="28" text-anchor="middle" fill="var(--muted-foreground)" font-size="12">文獻 A 鄰近</text>
+          <text x="${W - 150}" y="28" text-anchor="middle" fill="var(--muted-foreground)" font-size="12">文獻 B 鄰近</text>
+          ${route.slice(0, -1).map((n, i) => {
+            const a = routePos[i], b = routePos[i + 1];
+            return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="var(--primary)" stroke-width="3" />`;
+          }).join('')}
+          ${all.map(n => {
+            const r = n.route ? 11 : 7;
+            const fill = n.route ? 'var(--primary)' : 'var(--chart-3)';
+            return `<g class="oa-sim-node" data-oa-bridge-node="${esc(n.id)}" transform="translate(${n.x}, ${n.y})">
+              <circle r="${r}" fill="${fill}" stroke="var(--card)" />
+              <text y="${r + 12}" text-anchor="middle" fill="var(--foreground)" font-size="10">${esc(((n.authors && n.authors[0]) ? n.authors[0].split(' ').pop() : (n.title || '')).slice(0, 14))}</text>
+            </g>`;
+          }).join('')}
+        </svg>`;
+    }
+
+    function oaBridgeInspectorHtml() {
+      const bridge = graphUI.oaBridge || {};
+      const route = bridge.route || [];
+      return `<div class="space-y-2 text-xs">
+        <div class="font-semibold">橋接結果</div>
+        <p class="text-[var(--muted-foreground)]">${esc((bridge.a && bridge.a.title) || '')} ↔ ${esc((bridge.b && bridge.b.title) || '')}</p>
+        ${bridge.message ? `<p>${esc(bridge.message)}</p>` : ''}
+        ${bridge.distance != null ? `<p>路線長度：${bridge.distance} 步 · ${bridge.mode === 'strongest' ? '最強連結' : '最少步驟'}</p>` : ''}
+        ${route.map((n, i) => `<button data-oa-rebuild-id="${esc(n.id)}" class="w-full text-left p-2 rounded bg-[var(--content)] border border-[var(--border)]"><span class="mono-num text-[var(--link)]">${i + 1}.</span> ${esc(n.title || n.id)}</button>`).join('') || '<p class="text-[var(--muted-foreground)]">沒有可顯示的中間文獻。</p>'}
+      </div>`;
     }
 
     function renderOpenAlexSimilarityGraph() {
@@ -8584,45 +9157,65 @@ window.__SF_APPS__ = {
       let nodes = [];
       let nMap = new Map();
 
-      if (data && data.nodes && data.nodes.length) {
+      if (graphUI.oaBridge && (graphUI.oaBridge.route || graphUI.oaBridge.no_route || graphUI.oaBridge.same_paper)) {
+        canvasHtml = oaBridgeCanvasHtml(W, H);
+        inspector = oaBridgeInspectorHtml();
+      } else if (data && data.nodes && data.nodes.length) {
         const prepared = oaPreparedNodes(data, W, H);
         if (prepared.laidOut || graphUI.oaNeedFit) { oaFitView(W, H); graphUI.oaNeedFit = false; }
         nodes = prepared.nodes;
         nMap = new Map(nodes.map(n => [n.id, n]));
+        const visibleIds = new Set(nodes.filter(oaNodeVisible).map(n => n.id));
         const selected = graphUI.oaSelected;
         const connected = oaNeighbourIds(data, selected);
         const citeEdges = graphUI.oaShowCites ? (data.citation_edges || []) : [];
         const relEdges = graphUI.oaShowAiRels ? (data.relation_edges || []) : [];
         const simEdges = graphUI.oaShowSim ? (data.edges || []) : [];
+        const trailIds = (graphUI.oaTrail || []).map(step => step.fromId);
+        const yearBands = graphUI.oaLayout === 'timeline'
+          ? [...new Set(nodes.map(n => n.year).filter(Boolean))].sort((a, b) => a - b)
+          : [];
         canvasHtml = `
           <svg id="oa-sim-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" class="w-full ${graphUI.oaFullscreen ? 'h-full' : 'h-[480px] sm:h-[540px]'} select-none touch-none cursor-grab active:cursor-grabbing">
             <defs>
               <marker id="oa-cite-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
                 <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--muted-foreground)"></path>
               </marker>
+              <marker id="oa-sim-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--link)"></path>
+              </marker>
             </defs>
             <g id="oa-sim-viewport" transform="translate(${graphUI.oaPanX}, ${graphUI.oaPanY}) scale(${graphUI.oaZoom})">
+              ${yearBands.map((year, yi) => {
+                const y = 48 + ((yi + 0.5) / yearBands.length) * (H - 96);
+                return `<g><line x1="88" y1="${y}" x2="${W - 24}" y2="${y}" stroke="var(--border)" stroke-dasharray="3 4" /><text x="52" y="${y + 4}" fill="var(--foreground)" font-size="11" font-weight="600">${year}</text></g>`;
+              }).join('')}
               ${simEdges.map(e => {
-                const a = nMap.get(e.source), b = nMap.get(e.target); if (!a || !b) return '';
+                const a = nMap.get(e.source), b = nMap.get(e.target); if (!a || !b || !visibleIds.has(e.source) || !visibleIds.has(e.target)) return '';
                 const dim = selected && !(e.source === selected || e.target === selected);
-                return `<line class="oa-sim-edge" data-oa-edge="sim" data-edge-from="${e.source}" data-edge-to="${e.target}" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="var(--link)" stroke-width="${Math.max(1.2, Math.min(4.2, (e.sim || 0) * 4))}" opacity="${dim ? 0.12 : 0.72}" />`;
+                const marker = e.dir === 'st' ? ' marker-end="url(#oa-sim-arrow)"' : e.dir === 'ts' ? ' marker-start="url(#oa-sim-arrow)"' : '';
+                return `<line class="oa-sim-edge" data-oa-edge="sim" data-edge-from="${e.source}" data-edge-to="${e.target}" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="var(--link)" stroke-width="${Math.max(1.2, Math.min(4.2, (e.sim || 0) * 4))}" opacity="${dim ? 0.12 : 0.72}"${marker} />`;
               }).join('')}
               ${citeEdges.map(e => {
-                const a = nMap.get(e.from), b = nMap.get(e.to); if (!a || !b) return '';
+                const a = nMap.get(e.from), b = nMap.get(e.to); if (!a || !b || !visibleIds.has(e.from) || !visibleIds.has(e.to)) return '';
                 const dim = selected && !(e.from === selected || e.to === selected);
                 return `<line class="oa-cite-edge" data-oa-edge="cite" data-edge-from="${e.from}" data-edge-to="${e.to}" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="var(--muted-foreground)" stroke-dasharray="4 3" stroke-width="1.15" opacity="${dim ? 0.1 : 0.55}" marker-end="url(#oa-cite-arrow)" />`;
               }).join('')}
               ${relEdges.map(e => {
-                const a = nMap.get(e.source), b = nMap.get(e.target); if (!a || !b) return '';
+                const a = nMap.get(e.source), b = nMap.get(e.target); if (!a || !b || !visibleIds.has(e.source) || !visibleIds.has(e.target)) return '';
                 const dim = selected && !(e.source === selected || e.target === selected);
                 return `<line class="oa-rel-edge" data-oa-edge="rel" data-edge-kind="${esc(e.kind || '')}" data-edge-from="${e.source}" data-edge-to="${e.target}" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${oaKindStroke(e.kind)}" stroke-width="1.7" stroke-dasharray="${e.kind === 'contrasts' ? '2 3' : '7 3'}" opacity="${dim ? 0.1 : 0.82}" />`;
               }).join('')}
               ${nodes.map(n => {
+                if (!visibleIds.has(n.id)) return '';
                 const dim = selected && !connected.has(n.id);
                 const fill = yearColor(n.year, prepared.yMin, prepared.yMax);
                 const label = ((n.authors && n.authors[0]) ? n.authors[0].split(' ').pop() : (n.title || '')).slice(0, 16);
                 const showLabel = n.is_seed || selected === n.id || connected.has(n.id);
+                const trailIdx = trailIds.lastIndexOf(n.id);
+                const trailRing = trailIdx >= 0 ? `<circle r="${n.r + 8}" fill="none" stroke="var(--warning)" stroke-width="${Math.max(1.2, 3 - (trailIds.length - 1 - trailIdx) * 0.4)}" opacity="${Math.max(0.28, 1 - (trailIds.length - 1 - trailIdx) * 0.18)}" />` : '';
                 return `<g class="oa-sim-node" data-oa-node="${n.id}" transform="translate(${n.x}, ${n.y})" opacity="${dim ? 0.22 : 1}">
+                  ${trailRing}
                   ${n.is_seed ? `<circle r="${n.r + 5}" fill="none" stroke="var(--primary)" stroke-width="3" />` : ''}
                   <circle r="${n.r}" fill="${fill}" stroke="${selected === n.id ? 'var(--foreground)' : 'var(--card)'}" stroke-width="${selected === n.id ? 2.4 : 1.2}" />
                   ${showLabel ? `<text y="${n.r + 12}" text-anchor="middle" fill="var(--foreground)" font-size="10">${esc(label)}${n.year ? ' (' + n.year + ')' : ''}</text>` : ''}
@@ -8651,7 +9244,7 @@ window.__SF_APPS__ = {
               <h3 class="text-sm font-bold leading-snug">${esc(sel.title)}</h3>
               <div class="text-[var(--muted-foreground)]">${esc((sel.authors || []).join('; '))} · ${sel.year || ''} ${sel.venue ? '· ' + esc(sel.venue) : ''} · <span class="mono-num">${sel.citations || 0}</span> 引用</div>
               ${sel.doi ? `<div class="mono-num text-[var(--muted-foreground)]">${esc(sel.doi)}</div>` : ''}
-              ${sel.abstract ? `<p class="leading-relaxed text-[var(--muted-foreground)]">${esc(sel.abstract.slice(0, 420))}${sel.abstract.length > 420 ? '…' : ''}</p>` : ''}
+              ${sel.abstract ? `<p class="leading-relaxed text-[var(--muted-foreground)]">${esc(graphUI.oaAbstractOpen || sel.abstract.length <= 280 ? sel.abstract : sel.abstract.slice(0, 280) + '…')}</p>${sel.abstract.length > 280 ? `<button id="oa-abstract-more" class="text-[var(--link)]">${graphUI.oaAbstractOpen ? '收合摘要' : '顯示完整摘要'}</button>` : ''}` : ''}
               <div class="flex flex-wrap gap-1.5">
                 <button id="oa-rebuild" class="px-2.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">以此篇重建圖譜</button>
                 <button id="oa-import" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)]">加入文獻庫</button>
@@ -8708,12 +9301,16 @@ window.__SF_APPS__ = {
           <input id="oa-q" type="search" value="${esc(graphUI.oaQuery)}" placeholder="DOI、OpenAlex ID、arXiv 或標題" class="min-w-[200px] flex-[2] px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--content)]" />
           <button id="oa-build" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">建立圖譜</button>
           <button id="oa-demo" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)]">示範：Attention Is All You Need</button>
+          <button id="oa-surprise" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)]">隨機一篇</button>
           <label class="flex items-center gap-1.5 cursor-pointer"><input id="oa-sim" type="checkbox" ${graphUI.oaShowSim ? 'checked' : ''} class="accent-[var(--primary)]" /><span>相似邊</span></label>
           <label class="flex items-center gap-1.5 cursor-pointer"><input id="oa-cites" type="checkbox" ${graphUI.oaShowCites ? 'checked' : ''} class="accent-[var(--primary)]" /><span>疊加引用（含補齊）</span></label>
           <label class="flex items-center gap-1.5 cursor-pointer"><input id="oa-rels" type="checkbox" ${graphUI.oaShowAiRels ? 'checked' : ''} class="accent-[var(--primary)]" /><span>其他關係</span></label>
         </div>
+        ${data ? oaExploreToolbarHtml() : ''}
+        ${oaTrailHtml()}
         <p class="text-xs ${graphUI.oaStatus === 'error' ? 'text-[var(--error)]' : 'text-[var(--muted-foreground)]'}">${esc(statusText)}</p>
         ${graphUI.oaRelNote ? `<p class="text-[11px] text-[var(--muted-foreground)]">${esc(graphUI.oaRelNote)}</p>` : ''}
+        ${graphUI.oaJumpNote ? `<p class="text-[11px] ${graphUI.oaJumpStatus === 'error' ? 'text-[var(--error)]' : 'text-[var(--muted-foreground)]'}">${esc(graphUI.oaJumpNote)}</p>` : ''}
         <div class="oa-graph-stage grid grid-cols-1 ${fs ? 'xl:grid-cols-12 flex-1 min-h-0' : 'xl:grid-cols-12'} gap-4 items-stretch">
           <div class="${fs ? 'xl:col-span-8 min-h-0 flex flex-col' : 'xl:col-span-8'} bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden">
             <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-[var(--border)] bg-[var(--sidebar)] text-xs text-[var(--muted-foreground)]">
@@ -8736,7 +9333,7 @@ window.__SF_APPS__ = {
               <span><i class="inline-block w-3 h-0.5 align-middle mr-1" style="background:var(--chart-6)"></i>共同作者</span>
             </div>
           </div>
-          <aside class="${fs ? 'xl:col-span-4 min-h-0' : 'xl:col-span-4'} bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 ${fs ? 'overflow-y-auto' : 'max-h-[585px] overflow-y-auto'} scrollbar-thin">${inspector}</aside>
+          <aside class="${fs ? 'xl:col-span-4 min-h-0' : 'xl:col-span-4'} bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 ${fs ? 'overflow-y-auto' : 'max-h-[585px] overflow-y-auto'} scrollbar-thin">${oaSidePanelHtml(inspector)}</aside>
         </div>
         <p class="text-[11px] text-[var(--muted-foreground)]">相似圖方法來自 <a class="text-[var(--link)] hover:underline" href="https://github.com/OddThumb/GraphPapers" target="_blank" rel="noopener">GraphPapers</a>（MIT，Copyright (c) 2026 Sangin Kim, Sehwan Cheon）。資料來自 OpenAlex。<a class="text-[var(--link)] hover:underline" href="${graphPapersLicenseHref()}" target="_blank" rel="noopener">授權全文</a></p>
         </div>
@@ -8780,6 +9377,96 @@ window.__SF_APPS__ = {
       document.getElementById('oa-rels').addEventListener('change', e => { graphUI.oaShowAiRels = e.target.checked; renderGraph(); });
       document.getElementById('oa-sim').addEventListener('change', e => { graphUI.oaShowSim = e.target.checked; renderGraph(); });
       document.getElementById('oa-fullscreen')?.addEventListener('click', () => { graphUI.oaFullscreen = !graphUI.oaFullscreen; graphUI.oaNeedFit = true; renderGraph(); });
+      document.getElementById('oa-surprise')?.addEventListener('click', () => oaSurpriseMe());
+      document.getElementById('oa-reshuffle')?.addEventListener('click', () => {
+        if (!graphUI.oaGraph) return;
+        const prep = oaPreparedNodes(graphUI.oaGraph, W, H);
+        prep.nodes.forEach(n => {
+          graphUI.oaPositions[n.id] = {
+            x: 40 + Math.random() * (W - 80),
+            y: graphUI.oaLayout === 'timeline' ? (graphUI.oaPositions[n.id] ? graphUI.oaPositions[n.id].y : H / 2) : 40 + Math.random() * (H - 80)
+          };
+          n.x = graphUI.oaPositions[n.id].x; n.y = graphUI.oaPositions[n.id].y;
+        });
+        if (graphUI.oaLayout === 'timeline') layoutOpenAlexTimeline(prep.nodes, W, H);
+        else layoutOpenAlexGraph(prep.nodes, graphUI.oaGraph.edges || [], W, H);
+        graphUI.oaNeedFit = true;
+        renderGraph();
+      });
+      root.querySelectorAll('[data-oa-layout]').forEach(b => b.addEventListener('click', () => {
+        graphUI.oaLayout = b.getAttribute('data-oa-layout');
+        graphUI.oaPositions = {};
+        graphUI.oaNeedFit = true;
+        renderGraph();
+      }));
+      const applyFilters = () => {
+        graphUI.oaFilterQ = document.getElementById('oa-filter-q')?.value || '';
+        graphUI.oaYearFrom = document.getElementById('oa-year-from')?.value || '';
+        graphUI.oaYearTo = document.getElementById('oa-year-to')?.value || '';
+        graphUI.oaMinCites = document.getElementById('oa-min-cites')?.value || '';
+        graphUI.oaOaOnly = !!document.getElementById('oa-oa-only')?.checked;
+        renderGraph();
+      };
+      ['oa-filter-q', 'oa-year-from', 'oa-year-to', 'oa-min-cites'].forEach(id => {
+        document.getElementById(id)?.addEventListener('change', applyFilters);
+        document.getElementById(id)?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); applyFilters(); } });
+      });
+      document.getElementById('oa-oa-only')?.addEventListener('change', applyFilters);
+      document.getElementById('oa-filter-reset')?.addEventListener('click', () => {
+        graphUI.oaFilterQ = ''; graphUI.oaYearFrom = ''; graphUI.oaYearTo = ''; graphUI.oaMinCites = ''; graphUI.oaOaOnly = false;
+        renderGraph();
+      });
+      document.getElementById('oa-jump-route')?.addEventListener('change', e => {
+        graphUI.oaJumpRoute = e.target.value;
+        if (graphUI.oaJumpRoute === 'ideas') oaLoadIdeaTerms();
+        else renderGraph();
+      });
+      document.getElementById('oa-jump-field')?.addEventListener('change', e => { graphUI.oaJumpField = e.target.value; });
+      document.getElementById('oa-jump')?.addEventListener('click', () => oaQuantumJump());
+      document.getElementById('oa-jump-undo')?.addEventListener('click', () => oaUndoJump());
+      document.getElementById('oa-jump-reset')?.addEventListener('click', () => { graphUI.oaTried = {}; graphUI.oaJumpNote = '已重設這次圖譜的跳躍紀錄'; renderGraph(); });
+      root.querySelectorAll('[data-oa-idea]').forEach(b => b.addEventListener('click', () => {
+        const id = b.getAttribute('data-oa-idea');
+        const set = new Set(graphUI.oaIdeaSelected || []);
+        if (set.has(id)) set.delete(id); else set.add(id);
+        graphUI.oaIdeaSelected = [...set];
+        renderGraph();
+      }));
+      document.getElementById('oa-bridge-toggle')?.addEventListener('click', () => { graphUI.oaBridgeOpen = !graphUI.oaBridgeOpen; renderGraph(); });
+      document.getElementById('oa-bridge-run')?.addEventListener('click', () => {
+        graphUI.oaBridgeQuery = document.getElementById('oa-bridge-q')?.value || '';
+        graphUI.oaBridgeMode = document.getElementById('oa-bridge-mode')?.value || 'fewest';
+        oaRunBridge();
+      });
+      document.getElementById('oa-bridge-q')?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); document.getElementById('oa-bridge-run')?.click(); } });
+      document.getElementById('oa-bridge-close')?.addEventListener('click', () => { graphUI.oaBridge = null; graphUI.oaBridgeStatus = 'idle'; renderGraph(); });
+      document.getElementById('oa-story')?.addEventListener('click', () => { graphUI.oaStoryOpen = true; renderGraph(); });
+      document.getElementById('oa-story-close')?.addEventListener('click', () => { graphUI.oaStoryOpen = false; renderGraph(); });
+      document.getElementById('oa-story-depth')?.addEventListener('change', e => { graphUI.oaStoryDepth = e.target.value; renderGraph(); });
+      document.getElementById('oa-story-copy')?.addEventListener('click', () => {
+        const text = document.getElementById('oa-story-text')?.value || '';
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => showToast('已複製故事提示', 'success'));
+      });
+      document.getElementById('oa-export-bib')?.addEventListener('click', () => oaExportVisibleBibtex());
+      document.getElementById('oa-abstract-more')?.addEventListener('click', () => { graphUI.oaAbstractOpen = !graphUI.oaAbstractOpen; renderGraph(); });
+      root.querySelectorAll('[data-oa-side]').forEach(b => b.addEventListener('click', () => { graphUI.oaSideTab = b.getAttribute('data-oa-side'); renderGraph(); }));
+      root.querySelectorAll('[data-oa-rebuild-id]').forEach(b => b.addEventListener('click', () => {
+        const id = b.getAttribute('data-oa-rebuild-id');
+        graphUI.oaOpenAlexId = id;
+        graphUI.oaQuery = id;
+        graphUI.oaDoi = '';
+        graphUI.oaTitle = '';
+        graphUI.oaPaperId = '';
+        graphUI.oaBridge = null;
+        loadOpenAlexSimilarityGraph();
+      }));
+      root.querySelectorAll('[data-oa-bridge-node]').forEach(g => g.addEventListener('click', () => {
+        const id = g.getAttribute('data-oa-bridge-node');
+        graphUI.oaOpenAlexId = id;
+        graphUI.oaQuery = id;
+        graphUI.oaBridge = null;
+        loadOpenAlexSimilarityGraph();
+      }));
 
       const svg = document.getElementById('oa-sim-svg');
       const vp = document.getElementById('oa-sim-viewport');
@@ -8868,6 +9555,33 @@ window.__SF_APPS__ = {
         };
 
         let dragNode = null, panning = false, startPt = null, startPan = null, moved = false;
+        let edgeHoverTimer = null;
+        svg.querySelectorAll('[data-oa-edge="sim"]').forEach(line => {
+          line.addEventListener('pointerenter', ev => {
+            clearTimeout(edgeHoverTimer);
+            edgeHoverTimer = setTimeout(() => {
+              if (!hoverCard || !data) return;
+              const from = line.getAttribute('data-edge-from'), to = line.getAttribute('data-edge-to');
+              const edge = (data.edges || []).find(e => (e.source === from && e.target === to) || (e.source === to && e.target === from));
+              const a = (data.nodes || []).find(n => n.id === from), b = (data.nodes || []).find(n => n.id === to);
+              if (!edge || !a || !b) return;
+              const evd = edge.evidence || {};
+              const shared = evd.shared_refs || {};
+              const cocite = evd.co_cite || {};
+              hoverCard.innerHTML = `<div class="text-[11px] font-semibold leading-snug">${esc(a.title || '')}</div>
+                <div class="text-[11px] font-semibold leading-snug mt-1">${esc(b.title || '')}</div>
+                <div class="text-[10px] text-[var(--muted-foreground)] mt-1">相似度 ${(edge.sim || 0).toFixed(2)}</div>
+                ${shared.count ? `<div class="text-[10px] mt-1">共同參考 ${shared.count} 篇</div>${(shared.titles || []).slice(0, 4).map(t => `<div class="text-[10px] text-[var(--muted-foreground)]">· ${esc(t)}</div>`).join('')}` : ''}
+                ${cocite.count ? `<div class="text-[10px] mt-1">共被引 ${cocite.count} 篇</div>${(cocite.titles || []).slice(0, 4).map(t => `<div class="text-[10px] text-[var(--muted-foreground)]">· ${esc(t)}</div>`).join('')}` : ''}`;
+              hoverCard.classList.remove('hidden');
+              const canvas = svg.parentElement;
+              const rect = canvas.getBoundingClientRect();
+              hoverCard.style.left = Math.min(rect.width - 290, Math.max(8, ev.clientX - rect.left + 12)) + 'px';
+              hoverCard.style.top = Math.min(rect.height - 140, Math.max(8, ev.clientY - rect.top + 12)) + 'px';
+            }, 380);
+          });
+          line.addEventListener('pointerleave', () => { clearTimeout(edgeHoverTimer); if (hoverCard) hoverCard.classList.add('hidden'); });
+        });
         svg.querySelectorAll('[data-oa-node]').forEach(g => {
           const nid = g.getAttribute('data-oa-node');
           g.addEventListener('pointerenter', ev => { applyHover(nid); showHover(nid, ev); });

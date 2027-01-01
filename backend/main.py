@@ -16,6 +16,7 @@ from . import __version__
 from .academic_service import lookup_paper, search_openalex, zotero_pull
 from .similarity_graph import build_similarity_graph
 from .graph_relations import build_graph_relations
+from .graph_explore import find_bridge, idea_terms_for_seed, quantum_jump, seed_neighbours, surprise_paper
 from .ai_proxy import ai_chat, ai_chat_stream, ai_organize_parsed_pdf
 from .calendar_service import collect_all_events, generate_ics_feed
 from .config import PROJECT_ROOT, get_public_settings, load_settings, save_settings
@@ -148,6 +149,21 @@ class GraphRelationsPayload(BaseModel):
     nodes: List[Dict[str, Any]] = Field(default_factory=list)
     edges: List[Dict[str, Any]] = Field(default_factory=list)
     citation_edges: List[Dict[str, Any]] = Field(default_factory=list)
+
+
+class GraphJumpPayload(BaseModel):
+    seed_id: str = ""
+    route: str = "cocite"
+    field: str = "any"
+    idea_term_ids: List[str] = Field(default_factory=list)
+    tried_ids: List[str] = Field(default_factory=list)
+
+
+class GraphBridgePayload(BaseModel):
+    a_id: str = ""
+    b_id: str = ""
+    b_query: str = ""
+    mode: str = "fewest"
 
 
 class TestNotifyPayload(BaseModel):
@@ -533,6 +549,37 @@ async def api_academic_similarity_graph_relations(payload: GraphRelationsPayload
         edges=payload.edges,
         citation_edges=payload.citation_edges,
     )
+
+
+@app.get("/api/academic/similarity-graph/surprise")
+async def api_academic_similarity_graph_surprise() -> Dict[str, Any]:
+    return await surprise_paper()
+
+
+@app.get("/api/academic/similarity-graph/neighbours")
+async def api_academic_similarity_graph_neighbours(openalex_id: str = "") -> Dict[str, Any]:
+    return await seed_neighbours(openalex_id)
+
+
+@app.get("/api/academic/similarity-graph/idea-terms")
+async def api_academic_similarity_graph_idea_terms(openalex_id: str = "") -> Dict[str, Any]:
+    return await idea_terms_for_seed(openalex_id)
+
+
+@app.post("/api/academic/similarity-graph/jump")
+async def api_academic_similarity_graph_jump(payload: GraphJumpPayload) -> Dict[str, Any]:
+    return await quantum_jump(
+        seed_id=payload.seed_id,
+        route=payload.route,
+        field=payload.field,
+        idea_term_ids=payload.idea_term_ids,
+        tried_ids=payload.tried_ids,
+    )
+
+
+@app.post("/api/academic/similarity-graph/bridge")
+async def api_academic_similarity_graph_bridge(payload: GraphBridgePayload) -> Dict[str, Any]:
+    return await find_bridge(a_id=payload.a_id, b_id=payload.b_id, b_query=payload.b_query, mode=payload.mode)
 
 
 @app.post("/api/academic/zotero/pull")

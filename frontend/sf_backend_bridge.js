@@ -1140,6 +1140,51 @@
         timeoutMs: 70000,
       });
     },
+
+    async similarityGraphSurprise() {
+      return apiJson('/api/academic/similarity-graph/surprise', { timeoutMs: 25000 });
+    },
+
+    async similarityGraphNeighbours(openalexId) {
+      const qs = new URLSearchParams();
+      if (openalexId) qs.set('openalex_id', openalexId);
+      return apiJson(`/api/academic/similarity-graph/neighbours?${qs.toString()}`, { timeoutMs: 45000 });
+    },
+
+    async similarityGraphIdeaTerms(openalexId) {
+      const qs = new URLSearchParams();
+      if (openalexId) qs.set('openalex_id', openalexId);
+      return apiJson(`/api/academic/similarity-graph/idea-terms?${qs.toString()}`, { timeoutMs: 25000 });
+    },
+
+    async similarityGraphJump(payload = {}) {
+      return apiJson('/api/academic/similarity-graph/jump', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          seed_id: payload.seed_id || '',
+          route: payload.route || 'cocite',
+          field: payload.field || 'any',
+          idea_term_ids: payload.idea_term_ids || [],
+          tried_ids: payload.tried_ids || [],
+        }),
+        timeoutMs: 90000,
+      });
+    },
+
+    async similarityGraphBridge(payload = {}) {
+      return apiJson('/api/academic/similarity-graph/bridge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          a_id: payload.a_id || '',
+          b_id: payload.b_id || '',
+          b_query: payload.b_query || '',
+          mode: payload.mode || 'fewest',
+        }),
+        timeoutMs: 90000,
+      });
+    },
   };
 
   function boot() {
