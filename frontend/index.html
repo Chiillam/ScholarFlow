@@ -24545,12 +24545,15 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       if (activePlatformId === 'hub') render();
     }
 
+    let uiModeChosenThisSession = false;
+
     function setUiMode(mode) {
       const next = mode === 'full' ? 'full' : 'simple';
       if (getUiMode() === next && safeGet(UI_MODE_KEY) === next) {
         syncHeaderUiState();
         return;
       }
+      uiModeChosenThisSession = true;
       safeSet(UI_MODE_KEY, next);
       if (window.SF_UI && typeof window.SF_UI.set === 'function') window.SF_UI.set(next, { persist: false });
       syncHeaderUiState();
@@ -33688,8 +33691,11 @@ ${ctxBlock}`;
         window.SF_I18N.setLang(nextLang === 'en' || nextLang === 'en-US' ? 'en' : 'zh-Hant', { persist: false });
       }
       if (keys.includes(UI_MODE_KEY)) {
+        const sessionMode = getUiMode();
         const stored = safeGet(UI_MODE_KEY);
-        const nextMode = stored === 'full' ? 'full' : 'simple';
+        const hydratedMode = stored === 'full' ? 'full' : 'simple';
+        const nextMode = uiModeChosenThisSession ? sessionMode : hydratedMode;
+        if (uiModeChosenThisSession && stored !== sessionMode) safeSet(UI_MODE_KEY, sessionMode);
         if (window.SF_UI && typeof window.SF_UI.set === 'function') window.SF_UI.set(nextMode, { persist: false });
         else if (window.SF_UI && typeof window.SF_UI.apply === 'function') window.SF_UI.apply(nextMode);
         syncHeaderUiState();

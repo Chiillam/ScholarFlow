@@ -177,6 +177,7 @@
 
   async function hydrateFromSqlite() {
     if (!connected) return false;
+    const startedAt = Date.now();
     try {
       const res = await apiJson('/api/store', { timeoutMs: 8000 });
       const store = res.store || {};
@@ -191,12 +192,20 @@
       const changedKeys = [];
       serverKeys.forEach((k) => {
         if (!k.startsWith('scholarflow_') || k === BACKEND_URL_KEY) return;
+        if (k === 'scholarflow_ui_mode_v1' && keyWritePending(k, startedAt)) return;
         const val = store[k].value;
         const str = typeof val === 'string' ? val : JSON.stringify(val);
         let prev = null;
+        let readable = true;
         try {
           prev = localStorage.getItem(k);
-        } catch (_) {}
+        } catch (_) {
+          readable = false;
+        }
+        if (!readable && window.__SF_MEM__ && Object.prototype.hasOwnProperty.call(window.__SF_MEM__, k)) {
+          prev = window.__SF_MEM__[k];
+        }
+        if (k === 'scholarflow_ui_mode_v1' && !readable && prev != null) return;
         if (store[k] && store[k].updated_at) lastAppliedTs[k] = store[k].updated_at;
         if (prev !== str) {
           if (window.__SF_MEM__) window.__SF_MEM__[k] = str;
