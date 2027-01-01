@@ -3627,5 +3627,6 @@ window.SF_I18N_EN = {
   "找不到這張畫布紀錄": "This canvas record was not found",
   "儲存空間不足，畫布沒有送到研究資料": "Not enough storage, so the canvas was not sent to research data",
   "研究資料已寫入，但畫布紀錄遺失": "Research data was written, but the canvas record is missing",
-  "以往畫布紀錄可把任一張已保存畫布送到研究專案的研究資料，並標上「畫布」。未對應專案的畫布也可以選擇要送入的專案；送出後原本的畫布紀錄仍保留。": "Canvas history can send any saved canvas into a research project's research data and tag it 畫布. An unlinked canvas can still choose the destination project, and the original canvas record stays in history."
+  "以往畫布紀錄可把任一張已保存畫布送到研究專案的研究資料，並標上「畫布」。未對應專案的畫布也可以選擇要送入的專案；送出後原本的畫布紀錄仍保留。": "Canvas history can send any saved canvas into a research project's research data and tag it 畫布. An unlinked canvas can still choose the destination project, and the original canvas record stays in history.",
+  "這張畫布已在此專案的研究資料中。要更新該筆資料嗎？更新會覆蓋之後的編輯。": "This canvas is already in this project's research data. Update that item? Updating overwrites later edits."
 };

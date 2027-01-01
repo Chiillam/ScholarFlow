@@ -3338,22 +3338,93 @@
     const CANVAS_KNOWLEDGE_TAG = '畫布';
     const CANVAS_KNOWLEDGE_FIELD = '畫布紀錄';
     let canvasSendInFlight = false;
+    let canvasSendGeneration = 0;
+    let canvasSendFlight = 0;
 
     function canvasKnowledgeRecordId(item) {
       const hit = ((item && item.extraFields) || []).find(field => field && field.key === CANVAS_KNOWLEDGE_FIELD);
       return hit ? String(hit.val || '') : '';
     }
 
+    function defaultSampleKnowledgeItems() {
+      const now = Date.now();
+      return [
+        {
+          id: uid('kn'),
+          categoryId: 'kc_concept',
+          title: '差異試題功能（DIF）與潛在能力 θ',
+          summary: '當來自不同群體（如性別、社經背景）但具有相同潛在能力 θ 的學生，在特定試題上的答對機率出現系統性差異時，即存在 DIF。區分為均勻型（Uniform DIF）與非均勻型（Non-uniform DIF）。',
+          tags: ['IRT', '公平性', '核心概念'],
+          source: 'Holland & Wainer (1993) / JEM',
+          pinned: true,
+          extraFields: [
+            { key: '檢測門檻', val: 'ETS Δ-MH ≥ 1.5 或 LR χ² p < 0.01' },
+            { key: '相關構念', val: 'Measurement Invariance / Latent Trait' }
+          ],
+          updatedAt: now
+        },
+        {
+          id: uid('kn'),
+          categoryId: 'kc_tool',
+          title: 'R: mirt / GDINA & Python: DoWhy / EconML',
+          summary: '教育測量模型估計（2PL/GRM/CDM）優先使用 R 的 mirt 與 GDINA 套件；因果圖識別、雙重穩健估計（DR）與異質因果效應（CATE）使用 Python 的 DoWhy + EconML。',
+          tags: ['R', 'Python', '套件清單'],
+          source: 'https://github.com/py-why/dowhy',
+          pinned: true,
+          extraFields: [
+            { key: '安裝指令', val: 'pip install dowhy econml | install.packages(c("mirt","GDINA"))' },
+            { key: '備註', val: '敏感度分析另配 R sensemakr 計算 E-value' }
+          ],
+          updatedAt: now - 1000
+        },
+        {
+          id: uid('kn'),
+          categoryId: 'kc_method',
+          title: '雙重穩健估計（AIPW / DR）+ 敏感度分析',
+          summary: '同時建立傾向分數模型（IPW）與結果迴歸模型；只要兩者之一設定正確即具一致性，適合觀察性教育大數據。後續搭配 E-value 或 Rosenbaum Bounds 評估未觀測混淆變數 U 的影響界限。',
+          tags: ['因果推斷', '穩健性', '觀察性資料'],
+          source: 'Chernozhukov et al. (2018) / DoubleML',
+          pinned: false,
+          extraFields: [
+            { key: '前置檢驗', val: '平衡性檢查 SMD < 0.1、共同支撐（Overlap）檢查' }
+          ],
+          updatedAt: now - 2000
+        },
+        {
+          id: uid('kn'),
+          categoryId: 'kc_finding',
+          title: 'XAI 特徵歸因不等於心理計量構念效度',
+          summary: '初步文獻與實證顯示，單純使用事後 SHAP 值排序可能受到特徵共線性影響，必須透過概念瓶頸模型（CBM）或 Q-Matrix 顯式對齊教育測量構念，才能提供教師可執行的診斷回饋。',
+          tags: ['XAI', '構念效度', '關鍵發現'],
+          source: '初步試跑與文獻綜述筆記',
+          pinned: false,
+          extraFields: [
+            { key: '論文定位', val: '對應 Introduction 研究缺口與 Discussion 實務意涵' }
+          ],
+          updatedAt: now - 3000
+        }
+      ];
+    }
+
+    function projectLooksSample(topicId, proj) {
+      const topic = readTopics().find(t => t.id === topicId);
+      return !!state.isSample || String(proj && proj.notes || '').includes('範例') || String(topic && topic.description || '').includes('範例');
+    }
+
     function ensureProjectKnowledge(topicId) {
       if (!state.projects || typeof state.projects !== 'object') state.projects = {};
       if (!state.projects[topicId] || typeof state.projects[topicId] !== 'object') {
-        state.projects[topicId] = { topicId, milestones: [], knowledgeCategories: [], knowledgeItems: [] };
+        state.projects[topicId] = { topicId, milestones: [], knowledgeCategories: [], knowledgeItems: undefined };
       }
       const proj = state.projects[topicId];
       if (!Array.isArray(proj.knowledgeCategories) || !proj.knowledgeCategories.length) {
         proj.knowledgeCategories = KNOWLEDGE_DEFAULT_CATEGORIES.map(cat => ({ ...cat }));
       }
-      if (!Array.isArray(proj.knowledgeItems)) proj.knowledgeItems = [];
+      // Match project research-data seeding: sample cards are created only while
+      // knowledgeItems is still missing. Writing [] first would skip that seed.
+      if (!Array.isArray(proj.knowledgeItems)) {
+        proj.knowledgeItems = projectLooksSample(topicId, proj) ? defaultSampleKnowledgeItems() : [];
+      }
       return proj;
     }
 
@@ -3428,8 +3499,16 @@
       return lines.join('\n');
     }
 
-    function closeSendCanvasModal() {
+    function hideSendCanvasModal() {
       document.getElementById('excal-send-modal')?.classList.add('hidden');
+    }
+
+    function closeSendCanvasModal() {
+      canvasSendGeneration += 1;
+      canvasSendInFlight = false;
+      const confirmBtn = document.getElementById('excal-send-confirm');
+      if (confirmBtn) confirmBtn.disabled = false;
+      hideSendCanvasModal();
     }
 
     function openSendCanvasModal(recordId) {
@@ -3464,12 +3543,23 @@
         toast('請選擇研究專案', 'error');
         return;
       }
+      const sendGeneration = canvasSendGeneration;
+      const sendFlight = ++canvasSendFlight;
       canvasSendInFlight = true;
       if (confirmBtn) confirmBtn.disabled = true;
       try {
         let previewUrl = '';
         if (recordKind(rec) === 'offline') previewUrl = usablePreviewDataUrl(renderOfflineBoardPreview(rec.board || { elements: [] }));
         else previewUrl = usablePreviewDataUrl(await renderOfficialRecordPreview(rec));
+        if (sendGeneration !== canvasSendGeneration) return;
+        const projPreview = state.projects && state.projects[topicId];
+        const existingPreview = projPreview && Array.isArray(projPreview.knowledgeItems)
+          ? projPreview.knowledgeItems.find(item => canvasKnowledgeRecordId(item) === rec.id)
+          : null;
+        if (existingPreview && !window.confirm('這張畫布已在此專案的研究資料中。要更新該筆資料嗎？更新會覆蓋之後的編輯。')) {
+          return;
+        }
+        if (sendGeneration !== canvasSendGeneration) return;
         const previousProjects = JSON.parse(JSON.stringify(state.projects || {}));
         const proj = ensureProjectKnowledge(topicId);
         const categoryId = (proj.knowledgeCategories.find(cat => cat && cat.id === 'kc_ref') || proj.knowledgeCategories[0] || {}).id || 'kc_ref';
@@ -3508,14 +3598,16 @@
             return;
           }
         }
-        closeSendCanvasModal();
+        hideSendCanvasModal();
         renderExcalHistory();
         const stillThere = (state.excalidrawRecords || []).some(r => r.id === rec.id);
         const topic = readTopics().find(t => t.id === topicId);
         toast(stillThere ? `已將畫布送到「${topic ? topic.name : '研究專案'}」的研究資料` : '研究資料已寫入，但畫布紀錄遺失', stillThere ? 'success' : 'error');
       } finally {
-        canvasSendInFlight = false;
-        if (confirmBtn) confirmBtn.disabled = false;
+        if (canvasSendFlight === sendFlight) {
+          canvasSendInFlight = false;
+          if (confirmBtn) confirmBtn.disabled = false;
+        }
       }
     }
 
