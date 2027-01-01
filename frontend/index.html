@@ -15915,7 +15915,10 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
     function ensureProjectKnowledge(topicId) {
       if (!state.projects || typeof state.projects !== 'object') state.projects = {};
       if (!state.projects[topicId] || typeof state.projects[topicId] !== 'object') {
-        state.projects[topicId] = { topicId, milestones: [], knowledgeCategories: [], knowledgeItems: undefined };
+        const topic = readTopics().find(t => t.id === topicId);
+        // Same as project setup: a missing project record copies the topic description into notes
+        // before research data decides whether to seed sample cards.
+        state.projects[topicId] = { topicId, notes: topic && topic.description || '', milestones: [], knowledgeCategories: [], knowledgeItems: undefined };
       }
       const proj = state.projects[topicId];
       if (!Array.isArray(proj.knowledgeCategories) || !proj.knowledgeCategories.length) {
