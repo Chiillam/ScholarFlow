@@ -71,13 +71,12 @@
     }
     body.sf-split-active #sf-workspace .sf-app-root > div > header {
       padding: 0.4rem 0.85rem !important;
-      flex-wrap: nowrap !important;
-      overflow-x: auto !important;
-      scrollbar-width: none;
+      flex-wrap: wrap !important;
+      overflow: visible !important;
     }
     body.sf-split-active #sf-workspace .sf-app-root > div > header > div {
-      flex-wrap: nowrap !important;
-      white-space: nowrap !important;
+      flex-wrap: wrap !important;
+      white-space: normal !important;
     }
 
     /* Declutter redundant mounted sub-platform headers so every platform gains +30% vertical space */
@@ -19041,6 +19040,8 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       }
       const cSel = document.getElementById('da-cite-style');
       if (cSel) cSel.value = ms.citeStyle || 'apa7';
+      const cSelSimple = document.getElementById('da-cite-style-simple');
+      if (cSelSimple) cSelSimple.value = ms.citeStyle || 'apa7';
     }
 
     const SEC_STAGE_COLORS = [
@@ -24533,30 +24534,29 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
     }
 
     function getUiMode() {
+      const applied = document.documentElement.getAttribute('data-sf-ui');
+      if (applied === 'full' || applied === 'simple') return applied;
       if (window.SF_UI && typeof window.SF_UI.get === 'function') return window.SF_UI.get();
       const m = safeGet(UI_MODE_KEY);
       return m === 'full' ? 'full' : 'simple';
     }
 
-    function remountActivePlatformsForUiMode() {
-      if (activePlatformId === 'hub') {
-        render();
-        return;
-      }
-      const file = Object.keys(FILE_TO_ID).find(k => FILE_TO_ID[k] === activePlatformId);
-      if (file) mountSubApp('left', file);
-      if (splitOpen && rightPlatformId) {
-        const rightFile = Object.keys(FILE_TO_ID).find(k => FILE_TO_ID[k] === rightPlatformId);
-        if (rightFile) mountSubApp('right', rightFile);
-      }
+    function applyUiModeWithoutRemount() {
+      if (window.SF_UI && typeof window.SF_UI.apply === 'function') window.SF_UI.apply(getUiMode());
+      if (window.SF_UI && typeof window.SF_UI.syncCiteStyle === 'function') window.SF_UI.syncCiteStyle();
+      if (activePlatformId === 'hub') render();
     }
 
     function setUiMode(mode) {
       const next = mode === 'full' ? 'full' : 'simple';
+      if (getUiMode() === next) {
+        syncHeaderUiState();
+        return;
+      }
       safeSet(UI_MODE_KEY, next);
       if (window.SF_UI && typeof window.SF_UI.set === 'function') window.SF_UI.set(next, { persist: false });
       syncHeaderUiState();
-      remountActivePlatformsForUiMode();
+      applyUiModeWithoutRemount();
       try { renderTopSwitcher(); } catch (_) {}
     }
 
@@ -33693,7 +33693,7 @@ ${ctxBlock}`;
         const nextMode = getUiMode();
         if (window.SF_UI && typeof window.SF_UI.apply === 'function') window.SF_UI.apply(nextMode);
         syncHeaderUiState();
-        remountActivePlatformsForUiMode();
+        applyUiModeWithoutRemount();
         try { renderTopSwitcher(); } catch (_) {}
       }
       try { render(); } catch (_) {}

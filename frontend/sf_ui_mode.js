@@ -6,17 +6,27 @@
   'use strict';
 
   const KEY = 'scholarflow_ui_mode_v1';
+  let memoryMode = 'simple';
+
+  function normalize(mode) {
+    return mode === 'full' ? 'full' : 'simple';
+  }
+
+  function loadStoredMode() {
+    try {
+      const stored = localStorage.getItem(KEY);
+      if (stored === 'full' || stored === 'simple') memoryMode = stored;
+    } catch (_) {}
+    return memoryMode;
+  }
 
   function readMode() {
-    try {
-      return localStorage.getItem(KEY) === 'full' ? 'full' : 'simple';
-    } catch (_) {
-      return 'simple';
-    }
+    return memoryMode;
   }
 
   function applyMode(mode) {
-    const next = mode === 'full' ? 'full' : 'simple';
+    const next = normalize(mode);
+    memoryMode = next;
     const root = document.documentElement;
     root.setAttribute('data-sf-ui', next);
     root.classList.toggle('sf-ui-simple', next === 'simple');
@@ -24,11 +34,13 @@
     document.querySelectorAll('details.sf-fold').forEach((el) => {
       if (next === 'full') el.open = true;
     });
+    syncCiteStyleMenus();
     return next;
   }
 
   function setMode(mode, opts) {
-    const next = mode === 'full' ? 'full' : 'simple';
+    const next = normalize(mode);
+    memoryMode = next;
     if (!opts || opts.persist !== false) {
       try { localStorage.setItem(KEY, next); } catch (_) {}
     }
@@ -57,9 +69,66 @@
     (document.head || document.documentElement).appendChild(style);
   }
 
+  function paneRoot(el) {
+    return el?.closest?.('.sf-app-root, [data-sf-pane], #hub-shell') || document;
+  }
+
+  function findInScope(fromEl, id) {
+    if (!id) return null;
+    const scope = paneRoot(fromEl);
+    const escaped = (window.CSS && CSS.escape) ? CSS.escape(id) : id.replace(/([^\w-])/g, '\\$1');
+    return scope.querySelector?.('#' + escaped) || document.getElementById(id);
+  }
+
+  function syncCiteStyleMenus(scope) {
+    const roots = scope ? [scope] : [document];
+    roots.forEach((root) => {
+      const orig = root.querySelector?.('#da-cite-style') || (root === document ? document.getElementById('da-cite-style') : null);
+      const simple = root.querySelector?.('#da-cite-style-simple') || (root === document ? document.getElementById('da-cite-style-simple') : null);
+      if (orig && simple) simple.value = orig.value;
+    });
+    if (!scope) {
+      document.querySelectorAll('.sf-app-root').forEach((root) => syncCiteStyleMenus(root));
+    }
+  }
+
+  function resetPanelPosition(panel) {
+    if (!panel) return;
+    panel.style.position = '';
+    panel.style.top = '';
+    panel.style.left = '';
+    panel.style.right = '';
+    panel.style.zIndex = '';
+  }
+
+  function placeMorePanel(toggle, panel) {
+    resetPanelPosition(panel);
+    const rect = toggle.getBoundingClientRect();
+    panel.style.position = 'fixed';
+    panel.style.zIndex = '80';
+    panel.style.right = 'auto';
+    const width = Math.max(panel.offsetWidth || 176, 176);
+    let left = rect.right - width;
+    if (left < 8) left = 8;
+    if (left + width > window.innerWidth - 8) left = Math.max(8, window.innerWidth - width - 8);
+    let top = rect.bottom + 6;
+    const height = panel.offsetHeight || 0;
+    if (top + height > window.innerHeight - 8) top = Math.max(8, rect.top - height - 6);
+    panel.style.top = top + 'px';
+    panel.style.left = left + 'px';
+  }
+
   function closeMorePanels(except) {
     document.querySelectorAll('.sf-more-panel').forEach((panel) => {
-      if (panel !== except) panel.classList.add('hidden');
+      if (panel !== except) {
+        panel.classList.add('hidden');
+        resetPanelPosition(panel);
+      }
+    });
+    document.querySelectorAll('.sf-more-toggle').forEach((btn) => {
+      const wrap = btn.closest('.sf-more-wrap');
+      const panel = wrap?.querySelector('.sf-more-panel');
+      if (panel !== except) btn.setAttribute('aria-expanded', 'false');
     });
   }
 
@@ -76,6 +145,12 @@
         closeMorePanels(panel);
         panel.classList.toggle('hidden', !open);
         toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open) {
+          syncCiteStyleMenus(paneRoot(toggle));
+          placeMorePanel(toggle, panel);
+        } else {
+          resetPanelPosition(panel);
+        }
         return;
       }
       const proxy = e.target.closest?.('[data-sf-click]');
@@ -83,7 +158,7 @@
         e.preventDefault();
         const id = proxy.getAttribute('data-sf-click');
         closeMorePanels();
-        const target = id ? document.getElementById(id) : null;
+        const target = findInScope(proxy, id);
         if (target) target.click();
         return;
       }
@@ -91,29 +166,34 @@
     });
     document.addEventListener('change', (e) => {
       if (e.target && e.target.id === 'da-cite-style-simple') {
-        const orig = document.getElementById('da-cite-style');
+        const orig = findInScope(e.target, 'da-cite-style');
         if (orig) {
           orig.value = e.target.value;
           orig.dispatchEvent(new Event('change', { bubbles: true }));
         }
       }
       if (e.target && e.target.id === 'da-cite-style') {
-        const simple = document.getElementById('da-cite-style-simple');
+        const simple = findInScope(e.target, 'da-cite-style-simple');
         if (simple) simple.value = e.target.value;
       }
     });
+    window.addEventListener('resize', () => closeMorePanels());
+    window.addEventListener('scroll', () => closeMorePanels(), true);
     window.addEventListener('storage', (e) => {
-      if (e.key === KEY) applyMode(readMode());
+      if (e.key === KEY) applyMode(loadStoredMode());
     });
-    window.addEventListener('sf-ui-mode', () => applyMode(readMode()));
+    window.addEventListener('sf-ui-mode', (e) => {
+      const next = e && e.detail && e.detail.mode ? e.detail.mode : readMode();
+      applyMode(next);
+    });
   }
 
   injectCss();
-  applyMode(readMode());
+  applyMode(loadStoredMode());
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {
       bindUi();
-      applyMode(readMode());
+      applyMode(loadStoredMode());
     });
   } else {
     bindUi();
@@ -124,7 +204,8 @@
     get: readMode,
     set: setMode,
     apply: applyMode,
-    isSimple: () => readMode() === 'simple',
+    isSimple: () => (document.documentElement.getAttribute('data-sf-ui') || readMode()) === 'simple',
     foldOpen: () => (readMode() === 'full' ? ' open' : ''),
+    syncCiteStyle: syncCiteStyleMenus,
   };
 })();
