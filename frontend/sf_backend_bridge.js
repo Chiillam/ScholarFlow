@@ -27,6 +27,7 @@
   let syncingKeys = new Map();
   let hydrated = false;
   let initialHydrateDone = false;
+  let hydrateInFlight = null;
   let activeModalTab = 'vault';
   let vaultInfo = null;
   let lastAppliedTs = {};
@@ -177,6 +178,15 @@
   }
 
   async function hydrateFromSqlite() {
+    if (!connected) return false;
+    if (hydrateInFlight) return hydrateInFlight;
+    hydrateInFlight = hydrateFromSqliteOnce().finally(() => {
+      hydrateInFlight = null;
+    });
+    return hydrateInFlight;
+  }
+
+  async function hydrateFromSqliteOnce() {
     if (!connected) return false;
     const startedAt = Date.now();
     const initial = !initialHydrateDone;
