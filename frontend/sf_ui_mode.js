@@ -28,11 +28,13 @@
     const next = normalize(mode);
     memoryMode = next;
     const root = document.documentElement;
+    const prev = root.getAttribute('data-sf-ui');
     root.setAttribute('data-sf-ui', next);
     root.classList.toggle('sf-ui-simple', next === 'simple');
     root.classList.toggle('sf-ui-full', next === 'full');
     document.querySelectorAll('details.sf-fold').forEach((el) => {
       if (next === 'full') el.open = true;
+      else if (prev !== 'simple') el.open = false;
     });
     syncCiteStyleMenus();
     return next;
@@ -204,6 +206,7 @@
     get: readMode,
     set: setMode,
     apply: applyMode,
+    syncFromStorage: () => applyMode(loadStoredMode()),
     isSimple: () => (document.documentElement.getAttribute('data-sf-ui') || readMode()) === 'simple',
     foldOpen: () => (readMode() === 'full' ? ' open' : ''),
     syncCiteStyle: syncCiteStyleMenus,

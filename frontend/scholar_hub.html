@@ -24534,8 +24534,6 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
     }
 
     function getUiMode() {
-      const applied = document.documentElement.getAttribute('data-sf-ui');
-      if (applied === 'full' || applied === 'simple') return applied;
       if (window.SF_UI && typeof window.SF_UI.get === 'function') return window.SF_UI.get();
       const m = safeGet(UI_MODE_KEY);
       return m === 'full' ? 'full' : 'simple';
@@ -24549,7 +24547,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
 
     function setUiMode(mode) {
       const next = mode === 'full' ? 'full' : 'simple';
-      if (getUiMode() === next) {
+      if (getUiMode() === next && safeGet(UI_MODE_KEY) === next) {
         syncHeaderUiState();
         return;
       }
@@ -33690,8 +33688,10 @@ ${ctxBlock}`;
         window.SF_I18N.setLang(nextLang === 'en' || nextLang === 'en-US' ? 'en' : 'zh-Hant', { persist: false });
       }
       if (keys.includes(UI_MODE_KEY)) {
-        const nextMode = getUiMode();
-        if (window.SF_UI && typeof window.SF_UI.apply === 'function') window.SF_UI.apply(nextMode);
+        const stored = safeGet(UI_MODE_KEY);
+        const nextMode = stored === 'full' ? 'full' : 'simple';
+        if (window.SF_UI && typeof window.SF_UI.set === 'function') window.SF_UI.set(nextMode, { persist: false });
+        else if (window.SF_UI && typeof window.SF_UI.apply === 'function') window.SF_UI.apply(nextMode);
         syncHeaderUiState();
         applyUiModeWithoutRemount();
         try { renderTopSwitcher(); } catch (_) {}
