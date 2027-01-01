@@ -41,6 +41,7 @@
     let theme = "light";
     let React = null;
     let Excalidraw = null;
+    let ExcalidrawLib = null;
     let renderedLang = null;
     let langRenderGen = 0;
     let lastGoodScene = null;
@@ -500,6 +501,29 @@
         theme = value;
         if (api) api.updateScene({ appState: { theme } });
         else renderEditor();
+      },
+      async exportPreview(scene) {
+        if (!ExcalidrawLib || typeof ExcalidrawLib.exportToBlob !== "function") return "";
+        const elements = ((scene && scene.elements) || []).filter((el) => el && !el.isDeleted);
+        const files = referencedFiles(elements, (scene && scene.files) || {});
+        const blob = await ExcalidrawLib.exportToBlob({
+          elements,
+          appState: {
+            exportBackground: true,
+            exportWithDarkMode: false,
+            viewBackgroundColor: (scene && scene.appState && scene.appState.viewBackgroundColor) || "#ffffff"
+          },
+          files,
+          mimeType: "image/png",
+          exportPadding: 16
+        });
+        if (!blob || blob.size > 1200000) return "";
+        return await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ""));
+          reader.onerror = () => reject(reader.error || new Error("preview"));
+          reader.readAsDataURL(blob);
+        });
       }
     };
 
@@ -509,6 +533,7 @@
       const lib = await import("https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/index.js?external=react,react-dom");
       React = reactMod.default;
       Excalidraw = lib.Excalidraw;
+      ExcalidrawLib = lib;
       root = domMod.createRoot(document.getElementById("app"));
       const initial = new URLSearchParams(location.search).get("theme");
       if (initial === "dark" || initial === "light") theme = initial;

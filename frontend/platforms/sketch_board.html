@@ -346,6 +346,25 @@
     </div>
   </div>
 
+  <div id="excal-send-modal" class="hidden fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/40">
+    <div class="w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--card)] shadow-xl p-4 space-y-3 text-xs">
+      <div class="flex items-center justify-between gap-2">
+        <div class="font-bold text-sm">送到研究資料</div>
+        <button id="excal-send-close" type="button" class="px-2 py-1 rounded-lg border border-[var(--border)] hover:border-[var(--primary)]">關閉</button>
+      </div>
+      <p id="excal-send-name" class="font-semibold"></p>
+      <label class="block space-y-1">
+        <span class="font-semibold">送到哪個研究專案</span>
+        <select id="excal-send-project" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]"></select>
+      </label>
+      <p class="text-[11px] text-[var(--muted-foreground)] leading-relaxed">畫布紀錄會留在以往畫布紀錄。送到後，這個專案的研究資料會出現一筆標籤為「畫布」的資料。未對應專案的畫布也可以選一個專案送出。</p>
+      <div class="flex items-center justify-end gap-2 pt-1">
+        <button id="excal-send-cancel" type="button" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">取消</button>
+        <button id="excal-send-confirm" type="button" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">送到研究資料</button>
+      </div>
+    </div>
+  </div>
+
   <div id="excal-save-modal" class="hidden fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/40">
     <div class="w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--card)] shadow-xl p-4 space-y-3 text-xs">
       <div class="flex items-center justify-between gap-2">
@@ -456,6 +475,7 @@
       if (!Array.isArray(s.boards) || !s.boards.length) s.boards = [createStarterBoard()];
       if (!Array.isArray(s.excalidrawRecords)) s.excalidrawRecords = [];
       if (!Array.isArray(s.topics)) s.topics = [];
+      if (!s.projects || typeof s.projects !== 'object') s.projects = {};
       return s;
     }
     function saveState() {
@@ -2747,7 +2767,8 @@
               <div class="text-[10px] text-[var(--muted-foreground)] mono-num">${esc(formatRecordTime(rec.updatedAt))}</div>
             </button>
             ${tags ? `<div class="flex flex-wrap gap-1">${tags}</div>` : ''}
-            <div class="flex items-center justify-end gap-1">
+            <div class="flex items-center justify-end gap-1 flex-wrap">
+              <button type="button" data-send-excal="${esc(rec.id)}" title="將這張畫布送到專案研究資料" class="px-1.5 py-0.5 rounded border border-[var(--primary)]/60 text-[var(--link)] hover:border-[var(--primary)] whitespace-nowrap">送到研究資料</button>
               <button type="button" data-edit-excal="${esc(rec.id)}" class="px-1.5 py-0.5 rounded border border-[var(--border)] hover:border-[var(--primary)]">編輯</button>
               <button type="button" data-del-excal="${esc(rec.id)}" class="px-1.5 py-0.5 rounded text-[var(--destructive)] hover:underline">刪除</button>
             </div>
@@ -2755,6 +2776,7 @@
         `;
       }).join('');
       list.querySelectorAll('[data-open-excal]').forEach(btn => btn.addEventListener('click', () => openCanvasRecord(btn.getAttribute('data-open-excal'))));
+      list.querySelectorAll('[data-send-excal]').forEach(btn => btn.addEventListener('click', () => openSendCanvasModal(btn.getAttribute('data-send-excal'))));
       list.querySelectorAll('[data-edit-excal]').forEach(btn => btn.addEventListener('click', () => openExcalSaveModal(btn.getAttribute('data-edit-excal'), true)));
       list.querySelectorAll('[data-del-excal]').forEach(btn => btn.addEventListener('click', () => deleteExcalRecord(btn.getAttribute('data-del-excal'))));
       list.querySelectorAll('[data-filter-tag]').forEach(btn => btn.addEventListener('click', e => {
@@ -3306,6 +3328,292 @@
       toast('已刪除畫布紀錄');
     }
 
+    const KNOWLEDGE_DEFAULT_CATEGORIES = [
+      { id: 'kc_concept', name: '相關概念', icon: '💡', colorVar: '--chart-1', desc: '核心定義、理論構念、數學符號與邊界條件' },
+      { id: 'kc_tool', name: '工具與套件', icon: '🧰', colorVar: '--chart-5', desc: 'R / Python 套件、資料集、環境與常用指令' },
+      { id: 'kc_method', name: '研究方法', icon: '🧭', colorVar: '--chart-4', desc: '統計模型、識別假設、操作步驟與適用情境' },
+      { id: 'kc_finding', name: '關鍵發現', icon: '🔎', colorVar: '--chart-2', desc: '實證結果、文獻共識、矛盾證據與研究啟示' },
+      { id: 'kc_ref', name: '備忘與資源', icon: '📎', colorVar: '--chart-3', desc: '參考連結、程式碼倉庫、導師建議與靈感摘錄' }
+    ];
+    const CANVAS_KNOWLEDGE_TAG = '畫布';
+    const CANVAS_KNOWLEDGE_FIELD = '畫布紀錄';
+    let canvasSendInFlight = false;
+    let canvasSendGeneration = 0;
+    let canvasSendFlight = 0;
+
+    function canvasKnowledgeRecordId(item) {
+      const hit = ((item && item.extraFields) || []).find(field => field && field.key === CANVAS_KNOWLEDGE_FIELD);
+      return hit ? String(hit.val || '') : '';
+    }
+
+    function defaultSampleKnowledgeItems() {
+      const now = Date.now();
+      return [
+        {
+          id: uid('kn'),
+          categoryId: 'kc_concept',
+          title: '差異試題功能（DIF）與潛在能力 θ',
+          summary: '當來自不同群體（如性別、社經背景）但具有相同潛在能力 θ 的學生，在特定試題上的答對機率出現系統性差異時，即存在 DIF。區分為均勻型（Uniform DIF）與非均勻型（Non-uniform DIF）。',
+          tags: ['IRT', '公平性', '核心概念'],
+          source: 'Holland & Wainer (1993) / JEM',
+          pinned: true,
+          extraFields: [
+            { key: '檢測門檻', val: 'ETS Δ-MH ≥ 1.5 或 LR χ² p < 0.01' },
+            { key: '相關構念', val: 'Measurement Invariance / Latent Trait' }
+          ],
+          updatedAt: now
+        },
+        {
+          id: uid('kn'),
+          categoryId: 'kc_tool',
+          title: 'R: mirt / GDINA & Python: DoWhy / EconML',
+          summary: '教育測量模型估計（2PL/GRM/CDM）優先使用 R 的 mirt 與 GDINA 套件；因果圖識別、雙重穩健估計（DR）與異質因果效應（CATE）使用 Python 的 DoWhy + EconML。',
+          tags: ['R', 'Python', '套件清單'],
+          source: 'https://github.com/py-why/dowhy',
+          pinned: true,
+          extraFields: [
+            { key: '安裝指令', val: 'pip install dowhy econml | install.packages(c("mirt","GDINA"))' },
+            { key: '備註', val: '敏感度分析另配 R sensemakr 計算 E-value' }
+          ],
+          updatedAt: now - 1000
+        },
+        {
+          id: uid('kn'),
+          categoryId: 'kc_method',
+          title: '雙重穩健估計（AIPW / DR）+ 敏感度分析',
+          summary: '同時建立傾向分數模型（IPW）與結果迴歸模型；只要兩者之一設定正確即具一致性，適合觀察性教育大數據。後續搭配 E-value 或 Rosenbaum Bounds 評估未觀測混淆變數 U 的影響界限。',
+          tags: ['因果推斷', '穩健性', '觀察性資料'],
+          source: 'Chernozhukov et al. (2018) / DoubleML',
+          pinned: false,
+          extraFields: [
+            { key: '前置檢驗', val: '平衡性檢查 SMD < 0.1、共同支撐（Overlap）檢查' }
+          ],
+          updatedAt: now - 2000
+        },
+        {
+          id: uid('kn'),
+          categoryId: 'kc_finding',
+          title: 'XAI 特徵歸因不等於心理計量構念效度',
+          summary: '初步文獻與實證顯示，單純使用事後 SHAP 值排序可能受到特徵共線性影響，必須透過概念瓶頸模型（CBM）或 Q-Matrix 顯式對齊教育測量構念，才能提供教師可執行的診斷回饋。',
+          tags: ['XAI', '構念效度', '關鍵發現'],
+          source: '初步試跑與文獻綜述筆記',
+          pinned: false,
+          extraFields: [
+            { key: '論文定位', val: '對應 Introduction 研究缺口與 Discussion 實務意涵' }
+          ],
+          updatedAt: now - 3000
+        }
+      ];
+    }
+
+    function projectLooksSample(proj) {
+      // Same rule as project research-data seeding. Topic description is not part of that check.
+      return !!state.isSample || String(proj && proj.notes || '').includes('範例');
+    }
+
+    function ensureProjectKnowledge(topicId) {
+      if (!state.projects || typeof state.projects !== 'object') state.projects = {};
+      if (!state.projects[topicId] || typeof state.projects[topicId] !== 'object') {
+        const topic = readTopics().find(t => t.id === topicId);
+        // Same as project setup: a missing project record copies the topic description into notes
+        // before research data decides whether to seed sample cards.
+        state.projects[topicId] = { topicId, notes: topic && topic.description || '', milestones: [], knowledgeCategories: [], knowledgeItems: undefined };
+      }
+      const proj = state.projects[topicId];
+      if (!Array.isArray(proj.knowledgeCategories) || !proj.knowledgeCategories.length) {
+        proj.knowledgeCategories = KNOWLEDGE_DEFAULT_CATEGORIES.map(cat => ({ ...cat }));
+      }
+      // Match project research-data seeding: sample cards are created only while
+      // knowledgeItems is still missing. Writing [] first would skip that seed.
+      if (!Array.isArray(proj.knowledgeItems)) {
+        proj.knowledgeItems = projectLooksSample(proj) ? defaultSampleKnowledgeItems() : [];
+      }
+      return proj;
+    }
+
+    function renderOfflineBoardPreview(board) {
+      const els = (board && board.elements) || [];
+      const bb = getCombinedBounds(els);
+      const pad = 24;
+      const minX = bb ? bb.x - pad : 0;
+      const minY = bb ? bb.y - pad : 0;
+      const width = Math.max(320, Math.round((bb ? bb.w : 280) + pad * 2));
+      const height = Math.max(200, Math.round((bb ? bb.h : 160) + pad * 2));
+      const scale = Math.min(1, 960 / width, 640 / height);
+      const off = document.createElement('canvas');
+      off.width = Math.max(1, Math.round(width * scale));
+      off.height = Math.max(1, Math.round(height * scale));
+      const oc = off.getContext('2d');
+      if (!oc) return '';
+      oc.fillStyle = '#ffffff';
+      oc.fillRect(0, 0, off.width, off.height);
+      oc.scale(scale, scale);
+      oc.translate(-minX, -minY);
+      els.forEach(el => drawElement(oc, el, { forExport: true, lightExport: true }));
+      try { return off.toDataURL('image/png'); } catch { return ''; }
+    }
+
+    function officialSceneTexts(scene) {
+      return ((scene && scene.elements) || [])
+        .filter(el => el && !el.isDeleted && el.type === 'text' && String(el.text || '').trim())
+        .map(el => String(el.text).trim())
+        .slice(0, 12);
+    }
+
+    async function renderOfficialRecordPreview(rec) {
+      try {
+        ensureExcalHost(false);
+        const api = await waitForExcalHost(12000, { markFailure: false });
+        if (!api || typeof api.exportPreview !== 'function') return '';
+        const dataUrl = await api.exportPreview(rec && rec.scene ? rec.scene : { elements: [] });
+        return typeof dataUrl === 'string' && dataUrl.startsWith('data:image/') ? dataUrl : '';
+      } catch {
+        return '';
+      }
+    }
+
+    function usablePreviewDataUrl(dataUrl) {
+      const value = String(dataUrl || '');
+      if (!/^data:image\/(png|jpeg|jpg|webp);base64,/i.test(value)) return '';
+      if (value.length > 260000) return '';
+      return value;
+    }
+
+    function buildCanvasKnowledgeSummary(rec, previewUrl) {
+      const kind = recordKindLabel(rec);
+      const count = recordObjectCount(rec);
+      const lines = [];
+      if (previewUrl) {
+        lines.push(`![${String(rec.name || '畫布').replace(/[\[\]]/g, '')}](${previewUrl})`, '');
+      }
+      lines.push(
+        `這筆研究資料由以往畫布紀錄「${rec.name || '未命名畫布'}」送入。畫布本身仍保留在自由白板。`,
+        '',
+        `- 類型：${kind}`,
+        `- 物件：${count}`
+      );
+      const tags = (rec.tags || []).filter(Boolean);
+      if (tags.length) lines.push(`- 畫布標籤：${tags.join('、')}`);
+      const texts = recordKind(rec) === 'official' ? officialSceneTexts(rec.scene) : [];
+      if (texts.length) {
+        lines.push('', '畫布文字：');
+        texts.forEach(text => lines.push(`- ${text}`));
+      }
+      return lines.join('\n');
+    }
+
+    function hideSendCanvasModal() {
+      document.getElementById('excal-send-modal')?.classList.add('hidden');
+    }
+
+    function closeSendCanvasModal() {
+      canvasSendGeneration += 1;
+      canvasSendInFlight = false;
+      const confirmBtn = document.getElementById('excal-send-confirm');
+      if (confirmBtn) confirmBtn.disabled = false;
+      hideSendCanvasModal();
+    }
+
+    function openSendCanvasModal(recordId) {
+      const rec = (state.excalidrawRecords || []).find(r => r.id === recordId);
+      if (!rec) return;
+      const topics = readTopics();
+      if (!topics.length) {
+        toast('請先建立研究專案，才能把畫布送到研究資料', 'error');
+        return;
+      }
+      const modal = document.getElementById('excal-send-modal');
+      const select = document.getElementById('excal-send-project');
+      const nameEl = document.getElementById('excal-send-name');
+      if (!modal || !select) return;
+      modal.dataset.recordId = rec.id;
+      if (nameEl) nameEl.textContent = rec.name || '未命名畫布';
+      select.innerHTML = `<option value="">請選擇研究專案</option>` + topics.map(t => `<option value="${esc(t.id)}">${esc(t.name || t.id)}</option>`).join('');
+      if (rec.topicId && topics.some(t => t.id === rec.topicId)) select.value = rec.topicId;
+      modal.classList.remove('hidden');
+      setTimeout(() => select.focus(), 20);
+    }
+
+    async function commitSendCanvasToKnowledge() {
+      if (canvasSendInFlight) return;
+      const modal = document.getElementById('excal-send-modal');
+      const confirmBtn = document.getElementById('excal-send-confirm');
+      const recordId = modal?.dataset.recordId || '';
+      const topicId = document.getElementById('excal-send-project')?.value || '';
+      const rec = recordId ? (state.excalidrawRecords || []).find(r => r.id === recordId) : null;
+      if (!rec) { toast('找不到這張畫布紀錄', 'error'); return; }
+      if (!topicId || !readTopics().some(t => t.id === topicId)) {
+        toast('請選擇研究專案', 'error');
+        return;
+      }
+      const sendGeneration = canvasSendGeneration;
+      const sendFlight = ++canvasSendFlight;
+      canvasSendInFlight = true;
+      if (confirmBtn) confirmBtn.disabled = true;
+      try {
+        let previewUrl = '';
+        if (recordKind(rec) === 'offline') previewUrl = usablePreviewDataUrl(renderOfflineBoardPreview(rec.board || { elements: [] }));
+        else previewUrl = usablePreviewDataUrl(await renderOfficialRecordPreview(rec));
+        if (sendGeneration !== canvasSendGeneration) return;
+        const projPreview = state.projects && state.projects[topicId];
+        const existingPreview = projPreview && Array.isArray(projPreview.knowledgeItems)
+          ? projPreview.knowledgeItems.find(item => canvasKnowledgeRecordId(item) === rec.id)
+          : null;
+        if (existingPreview && !window.confirm('這張畫布已在此專案的研究資料中。要更新該筆資料嗎？更新會覆蓋之後的編輯。')) {
+          return;
+        }
+        if (sendGeneration !== canvasSendGeneration) return;
+        const previousProjects = JSON.parse(JSON.stringify(state.projects || {}));
+        const proj = ensureProjectKnowledge(topicId);
+        const categoryId = (proj.knowledgeCategories.find(cat => cat && cat.id === 'kc_ref') || proj.knowledgeCategories[0] || {}).id || 'kc_ref';
+        const tags = Array.from(new Set([CANVAS_KNOWLEDGE_TAG, ...((rec.tags || []).map(tag => String(tag || '').trim()).filter(Boolean))]));
+        const payload = {
+          categoryId,
+          title: rec.name || '未命名畫布',
+          summary: buildCanvasKnowledgeSummary(rec, previewUrl),
+          source: '自由白板 · 以往畫布紀錄',
+          tags,
+          extraFields: [
+            { key: '畫布類型', val: recordKindLabel(rec) },
+            { key: '物件數', val: String(recordObjectCount(rec)) },
+            { key: CANVAS_KNOWLEDGE_FIELD, val: rec.id }
+          ],
+          updatedAt: Date.now()
+        };
+        const existing = proj.knowledgeItems.find(item => canvasKnowledgeRecordId(item) === rec.id);
+        if (existing) Object.assign(existing, payload, { pinned: !!existing.pinned });
+        else proj.knowledgeItems.unshift({ id: uid('kn'), pinned: false, ...payload });
+        if (!saveState()) {
+          state.projects = previousProjects;
+          if (previewUrl) {
+            payload.summary = buildCanvasKnowledgeSummary(rec, '');
+            const retryProj = ensureProjectKnowledge(topicId);
+            const retryExisting = retryProj.knowledgeItems.find(item => canvasKnowledgeRecordId(item) === rec.id);
+            if (retryExisting) Object.assign(retryExisting, payload, { pinned: !!retryExisting.pinned });
+            else retryProj.knowledgeItems.unshift({ id: uid('kn'), pinned: false, ...payload });
+            if (!saveState()) {
+              state.projects = previousProjects;
+              toast('儲存空間不足，畫布沒有送到研究資料', 'error');
+              return;
+            }
+          } else {
+            toast('儲存空間不足，畫布沒有送到研究資料', 'error');
+            return;
+          }
+        }
+        hideSendCanvasModal();
+        renderExcalHistory();
+        const stillThere = (state.excalidrawRecords || []).some(r => r.id === rec.id);
+        const topic = readTopics().find(t => t.id === topicId);
+        toast(stillThere ? `已將畫布送到「${topic ? topic.name : '研究專案'}」的研究資料` : '研究資料已寫入，但畫布紀錄遺失', stillThere ? 'success' : 'error');
+      } finally {
+        if (canvasSendFlight === sendFlight) {
+          canvasSendInFlight = false;
+          if (confirmBtn) confirmBtn.disabled = false;
+        }
+      }
+    }
+
     let modeSwitchInFlight = false;
     let modeSwitchPromise = null;
 
@@ -3390,7 +3698,19 @@
       if (leaveModal && !leaveModal.classList.contains('hidden')) {
         e.preventDefault();
         finishUnsavedLeaveChoice('cancel');
+        return;
       }
+      const sendModal = document.getElementById('excal-send-modal');
+      if (sendModal && !sendModal.classList.contains('hidden')) {
+        e.preventDefault();
+        closeSendCanvasModal();
+      }
+    });
+    document.getElementById('excal-send-close')?.addEventListener('click', closeSendCanvasModal);
+    document.getElementById('excal-send-cancel')?.addEventListener('click', closeSendCanvasModal);
+    document.getElementById('excal-send-confirm')?.addEventListener('click', () => { commitSendCanvasToKnowledge(); });
+    document.getElementById('excal-send-modal')?.addEventListener('click', e => {
+      if (e.target && e.target.id === 'excal-send-modal') closeSendCanvasModal();
     });
     document.getElementById('excal-save-close').addEventListener('click', () => closeExcalSaveModal(false));
     document.getElementById('excal-save-cancel').addEventListener('click', () => closeExcalSaveModal(false));
