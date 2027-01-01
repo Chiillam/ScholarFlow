@@ -27,6 +27,7 @@
   let syncingKeys = new Map();
   let hydrated = false;
   let initialHydrateDone = false;
+  let explicitHydrateRequested = false;
   let hydrateChain = Promise.resolve();
   let activeModalTab = 'vault';
   let vaultInfo = null;
@@ -115,6 +116,14 @@
 
   // -------------------- Bidirectional SQLite KV Sync --------------------
 
+  function cancelPendingSync(key) {
+    if (syncingKeys.has(key)) {
+      clearTimeout(syncingKeys.get(key));
+      syncingKeys.delete(key);
+    }
+    delete lastLocalWrite[key];
+  }
+
   function syncKey(key, rawValue) {
     if (!connected || !key || !String(key).startsWith('scholarflow_')) return;
     if (key === BACKEND_URL_KEY) return;
@@ -181,7 +190,9 @@
     if (!connected) return false;
     // Startup retries stay initial even if they wait behind an earlier fetch.
     // An explicit pull or restore is never initial, including when it is queued.
-    const initial = (!opts || opts.initial !== false) && !initialHydrateDone;
+    // After one of those requests, a checkHealth retry is not startup hydration.
+    if (opts && opts.initial === false) explicitHydrateRequested = true;
+    const initial = (!opts || opts.initial !== false) && !initialHydrateDone && !explicitHydrateRequested;
     const run = hydrateChain.then(() => hydrateFromSqliteOnce(initial), () => hydrateFromSqliteOnce(initial));
     hydrateChain = run.then(() => {}, () => {});
     return run;
@@ -190,7 +201,10 @@
   async function hydrateFromSqliteOnce(initial) {
     if (!connected) return false;
     const startedAt = Date.now();
-    if (initial == null) initial = !initialHydrateDone;
+    if (initial == null) initial = !initialHydrateDone && !explicitHydrateRequested;
+    // A restore or pull queued behind startup must read the store, not a
+    // session-mode write-back that the initial handler just scheduled.
+    if (!initial) cancelPendingSync('scholarflow_ui_mode_v1');
     try {
       const res = await apiJson('/api/store', { timeoutMs: 8000 });
       const store = res.store || {};
@@ -206,7 +220,11 @@
       const changedKeys = [];
       serverKeys.forEach((k) => {
         if (!k.startsWith('scholarflow_') || k === BACKEND_URL_KEY) return;
-        if (k === 'scholarflow_ui_mode_v1' && keyWritePending(k, startedAt)) return;
+        if (k === 'scholarflow_ui_mode_v1') {
+          if (initial && keyWritePending(k, startedAt)) return;
+          const wroteAt = Number(lastLocalWrite[k] || 0);
+          if (!initial && wroteAt && wroteAt >= startedAt) return;
+        }
         const val = store[k].value;
         const str = typeof val === 'string' ? val : JSON.stringify(val);
         let prev = null;
