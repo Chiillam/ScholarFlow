@@ -7175,14 +7175,29 @@ window.__SF_APPS__ = {
     }
 
     // ======================== NAVIGATION ========================
+    function oaPaneAlive() {
+      const marker = document.getElementById('view-graph') || document.getElementById('view-overview') || document.body;
+      return !!(marker && marker.isConnected);
+    }
+    function syncOpenAlexFullscreenLock() {
+      try {
+        const parentSync = window.parent && window.parent.__SF_SYNC_OA_FS_LOCK__;
+        if (window.__SF_EMBEDDED__ && typeof parentSync === 'function') {
+          parentSync();
+          return;
+        }
+      } catch (e) {}
+      if (!oaPaneAlive()) return;
+      document.documentElement.classList.toggle('oa-graph-fs-lock', !!document.querySelector('.oa-graph-shell.oa-fullscreen'));
+    }
     function setOpenAlexFullscreenLock(on) {
-      document.documentElement.classList.toggle('oa-graph-fs-lock', !!on);
+      syncOpenAlexFullscreenLock();
     }
     function exitOpenAlexFullscreen() {
       const wasFullscreen = graphUI.oaFullscreen;
       graphUI.oaFullscreen = false;
-      setOpenAlexFullscreenLock(false);
       document.getElementById('oa-graph-shell')?.classList.remove('oa-fullscreen');
+      syncOpenAlexFullscreenLock();
       if (wasFullscreen) graphUI.oaNeedFit = true;
     }
     function setActiveTab(tab) {
@@ -8460,6 +8475,7 @@ window.__SF_APPS__ = {
         graphUI.oaRelStatus = 'idle';
       }
       if (seq !== graphUI.oaLoadSeq) return;
+      if (!oaPaneAlive()) return;
       if (activeTab === 'graph' && graphUI.view === 'openalex') renderGraph();
       if (graphUI.oaGraph && seq === graphUI.oaLoadSeq) {
         enrichOpenAlexRelations(seq);
@@ -8491,6 +8507,7 @@ window.__SF_APPS__ = {
         graphUI.oaRelStatus = 'ready';
       }
       if (seq !== graphUI.oaLoadSeq) return;
+      if (!oaPaneAlive()) return;
       if (graphUI.oaPointerBusy) {
         graphUI.oaRelRenderPending = true;
         return;
@@ -9194,6 +9211,7 @@ window.__SF_APPS__ = {
 
     function renderOpenAlexSimilarityGraph() {
       const root = document.getElementById('view-graph');
+      if (!root || !root.isConnected) return;
       const data = graphUI.oaGraph;
       const seedTitle = data && data.seed ? data.seed.title : '';
       const paperOpts = state.papers.map(p => `<option value="${esc(p.id)}" ${graphUI.oaPaperId === p.id ? 'selected' : ''}>${esc((p.title || '').slice(0, 72))}</option>`).join('');
@@ -9335,7 +9353,6 @@ window.__SF_APPS__ = {
       }
 
       const fs = graphUI.oaFullscreen;
-      setOpenAlexFullscreenLock(fs && activeTab === 'graph');
       root.innerHTML = `
         <div id="oa-graph-shell" class="oa-graph-shell ${fs ? 'oa-fullscreen' : 'space-y-3'}">
         <div class="flex flex-wrap items-end justify-between gap-3 pb-3 border-b border-[var(--border)]">
@@ -9413,6 +9430,7 @@ window.__SF_APPS__ = {
         <p class="sf-simple-only text-[11px] text-[var(--muted-foreground)]"><a class="text-[var(--link)] hover:underline" href="https://github.com/OddThumb/GraphPapers" target="_blank" rel="noopener">GraphPapers</a> · OpenAlex · <a class="text-[var(--link)] hover:underline" href="${graphPapersLicenseHref()}" target="_blank" rel="noopener">授權</a></p>
         </div>
       `;
+      syncOpenAlexFullscreenLock();
 
       if (!graphUI.oaKeysBound) {
         graphUI.oaKeysBound = true;
@@ -9737,9 +9755,11 @@ window.__SF_APPS__ = {
 
 
     function renderGraph() {
+      if (!oaPaneAlive()) return;
       if (graphUI.view !== 'openalex') exitOpenAlexFullscreen();
       if (graphUI.view === 'openalex') { renderOpenAlexSimilarityGraph(); return; }
       const root = document.getElementById('view-graph');
+      if (!root || !root.isConnected) return;
       const { nodes, edges, W, H } = buildGraphData();
       const nMap = new Map(nodes.map(n => [n.id, n]));
       const searchQ = graphUI.searchQuery.trim().toLowerCase();
@@ -11182,7 +11202,6 @@ window.__SF_APPS__ = {
     }
 
     // ======================== GLOBAL BINDINGS ========================
-    setOpenAlexFullscreenLock(false);
     document.querySelectorAll('[data-nav]').forEach(b => b.addEventListener('click', () => setActiveTab(b.getAttribute('data-nav'))));
     document.getElementById('global-cite-style').addEventListener('change', e => { state.citeStyle = e.target.value; persistState(); renderCurrentTab(); });
     document.getElementById('open-zotero-modal-btn')?.addEventListener('click', openZoteroModal);
@@ -30365,9 +30384,14 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       }
     }
 
+    function syncOpenAlexFullscreenLock() {
+      const locked = !!document.querySelector('.oa-graph-shell.oa-fullscreen');
+      document.documentElement.classList.toggle('oa-graph-fs-lock', locked);
+    }
+    window.__SF_SYNC_OA_FS_LOCK__ = syncOpenAlexFullscreenLock;
+
     function unmountPane(paneId) {
       const st = paneStates[paneId];
-      const unmountedFile = st && st.file;
       if (st) {
         st.cleanups.forEach(fn => { try { fn(); } catch (e) {} });
         st.cleanups.length = 0;
@@ -30378,12 +30402,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       const root = document.getElementById(paneId === 'right' ? 'sf-stage-right' : 'sf-stage');
       if (root) root.innerHTML = '';
       document.querySelectorAll(`style[data-sf-pane-style="${paneId}"]`).forEach(el => el.remove());
-      if (unmountedFile === 'scholar_workbench.html') {
-        const other = paneStates[paneId === 'right' ? 'left' : 'right'];
-        if (!other || other.file !== 'scholar_workbench.html') {
-          document.documentElement.classList.remove('oa-graph-fs-lock');
-        }
-      }
+      syncOpenAlexFullscreenLock();
     }
 
     function handleSubAppStateSave(key, value, senderPane) {
@@ -30653,7 +30672,8 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
 
       const parentBridge = {
         postMessage(msg) { handleChildMessage(msg, pId); },
-        __SF_HOST_NAV__: href => hostNavigate(href, { pane: pId })
+        __SF_HOST_NAV__: href => hostNavigate(href, { pane: pId }),
+        __SF_SYNC_OA_FS_LOCK__: () => syncOpenAlexFullscreenLock()
       };
 
       const activeTimeouts = new Set();
@@ -30772,6 +30792,7 @@ title (string), authors (string[]), year (number), venue (string), doi (string),
       if (restoreScrollY > 0) {
         requestAnimationFrame(() => { try { host.scrollTop = restoreScrollY; } catch (e) {} });
       }
+      syncOpenAlexFullscreenLock();
       return true;
     }
 
